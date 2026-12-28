@@ -33,7 +33,7 @@
 #include "lora_dm.h"
 #include "lora_mcdm.h"
 #include "lora_chat_store.h"
-#include "squachy.h"
+#include "board_name.h"
 #include "clock.h"
 #include <Preferences.h>
 #include "lora_book.h"
@@ -1405,7 +1405,7 @@ static void dmTick(uint32_t now) {
         if (!got) return;
         bool ok = false;
         if (dbm) {
-            const char* name = MyName::longName(Settings::loraName(), Squachy::nickname());
+            const char* name = MyName::longName(Settings::loraName(), BoardName::get());
             uint8_t f[256], data[220];
             uint16_t n = 0;
             const Meshtastic::Channel ch = presetChannelKey(prof);
@@ -1506,7 +1506,7 @@ static void mcTick(uint32_t now) {
     const Profile& prof = profile(idx);
     int8_t dbm = (int8_t)Settings::loraTxDbm();
     if (prof.group == PG_MESH_EU && dbm > EU_MESH_DBM_MAX) dbm = EU_MESH_DBM_MAX;
-    const char* name = MyName::longName(Settings::loraName(), Squachy::nickname());
+    const char* name = MyName::longName(Settings::loraName(), BoardName::get());
     for (int k = 0; k < 2; k++) {
         McDm::Out o;
         if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) != pdTRUE) return;
@@ -2759,7 +2759,7 @@ bool console(const char* line) {
     if (strncasecmp(a, "SURVEY", 6) == 0 && (a[6] == ' ' || a[6] == '\t')) return surveyConsole(a + 6);
     if (strncasecmp(a, "MSGS", 4) == 0 && (a[4] == '\0' || a[4] == ' ')) return msgsConsole(a + 4);
     if (strcasecmp(a, "SWEEPING") == 0 || strcasecmp(a, "SPECTRUM") == 0) { setMode(Mode::SWEEP); Serial.println("[lora] sweeping 863-870 MHz; the STATS view draws it"); return true; }
-    if (strcasecmp(a, "TAP") == 0) { s_tap = !s_tap; Serial.printf("[lora] LoRaTap lines %s\n", s_tap ? "on: tools/loratap2pcap.py turns the log into a pcap" : "off"); return true; }
+    if (strcasecmp(a, "TAP") == 0) { s_tap = !s_tap; Serial.printf("[lora] LoRaTap lines %s\n", s_tap ? "on" : "off"); return true; }
     if (strcasecmp(a, "OFF") == 0)    { setMode(Mode::OFF); Serial.println("[lora] off"); return true; }
     if (strcasecmp(a, "HEX") == 0)    { s_dumpHex = !s_dumpHex; Serial.printf("[lora] hex dumps %s\n", s_dumpHex ? "on" : "off"); return true; }
     if (strcasecmp(a, "ALL") == 0) {
@@ -2775,16 +2775,16 @@ bool console(const char* line) {
         static uint32_t s_mcN = 0;
         char text[32];
         snprintf(text, sizeof text, "MC TEST %lu", (unsigned long)++s_mcN);
-        Serial.printf("[lora] bench tx MeshCore \"Squachy: %s\"\n", text);
-        sendText(Proto::MESHCORE, "Squachy", text, 0);       // 0 dBm: a desk, not a county
+        Serial.printf("[lora] bench tx MeshCore \"UberWatch: %s\"\n", text);
+        sendText(Proto::MESHCORE, "UberWatch", text, 0);       // 0 dBm: a desk, not a county
         return true;
     }
     if (strncasecmp(a, "TX", 2) == 0 && (a[2] == '\0' || a[2] == ' ')) {
         static uint32_t s_txN = 0;
         char text[32];
-        snprintf(text, sizeof text, "SQUACHY TEST %lu", (unsigned long)++s_txN);
+        snprintf(text, sizeof text, "UBERWATCH TEST %lu", (unsigned long)++s_txN);
         Serial.printf("[lora] bench tx \"%s\"\n", text);
-        sendText(Proto::MESHTASTIC, "Squachy", text, 0);
+        sendText(Proto::MESHTASTIC, "UberWatch", text, 0);
         return true;
     }
 #endif

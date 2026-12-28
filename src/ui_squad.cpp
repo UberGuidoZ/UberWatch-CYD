@@ -4,7 +4,8 @@
 
 #if SQUACH_MESH
 #include "theme.h"
-#include "squachy.h"
+#include "board_name.h"
+#include "brand.h"
 #include "squachmesh.h"
 #include "meshtalk.h"
 #include "detection.h"
@@ -34,7 +35,7 @@ uint8_t  s_selMac[6] = { 0 };
 bool     s_haveSel = false;
 uint8_t  s_unreadAtOpen = 0;   // how many to mark as new, counted before reading
 Rect     s_prev = { 0, 0, 0, 0 }, s_next = { 0, 0, 0, 0 };
-Rect     s_invite = { 0, 0, 0, 0 }, s_add = { 0, 0, 0, 0 }, s_back = { 0, 0, 0, 0 };
+Rect     s_add = { 0, 0, 0, 0 }, s_back = { 0, 0, 0, 0 };
 Rect     s_forget = { 0, 0, 0, 0 }, s_hunt = { 0, 0, 0, 0 };
 Rect     s_send = { 0, 0, 0, 0 };
 Rect     s_rows[ROWS_MAX];
@@ -46,19 +47,15 @@ uint8_t  s_rowN = 0;
 // are shorter and Squachy is about half size.
 int16_t btnW() { return 68; }
 int16_t btnH() { return 20; }
-const float SCALE = 0.7f;
+const int FIG = 38;
 #else
 int16_t btnW() { return Theme::large() ? 96 : 68; }
 int16_t btnH() { return Theme::large() ? 34 : 26; }
-const float SCALE = 1.5f;
+const int FIG = 84;
 #endif
 
 const char* memberName(const SquachMesh::Peer& p) {
-    return (p.custom && p.name[0]) ? p.name : Squachy::nicknameAt(p.nick);
-}
-
-bool visiting(const uint8_t* mac) {
-    return Mesh::peer() && memcmp(Mesh::peerMac(), mac, 6) == 0;
+    return (p.custom && p.name[0]) ? p.name : BoardName::stockName(p.nick);
 }
 
 void centred(TFT_eSPI& t, const char* s, int cx, int y) {
@@ -128,17 +125,10 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         int found = -1;
         for (uint8_t i = 0; i < s_n && s_haveSel; i++)
             if (!memcmp(s_members[i].mac, s_selMac, 6)) { found = i; break; }
-        // First look: whoever is visiting, so the screen opens on a face
-        // already on the main screen.
-        if (found < 0 && !s_haveSel)
-            for (uint8_t i = 0; i < s_n; i++) if (visiting(s_members[i].mac)) { found = i; break; }
         select(found < 0 ? 0 : (uint8_t)found);
     }
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
+    Theme::pageGround(t);
 
     t.setTextWrap(false);
     t.setTextSize(2);
@@ -148,7 +138,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #else
     t.setCursor(8, 6);
 #endif
-    t.print("SQUAD");
+    t.print("UMESH");
     char cnt[24];
     if (s_roster) {
         uint8_t here = 0;
@@ -162,7 +152,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
     t.setCursor(w - 4 - t.textWidth(cnt), 10);   // top right, clear of Squachy
 #else
-    t.setCursor(80, Theme::large() ? 6 : 12);   // level with SQUAD
+    t.setCursor(80, Theme::large() ? 6 : 12);   // level with UMESH
 #endif
     t.print(cnt);
     Theme::bodyFontOff(t);
@@ -177,7 +167,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const int baseY = 146;
 #endif
     const int cx    = colW / 2;
-    s_prev = s_next = s_invite = s_add = s_forget = s_hunt = { 0, 0, 0, 0 };
+    s_prev = s_next = s_add = s_forget = s_hunt = { 0, 0, 0, 0 };
     if (s_n == 0) {
         t.setTextColor(Theme::W95_LIGHT, Theme::BG);
 #if defined(SQW_SMALL)
@@ -185,17 +175,11 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #else
         const int ny = 84;
 #endif
-        centred(t, s_roster ? "Nobody in your squad" : "Nobody in range", cx, ny);
+        centred(t, s_roster ? "Nobody in your UberMesh" : "Nobody in range", cx, ny);
         centred(t, s_roster ? "yet. ADD one nearby." : "right now.", cx, ny + 12);
     } else {
         const Mesh::SquadMember& m = s_members[s_sel];
-        Squachy::setOutfitPreview((int8_t)m.peer.outfit);
-        Squachy::setShadesPreview((int8_t)m.peer.shade);
-        Squachy::setAuraPreview(m.peer.aura ? 1 : 0);
-        Squachy::drawWaving(t, cx, baseY, now, SCALE, nullptr, false, 0, true);
-        Squachy::setAuraPreview(-1);
-        Squachy::setShadesPreview(-1);
-        Squachy::setOutfitPreview(-1);
+        Brand::figure(t, cx, baseY - FIG / 2 - 2, FIG, !s_roster || s_here[s_sel] ? 0 : 150);   // faded: not here now
 
 #if defined(SQW_SMALL)
         t.setTextSize(1);
@@ -210,12 +194,8 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         const int subH = t.fontHeight();
         t.setTextColor(Theme::CYAN, Theme::BG);
         char sub[40];
-        if (s_roster)
-            snprintf(sub, sizeof sub, "%s  MET %ux  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
-                     (unsigned)s_met[s_sel], (unsigned)(s_sel + 1), (unsigned)s_n);
-        else
-            snprintf(sub, sizeof sub, "%s  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
-                     (unsigned)(s_sel + 1), (unsigned)s_n);
+        if (s_roster) snprintf(sub, sizeof sub, "MET %ux  %u/%u", (unsigned)s_met[s_sel], (unsigned)(s_sel + 1), (unsigned)s_n);
+        else          snprintf(sub, sizeof sub, "%u/%u", (unsigned)(s_sel + 1), (unsigned)s_n);
         centred(t, sub, cx, baseY + 4 + nameH);
         Theme::bodyFontOff(t);
 
@@ -230,30 +210,22 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
             t.fillTriangle(22, am - 11, 8, am, 22, am + 11, Theme::VAPOR_PINK);
             t.fillTriangle(colW - 22, am - 11, colW - 8, am, colW - 22, am + 11, Theme::CYAN);
         }
-        // Three buttons under the name, 56 wide each: INVITE brings this
-        // Squachy onto the screen, HUNT aims the signal gauge at their board
-        // -- a fox hunt, with them as the fox -- and ADD hands them the
-        // phrase (FORGET on the roster). Each says its state when it cannot
-        // be pressed: VISITING, HUNTING, MEMBER, AWAY.
-        const bool vis  = visiting(m.mac);
+        // Under the name: HUNT aims the signal gauge at their board, a fox hunt
+        // with them as the fox, and ADD hands them the phrase (FORGET on the
+        // roster). Each says its state when it cannot be pressed.
         const bool here = !s_roster || s_here[s_sel];
         const bool hunt = eng.isHunted(m.mac, true);
 #if defined(SQW_SMALL)
-        // 150 px for three: INVITE's box is the widest, for VISITING.
         const int by = baseY + 8 + nameH + subH;
-        s_invite = { 2,   (int16_t)by, 54, 18 };
-        s_hunt   = { 58,  (int16_t)by, 46, 18 };
-        s_add    = { 106, (int16_t)by, 46, 18 };
+        s_hunt   = { 4,  (int16_t)by, 70, 18 };
+        s_add    = { 78, (int16_t)by, 70, 18 };
 #else
         const int  by   = baseY + 26 + subH;   // under the line above: 34 in the system font
-        s_invite = { (int16_t)(cx - 88), (int16_t)by, 56, 22 };
-        s_hunt   = { (int16_t)(cx - 28), (int16_t)by, 56, 22 };
-        s_add    = { (int16_t)(cx + 32), (int16_t)by, 56, 22 };
+        s_hunt   = { (int16_t)(cx - 82), (int16_t)by, 78, 24 };
+        s_add    = { (int16_t)(cx + 4),  (int16_t)by, 78, 24 };
 #endif
-        Theme::drawButton(t, s_invite.x, s_invite.y, s_invite.w, s_invite.h,
-                          !here ? "AWAY" : vis ? "VISITING" : "INVITE", vis || !here);
-        if (!here) s_invite = { 0, 0, 0, 0 };
-        Theme::drawButton(t, s_hunt.x, s_hunt.y, s_hunt.w, s_hunt.h, hunt ? "HUNTING" : "HUNT", hunt);
+        Theme::drawButton(t, s_hunt.x, s_hunt.y, s_hunt.w, s_hunt.h, hunt ? "HUNTING" : here ? "HUNT" : "AWAY", hunt || !here);
+        if (!here) s_hunt = { 0, 0, 0, 0 };
         if (s_roster) {
             // FORGET drops them from the roster, after asking once; they come
             // back the next time they are heard with the phrase.
@@ -361,10 +333,6 @@ SquadHit uiSquadTouch(int x, int y, uint32_t now) {
     if (s_send.w && in(s_send, x, y)) return SquadHit::SEND;
     if (s_n > 1 && in(s_prev, x, y)) { select((uint8_t)((s_sel + s_n - 1) % s_n)); return SquadHit::NONE; }
     if (s_n > 1 && in(s_next, x, y)) { select((uint8_t)((s_sel + 1) % s_n)); return SquadHit::NONE; }
-    if (s_n && s_invite.w && in(s_invite, x, y) && !visiting(s_members[s_sel].mac)) {
-        Mesh::preferPeer(s_members[s_sel].mac);
-        return SquadHit::INVITED;
-    }
     if (s_n && s_forget.w && in(s_forget, x, y)) {
         if ((int32_t)(s_sureUntil - now) > 0) {
             MeshTalk::rosterForget(s_members[s_sel].mac);
@@ -390,7 +358,7 @@ uint8_t uiSquadStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uin
     uint8_t n = 0;
     auto add = [&](const Rect& r) { if (r.w > 0 && r.h > 0 && n < cap) { rx[n] = r.x; ry[n] = r.y; rw[n] = r.w; rh[n] = r.h; n++; } };
     for (uint8_t i = 0; i < s_rowN && i < ROWS_MAX; i++) add(s_rows[i]);
-    add(s_prev); add(s_next); add(s_invite); add(s_add); add(s_forget); add(s_hunt); add(s_send); add(s_back);
+    add(s_prev); add(s_next); add(s_add); add(s_forget); add(s_hunt); add(s_send); add(s_back);
     return n;
 }
 

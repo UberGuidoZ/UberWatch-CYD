@@ -1,7 +1,7 @@
 // SquachWatch-CYD — dedicated alert screen for a watched target
 // ("stalker tracker") coming back into range. Deliberately different
 // from the normal ALERT screen: LOCKED ON, a radar scope with the target
-// closing in, and Squachy beside it on the headphones.
+// closing in, and what it is beside it.
 #pragma once
 #include "watch_list.h"
 #include <TFT_eSPI.h>
@@ -9,7 +9,7 @@
 #include "detection.h"
 
 void uiWatchAlertInit(TFT_eSPI& t);
-// advance: see Squachy::tick()'s header comment -- gates state
+// advance: gates state
 // mutation for boards that render in multiple physical bands per
 // logical frame. Defaults to true (unchanged behavior for single-pass
 // boards).

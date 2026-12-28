@@ -14,7 +14,7 @@
 
 #if SQUACH_MESH
 #include "squachmesh.h"
-#include "squachy.h"
+#include "board_name.h"
 #include "settings.h"
 #include "meshmsg.h"
 #include "meshtalk.h"
@@ -56,14 +56,6 @@ static uint8_t  s_squadMac[SQUAD_N][6];
 static uint32_t s_squadSeen[SQUAD_N];
 static bool     s_squadLive[SQUAD_N];
 static SquachMesh::Peer s_squadPeer[SQUAD_N];   // what each one looks like
-
-// A goblin from Network Goblin Scout (goblin.h): the first one heard, until
-// it has been quiet for PEER_STALE_MS. Written in the BLE task, read in the
-// loop, like the peer above. Its ID is the only thing that says it is the
-// same goblin, and it is kept only while it is here.
-static Goblin::Visitor s_goblin{};
-static uint32_t        s_goblinSeen = 0;
-static bool            s_haveGoblin = false;
 
 // The visitor somebody picked on the SQUAD screen, if any. RAM only.
 static uint8_t  s_preferMac[6] = { 0 };
@@ -117,11 +109,11 @@ static void squadNote(const uint8_t* mac, uint32_t now, const SquachMesh::Peer& 
         }
         memcpy(s_squadMac[slot], mac, 6);
         s_squadLive[slot] = true;
-        Serial.printf("[squad] %02x%02x arrived\n", mac[4], mac[5]);
+        Serial.printf("[umesh] %02x%02x arrived\n", mac[4], mac[5]);
     } else if ((int32_t)(now - s_squadSeen[slot]) > 4000) {
         // BENCH: adverts go out every 1.5 s, so a gap this long is three or
         // more missed in a row; past PEER_STALE_MS the member has left the screen.
-        Serial.printf("[squad] %02x%02x heard again after %lu ms%s\n", mac[4], mac[5],
+        Serial.printf("[umesh] %02x%02x heard again after %lu ms%s\n", mac[4], mac[5],
                       (unsigned long)(now - s_squadSeen[slot]),
                       (int32_t)(now - s_squadSeen[slot]) > (int32_t)PEER_STALE_MS ? " (had left)" : "");
     }
@@ -172,18 +164,15 @@ const SquachMesh::Peer* peer() {
     return s_havePeer ? &s_peer : nullptr;
 }
 const uint8_t* peerMac() { return s_peerMac; }
-const Goblin::Visitor* goblin() { return s_haveGoblin ? &s_goblin : nullptr; }
 
 // What we look like, read fresh each time rather than cached: the outfit and
 // the name can both change while this is running, and a peer drawing a stale
 // version of us is a bug nobody would think to look for.
 size_t buildSelf(uint8_t* out) {
     SquachMesh::Peer me{};
-    me.nick   = Squachy::nicknameIndex();
-    me.outfit = Squachy::outfitIndex();
-    me.shade  = Squachy::shadesIndex();
-    me.aura   = Squachy::hasAura() && Settings::auraShown();
-    const char* cn = Squachy::customName();
+    // The name always goes out as text, and the mascot's fields stay zero: a
+    // stock SquachWatch shows this board by its name.
+    const char* cn = BoardName::get();
     me.custom = (cn && cn[0]);
     me.name[0] = '\0';
     if (me.custom) {
@@ -204,21 +193,6 @@ bool onManufacturerData(const uint8_t* d, size_t len, const uint8_t* mac, uint32
     if (len < 2 + SquachMesh::LEN_INDEXED) return false;
     const uint16_t cid = (uint16_t)(d[0] | ((uint16_t)d[1] << 8));
     if (cid != SquachMesh::COMPANY_ID) return false;
-
-    // A goblin. 'N' 'G' where SquachMesh has 'S' 'Q' 'M' '1', so neither
-    // decoder believes the other's advert. Consumed here either way: a goblin
-    // is a visitor, and must never reach the signature tables.
-    {
-        Goblin::Visitor g;
-        if (Goblin::decode(d + 2, len - 2, g)) {
-            if (!s_haveGoblin || g.id == s_goblin.id) {
-                s_goblin = g;
-                s_goblinSeen = now;
-                s_haveGoblin = true;
-            }
-            return true;
-        }
-    }
 
     // A message frame rather than an advert. Queued raw for the loop task:
     // this runs in the BLE host task and the cipher lives on the loop, so no
@@ -241,7 +215,7 @@ bool onManufacturerData(const uint8_t* d, size_t len, const uint8_t* mac, uint32
     // goes on the message, and the advert is the only place it travels.
     {
         memcpy(s_nameMac, mac, 6);
-        const char* nm = (p.custom && p.name[0]) ? p.name : Squachy::nicknameAt(p.nick);
+        const char* nm = (p.custom && p.name[0]) ? p.name : BoardName::stockName(p.nick);
         size_t i = 0;
         for (; i < sizeof s_name - 1 && nm[i]; i++) s_name[i] = nm[i];
         s_name[i] = '\0';
@@ -276,8 +250,7 @@ void tick(uint32_t now) {
     // Detecting is its own switch now, and off means no visitor at all --
     // not "advertise less". A peer already on screen is dropped rather than
     // frozen there.
-    if (!Settings::meshDetect()) { s_havePeer = false; s_haveGoblin = false; return; }
-    if (s_haveGoblin && (int32_t)(now - s_goblinSeen) > (int32_t)PEER_STALE_MS) s_haveGoblin = false;
+    if (!Settings::meshDetect()) { s_havePeer = false; return; }
 
     // SIGNED. s_peerSeen is stamped in the BLE task with its own millis(),
     // which can be later than this loop pass's `now`; unsigned, that age was

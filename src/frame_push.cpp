@@ -156,9 +156,7 @@ void relook() {
 #endif
     for (int i = 0; i < 256; i++) {
         uint16_t w = rgb332Wire((uint8_t)i);
-#if SQW_SERIOUS
         const uint16_t c = Serious::look((uint16_t)(w >> 8 | w << 8)); w = (uint16_t)(c >> 8 | c << 8);
-#endif
         s_lut[i] = w;
     }
 }

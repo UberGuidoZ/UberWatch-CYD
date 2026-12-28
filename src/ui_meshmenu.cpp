@@ -5,7 +5,7 @@
 
 #include "theme.h"
 #include "settings.h"
-#include "squachy.h"
+#include "board_name.h"
 #include "detection.h"
 #include "meshtalk.h"
 #include <Arduino.h>
@@ -85,14 +85,9 @@ void uiMeshMenuInit(TFT_eSPI& t) {
 void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
 
-    // Same knocked-back backdrop the other sub-screens use, so this reads as
-    // part of the device rather than as a dialog bolted on.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 128);
+    Theme::pageGround(t);
 
-    Theme::titleStrip(t, "SQUACHMESH");
+    Theme::titleStrip(t, "UBERMESH");
 
     int top, rowH;
     geom(t, top, rowH);
@@ -101,8 +96,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     if (g_scroll < 0) g_scroll = 0;
     auto rowY = [&](int k) { return (k < g_scroll || k >= g_scroll + vis) ? -1 : top + (k - g_scroll) * rowH; };
 
-    const char* nm = Squachy::customName();
-    if (!nm) nm = Squachy::nickname();
+    const char* nm = BoardName::get();
 
     // Transmit is coloured by state rather than just labelled, because it is
     // the row with a consequence: green reads as "you are visible to anybody
@@ -119,26 +113,21 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     row(t, w, rowY(2), rowH, "MESSAGES",
         !st ? "ERR" : (Settings::messagesOn() ? "ON" : "OFF"),
         !st ? Theme::RED : (Settings::messagesOn() ? Theme::GREEN : Theme::W95_SHADOW));
-    // How many of them may be on the main screen at once. A tap steps it
-    // here: it had a page of its own holding only this, and the desk's count
-    // lives on the DESK MODE page.
     // Serious catches shared with the squad. Grey when it is on but cannot
     // do anything: no messages, or no phrase to seal them with.
     row(t, w, rowY(3), rowH, "HEADS-UP", Settings::meshHeadsUp() ? "ON" : "OFF",
         Settings::meshHeadsUp() && MeshTalk::ready() ? Theme::GREEN : Theme::W95_SHADOW);
-    row(t, w, rowY(4), rowH, "CROWD", Settings::meshCrowdLabel(),
-        Settings::meshCrowd() > 1 ? Theme::GREEN : Settings::meshCrowd() == 0 ? Theme::AMBER : Theme::W95_SHADOW);
     // Everybody who has ever held the phrase, here or not.
     char sq[12];
     const uint8_t members = MeshTalk::rosterCount();
     if (members) snprintf(sq, sizeof sq, "%u >", (unsigned)members);
     else         snprintf(sq, sizeof sq, "NONE >");
-    row(t, w, rowY(5), rowH, "SQUAD", sq, members ? Theme::GREEN : Theme::W95_SHADOW);
+    row(t, w, rowY(4), rowH, "MEMBERS", sq, members ? Theme::GREEN : Theme::W95_SHADOW);
     // Never the phrase itself. This screen is looked at over shoulders.
-    row(t, w, rowY(6), rowH, "PHRASE",
+    row(t, w, rowY(5), rowH, "PHRASE",
         MeshTalk::havePhrase() ? "SET >" : "NONE >",
         MeshTalk::havePhrase() ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
-    row(t, w, rowY(7), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
+    row(t, w, rowY(6), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
 
     // One line saying what the two switches actually mean together, because
     // "DETECT off, TRANSMIT on" is not self-evidently "they can see you but
@@ -150,7 +139,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
                               : "Off. Nothing sent, nothing shown.";
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::W95_LIGHT, Theme::BG);
-    // Seven rows leave no room under them in landscape, so there the one
+    // The rows leave no room under them in landscape, so there the one
     // line that matters most sits beside the heading instead: a warning
     // about messages if there is one, else what the two switches mean.
     const bool below = top + vis * rowH + 6 + 2 * t.fontHeight() + 3 <= h - Theme::pinnedBackH(t.width()) - 2;

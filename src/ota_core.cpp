@@ -1,6 +1,7 @@
 // SquachWatch-CYD — the transport-free half of firmware updates. See
 // include/ota_core.h.
 #include "ota_core.h"
+#include "updates.h"
 #include "serial_flush.h"
 #include "ota_pubkey.h"
 #include <Arduino.h>
@@ -171,7 +172,7 @@ const char* failWords(Fail f) {
             // two 3.5 MB slots needs a USB install for it: this chip will not
             // rewrite its own table (the CYDs' WiFi move, ota_move.h).
             if (maxImageSize() && maxImageSize() < 0x400000)
-                return "Bigger updates need one USB install from squachwatch.com. Nothing was changed.";
+                return "Bigger updates need one USB install. Nothing was changed.";
 #endif
 #if defined(SQW_FLASH_8MB)
             // The StickS3 and Cardputer ADV moved to 3.5 MB slots
@@ -180,7 +181,7 @@ const char* failWords(Fail f) {
             // table never changes over the air. Under 96 characters, so the
             // Bluetooth reply carries all of it to the browser.
             if (maxImageSize() && maxImageSize() < 0x300000)
-                return "Bigger updates need one USB install from squachwatch.com. Nothing was changed.";
+                return "Bigger updates need one USB install. Nothing was changed.";
 #endif
             return "That firmware is too big for this board. Nothing was changed.";
         case Fail::NOT_FIRMWARE:    return "That file is not firmware. Nothing was changed.";
@@ -192,12 +193,12 @@ const char* failWords(Fail f) {
         case Fail::RADIO_BUSY:      return "Bluetooth was busy. Leave this screen and try again.";
         case Fail::WIFI_NOT_FOUND:  return "Couldn't find that WiFi network. Move closer to the router and try again.";
         case Fail::WIFI_PASSWORD:   return "Couldn't join that WiFi network. Check the password and try again.";
-        case Fail::NO_SITE:         return "Joined WiFi, but couldn't connect to squachwatch.com. Is this network online?";
+        case Fail::NO_SITE:         return "Joined WiFi, but couldn't connect to the update site. Is this network online?";
         case Fail::SIGN_IN:         return "This WiFi wants you to sign in first. Do that on your phone, then try again.";
-        case Fail::NET_BLOCKED:     return "This network blocks squachwatch.com. Try a phone hotspot or the USB flasher.";
-        case Fail::SITE_SLOW:       return "squachwatch.com didn't answer in time. Try again in a minute.";
-        case Fail::SITE_DOWN:       return "squachwatch.com is having trouble. Try again later.";
-        case Fail::HTTPS_ONLY:      return "squachwatch.com wants a secure link this board can't make. Use the USB flasher.";
+        case Fail::NET_BLOCKED:     return "This network blocks the update site. Try a phone hotspot or USB.";
+        case Fail::SITE_SLOW:       return "The update site didn't answer in time. Try again in a minute.";
+        case Fail::SITE_DOWN:       return "The update site is having trouble. Try again later.";
+        case Fail::HTTPS_ONLY:      return "The update site wants a secure link this board can't make. Use USB.";
         case Fail::NOT_SIGNED:      return "The latest release can't be installed over the air yet. Use the USB flasher.";
         case Fail::TOO_OLD:         return "That firmware is older than the one running. Nothing was changed.";
         case Fail::LOW_MEMORY:      return "Not enough memory to download. Restart the board and try again.";
@@ -234,13 +235,7 @@ const char* runningSlot() {
     const esp_partition_t* p = esp_ota_get_running_partition();
     return p ? p->label : "?";
 }
-#if defined(SQW_UPDATER)
-static char s_runVer[24] = "0.0.0";
-void setRunningVersion(const char* v) { snprintf(s_runVer, sizeof s_runVer, "%s", v && *v ? v : "0.0.0"); }
-const char* runningVersion() { return s_runVer; }
-#else
 const char* runningVersion() { return FIRMWARE_VERSION; }
-#endif
 static char     s_avail[16]  = "";
 static char     s_availFrom[13] = "";
 static bool     s_availSaid = true;
@@ -274,6 +269,7 @@ static bool verNewer(const char* a, const char* b) {   // a newer than b
 }
 
 void noteAvailable(const char* version, const char* who) {
+    if (!UW_UPDATES) return;      // a squad member on stock SquachWatch says what IT runs
     if (!verNewer(version, runningVersion())) return;
     if (s_avail[0] && !verNewer(version, s_avail)) return;   // already know one as new
     if (*version == 'v' || *version == 'V') version++;
@@ -303,13 +299,11 @@ bool takeAvailableNotice() {
 
 const char* buildName()      { return SQW_ENV; }
 uint32_t maxImageSize() {
-#if !defined(SQW_UPDATER)
     // One slot: the next image goes where this one is, via the updater.
     if (updaterLayout()) {
         const esp_partition_t* run = esp_ota_get_running_partition();
         return run ? run->size : 0;
     }
-#endif
     const esp_partition_t* p = esp_ota_get_next_update_partition(nullptr);
     return p ? p->size : 0;
 }
@@ -333,7 +327,6 @@ void boot() {
     esp_ota_img_states_t st;
     s_probation = esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
 
-#if !defined(SQW_UPDATER)
     // Back from the updater. A note it left (it could not install, and put
     // this version back) is shown once; the request itself goes once this
     // image is confirmed, or now if it is not on probation at all. An image
@@ -358,7 +351,6 @@ void boot() {
             u.end();
         }
     }
-#endif
 
     const String tried = p.getString("try", "");
     if (tried.length() && tried != run->label) {
@@ -396,7 +388,6 @@ void tick(uint32_t now) {
     p.begin(NVS_NS, false);
     p.remove("try");
     p.end();
-#if !defined(SQW_UPDATER)
     if (updaterLayout()) {
         Preferences u;
         if (u.begin(UPD_NS, false)) {   // the request, and the password it carried
@@ -405,7 +396,6 @@ void tick(uint32_t now) {
             u.end();
         }
     }
-#endif
     if (s_quietConfirm) {   // the updater put this same version back: nothing new to confirm
         Serial.println("[ota] confirmed after the updater put it back");
         return;
@@ -523,9 +513,7 @@ Fail handToUpdater(const char* ssid, const char* pass, const char* target) {
 
 Fail begin(uint32_t size, const uint8_t* sig, uint8_t sigLen) {
     abort();
-#if !defined(SQW_UPDATER)
     if (underLauncher()) return Fail::WRITE_ERROR;   // the slot after ours is somebody else's
-#endif
     const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
     if (!target || target == esp_ota_get_running_partition()) return Fail::WRITE_ERROR;
     if (size < 1024 || size > target->size) return Fail::TOO_BIG;
@@ -540,29 +528,7 @@ Fail begin(uint32_t size, const uint8_t* sig, uint8_t sigLen) {
     // fetch (the bench image before it was just small enough to squeak past).
     // Sequential erase costs a few tens of milliseconds per 4 KB sector, spread
     // across the download, and never blocks anything for long.
-#if defined(SQW_UPDATER)
-    // The updater erases the whole image's room first, 64 KB at a time with a
-    // breath between blocks (so no watchdog sees a long hold, see above), and
-    // then writes with no erasing at all. Every flash erase stops the other
-    // core, and a sector erase in the middle of every 4 KB of download froze
-    // the updater's screen hundreds of times; big blocks are also faster per
-    // byte. esp_ota_begin() with a size erases only that size (one sector here,
-    // already blank) and then does not erase as the writes arrive.
-    esp_err_t e = ESP_OK;
-    {
-        const uint32_t BLK = 64 * 1024, want = (size + BLK - 1) / BLK * BLK;
-        const uint32_t room = want < target->size ? want : target->size;
-        const uint32_t t0 = millis();
-        for (uint32_t at = 0; at < room && e == ESP_OK; at += BLK) {
-            e = esp_partition_erase_range(target, at, (room - at) < BLK ? (room - at) : BLK);
-            vTaskDelay(1);
-        }
-        Serial.printf("[ota] erased %lu KB first, in %lu ms\n", (unsigned long)(room / 1024), (unsigned long)(millis() - t0));
-    }
-    if (e == ESP_OK) e = esp_ota_begin(target, 1, &s_handle);
-#else
     const esp_err_t e = esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &s_handle);
-#endif
     if (e == ESP_OK) {
         s_target  = target;
         s_open    = true;

@@ -6,8 +6,7 @@
 
 namespace LogIndex {
 
-// Newest-first positions of the rows to show, as they were at the build, with
-// the caller's tag in the top three bits: the black box holds 2,016 at most.
+// Newest-first positions of the rows to show, as they were at the build.
 static uint16_t* s_pos      = nullptr;
 static uint16_t  s_n        = 0;
 static uint16_t  s_cap      = 0;
@@ -69,8 +68,7 @@ struct KeySet {
     }
 };
 
-bool pushPos(uint16_t p, uint8_t tag) {
-    if (p > 0x1FFF) return false;
+bool pushPos(uint16_t p) {
     if (s_n == s_cap) {
         const uint16_t c = s_cap ? (uint16_t)(s_cap * 2) : 64;
         uint16_t* grown = (uint16_t*)realloc(s_pos, c * sizeof(uint16_t));
@@ -78,7 +76,7 @@ bool pushPos(uint16_t p, uint8_t tag) {
         s_pos = grown;
         s_cap = c;
     }
-    s_pos[s_n++] = (uint16_t)(p | (uint16_t)(tag & 7) << 13);
+    s_pos[s_n++] = p;
     return true;
 }
 
@@ -91,19 +89,19 @@ void release() {
     s_ok = false;
 }
 
-bool rebuild(const uint32_t* ringKeys, uint16_t ringN, Tag tag, void* ctx) {
+bool rebuild(const uint32_t* ringKeys, uint16_t ringN) {
     s_n = 0;
     s_ok = false;
     KeySet seen;
     if (!seen.init(256)) { release(); return false; }
     for (uint16_t i = 0; i < ringN; i++) seen.add(ringKeys[i]);
 
-    struct W { KeySet* seen; uint16_t idx; bool failed; Tag tag; void* ctx; } w = { &seen, 0, false, tag, ctx };
+    struct W { KeySet* seen; uint16_t idx; bool failed; } w = { &seen, 0, false };
     BlackBox::forEachDetection([](const BlackBox::DetRecord& r, void* c) {
         W& w = *(W*)c;
         bool full = false;
         if (w.seen->add(key(r.mac, r.type), &full)) {
-            if (!pushPos(w.idx, w.tag ? w.tag(s_n, r, w.ctx) : 0)) { w.failed = true; return false; }
+            if (!pushPos(w.idx)) { w.failed = true; return false; }
         } else if (full) {
             w.failed = true;
             return false;
@@ -120,8 +118,6 @@ bool rebuild(const uint32_t* ringKeys, uint16_t ringN, Tag tag, void* ctx) {
 
 bool filtering() { return s_ok; }
 
-uint8_t tagOf(uint16_t row) { return s_ok && row < s_n ? (uint8_t)(s_pos[row] >> 13) : 0; }
-
 uint16_t count() { return s_ok ? s_n : BlackBox::detectionsKept(); }
 
 bool position(uint16_t row, uint16_t& newestIdx) {
@@ -129,7 +125,7 @@ bool position(uint16_t row, uint16_t& newestIdx) {
     if (row >= s_n) return false;
     const uint16_t now = BlackBox::detectionsKept();
     if (now < s_builtAt) return false;     // a CLR since the build; caller rebuilds
-    newestIdx = (uint16_t)((s_pos[row] & 0x1FFF) + (now - s_builtAt));
+    newestIdx = (uint16_t)(s_pos[row] + (now - s_builtAt));
     return true;
 }
 

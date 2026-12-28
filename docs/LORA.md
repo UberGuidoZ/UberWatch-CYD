@@ -1,9 +1,9 @@
 # LoRa
 
-How SquachWatch uses LoRa on the T-Watch S3 and the T-Deck Plus (the next
+How UberWatch uses LoRa on the T-Watch S3 and the T-Deck Plus (the next
 two sections), and the research behind it, done on the CrowPanel 7: what the
 Elecrow LoRa module can hear, decode and send, and how it could make
-SquachWatch a LoRa pocket knife for detection, classification, decoding and
+UberWatch a LoRa pocket knife for detection, classification, decoding and
 for the people who run LoRa networks.
 
 This began as research rather than code. It was written on 2026-09-26 against
@@ -44,7 +44,7 @@ Since v1.26.0 both watches listen to LoRa as well as WiFi and Bluetooth.
   `LORA REGION AUTO|EU|US|AU` on the console overrides it (on the T-Deck,
   LORA SETTINGS > REGION does too); the change takes effect at the next
   restart.
-- **Where it shows:** a pink **LORA *n* NEW** pill at the top of the main
+- **Where it shows:** a **LORA *n* NEW** pill at the top of the main
   screen (tap it), and one buzz per new message, at most one every 30
   seconds. **LORA CHATS** has one tab per network, with who sent each
   message and on which channel. Privacy Mode covers the chats too.
@@ -96,8 +96,8 @@ a keyboard, it can also **send**.
   page, type on the keyboard and press Enter: the text goes out on the open
   tab's network. Meshtastic: its public channel (LongFast unless you picked
   another preset) under the published key. MeshCore: the Public channel, as
-  *your name*: *your text*. The name is LORA SETTINGS > NAME, or your squad
-  nickname, or SQUACHY. Your message appears in the list as YOU.
+  *your name*: *your text*. The name is LORA SETTINGS > NAME, or your UberMesh
+  nickname, or UBERWATCH. Your message appears in the list as YOU.
 - **The channel chip** at the right end of the compose line says which
   channel Enter sends on. Tap it to step to the next channel you can send
   on (channels you added in LORA SETTINGS > CHANNELS included), and round
@@ -114,7 +114,7 @@ a keyboard, it can also **send**.
 - **Names on Meshtastic:** with **ANNOUNCE NAME** on (the default), the
   T-Deck sends its name card (NodeInfo) before your first Meshtastic text
   and again with a text sent three or more hours later. The short name is
-  LORA SETTINGS > SHORT NAME, or SQWT while the name is the default SQUACHY.
+  LORA SETTINGS > SHORT NAME, or UBER while the name is the default UBERWATCH.
   Names other nodes announce fill in the chat rows and are kept across
   restarts. With ANNOUNCE NAME off, the mesh sees a node number made from
   the board's address.
@@ -142,12 +142,12 @@ scroll; tap a row to change it.
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
 | **REGION** | AUTO (from the time zone), EU, US or AU. Takes effect at the next restart |
 | **CHANNELS** | The channels the T-Deck can read and send on. **+ MESHTASTIC** adds one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a `#tag` (no key needed) or a hex key. REMOVE takes one of yours off; BUILT IN ones stay |
-| **NAME** | Your name on both networks. Empty means the default (squad nickname, or SQUACHY) |
+| **NAME** | Your name on both networks. Empty means the default (UberMesh nickname, or UBERWATCH) |
 | **SHORT NAME** | Meshtastic's four letters |
 | **ANNOUNCE NAME** | ON sends your name card before your first Meshtastic text; OFF shows a number instead |
 | **MESSAGE SOUND** | A ding for a new LoRa message while you are on another screen |
 | **SAVE CHATS** | ON by default: the chats are kept in the T-Deck's flash and come back after a restart. OFF keeps them only until the next restart |
-| **SQUACHWATCH DETECTIONS** | ON (WiFi and Bluetooth detection keeps running), OFF ON LORA PAGE (it rests while you are on the LoRa pages and wakes when you leave) or OFF (it rests) |
+| **MY DETECTIONS** | ON (WiFi and Bluetooth detection keeps running), OFF ON LORA PAGE (it rests while you are on the LoRa pages and wakes when you leave) or OFF (it rests) |
 | **ON-SCREEN DETECTIONS** | ON lets alerts pop up over the LoRa pages; OFF keeps them caught, logged and counted, without the pop-up |
 | **ONLINE LOOKUPS** | OFF by default. When on, with CALLSIGNS (hamrig.com, for APRS and MeshCom), OGN (the OGN database, for FANET) or MESHCORE FEED switched on too, the board asks those sites about nodes it heard. Plain HTTP, and only while it is already on WiFi for an update; it never joins WiFi for this |
 | **CLEAR CHATS** | Deletes the messages it holds, after a second tap to confirm |
@@ -173,8 +173,8 @@ to. What the hardware said is in
   DIAGNOSTICS has a LORA line.
 - **The sniffer** (`lora_sniffer.cpp`): its own task, a ring in PSRAM,
   FOCUS and SURVEY (CAD rotation with a two-second linger after a hit), a
-  SWEEP that draws 863–870 MHz, and `LORA TAP` for Wireshark through
-  `tools/loratap2pcap.py`. Profiles are section 4's table, in
+  SWEEP that draws 863–870 MHz, and `LORA TAP`, which prints LoRaTap lines
+  on the console for Wireshark. Profiles are section 4's table, in
   `lora_profiles.cpp`.
 - **Decoders**, each standalone with a host test: Meshtastic, MeshCore,
   LoRaWAN, LoRa APRS, MeshCom and FANET. The keys the user holds go in
@@ -1296,9 +1296,9 @@ This only works if the module hears 433 MHz at all; see
 
 ---
 
-## 6. The SquachWatch angle: LoRa trackers that follow you
+## 6. The UberWatch angle: LoRa trackers that follow you
 
-SquachWatch already warns about AirTags. LoRa has trackers too:
+UberWatch already warns about AirTags. LoRa has trackers too:
 
 - LoRaWAN GPS trackers from Abeeway, Milesight, Dragino, Browan and Digital
   Matter.
@@ -1322,7 +1322,7 @@ for the rules). It goes through the ALERT, the LOG, IGNORE, SNOOZE and HUNT
 like any other type.
 
 The tracker detector is not. It fits the same model (`Detection`, alerts, the
-DEX) as a further type, say `LORA_TRACKER`. Keep it
+WHAT TO DETECT) as a further type, say `LORA_TRACKER`. Keep it
 local, as everything else is (see [section 8](#8-the-law)). A DevAddr can
 change on rejoin, so the check has to tolerate gaps.
 
@@ -1403,7 +1403,7 @@ What follows for the defaults:
      nothing whatever about what this board heard -- and the MATCH happens
      locally, against the node table the sniffer filled off the air. A log of
      every such request, read by the server operator, reveals one fact: that a
-     SquachWatch asked what the network has been saying. It is
+     detector asked what the network has been saying. It is
      `include/lora_feed.h`, it is off by default like the rest, and its requests
      are in the same `LORA LOOKUPS` log. **Nothing is published in return:**
      there is no MQTT client, no observer registration and no report of what
@@ -1454,7 +1454,7 @@ The amateur licence adds nothing there. The limits are:
 
 ---
 
-## 9. How it would fit into SquachWatch
+## 9. How it would fit into the firmware
 
 **Build.**
 
@@ -1479,10 +1479,10 @@ The amateur licence adds nothing there. The limits are:
 - **Decoders, one file each:** Meshtastic, MeshCore, LoRaWAN, APRS, MeshCom,
   FANET, and later the FSK ones. Each exposes the same three calls: "is this
   mine?", "decode", and "which node is it?".
-- **Tables in flash:** the NetID registry (now all 143 assigned rows, generated
-  by `tools/gen_netid.py`, about 6 kB), a LoRa-relevant OUI subset, the
+- **Tables in flash:** the NetID registry (now all 143 assigned rows, about
+  6 kB), a LoRa-relevant OUI subset, the
   Meshtastic preset and channel-hash table, and the DXCC prefix table
-  (`tools/gen_dxcc.py` from `cty.dat`, MIT, 324 entities and 1,937 prefixes,
+  (from `cty.dat`, MIT, 324 entities and 1,937 prefixes,
   about 21 kB).
 - **`lora_ident`:** the offline half of node enrichment -- a Maidenhead locator
   from any decoded position, a callsign out of a free-text name, and the DXCC
@@ -1554,7 +1554,7 @@ before it watches or ignores a device. Dropping a run leaves every other run's
 run 2 under somebody halfway through comparing 2 against 4. Dropping the run
 that is recording aborts it.
 
-DEX cards for the protocol types, and alerts only for `LORA_TRACKER`.
+Info cards for the protocol types, and alerts only for `LORA_TRACKER`.
 
 **Phases.** Each one is usable on its own:
 
@@ -1648,8 +1648,7 @@ item that still says open is still open.
     the online lookups were designed, because the two best node registries
     (`map.meshcore.io`, `meshtastic.liamcottle.net`) are HTTPS-only and
     `src/ota_wifi.cpp` had abandoned TLS on a remembered figure rather than a
-    measured one. **Answered off the board, and mostly answered — run
-    `sh tools/tls_fit_probe.sh` to reproduce every number.**
+    measured one. **Answered off the board, and mostly answered.**
     - **How much, and in what pieces.** Read out of a compiled object, not
       estimated: in buffer **16,717 B**, out buffer **16,717 B**, handshake
       state 2,280 B, session and config 776 B — **36,490 B**, plus the peer

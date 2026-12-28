@@ -333,7 +333,7 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(WOODS_DRONE), 0, 0, 0, 1.46f, "FAT MOSQUITO" },
         { SND(WOODS_HACKER), 0, 0, 0, 3.187f, "RACCOON CHATTER" },
         { SND(WOODS_OTHER), 0, 0, 0, 0.628f, "ONE CRICKET" },
-        { SND(WOODS_WATCH), 190, 0.38f, 0.45f, 1.201f, "BIGFOOT WHOOPS" },
+        { SND(WOODS_WATCH), 190, 0.38f, 0.45f, 1.201f, "RISING WHOOPS" },
         { SND(WOODS_SQUAD), 230, 0.45f, 0.6f, 1.058f, "ONE FAR WHOOP" },
         { SND(WOODS_LOW), 0, 0, 0, 3.404f, "OLD BULLFROG" },
         { SND(WOODS_MSG), 0, 0, 0, 0.613f, "TWO-NOTE BIRD" },

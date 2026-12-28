@@ -14,7 +14,7 @@
 #include <TFT_eSPI.h>
 #include <stdint.h>
 #include "state.h"
-#include "alert_skin.h"
+#include "alert_card.h"
 
 class DetectionEngine;
 
@@ -24,7 +24,7 @@ namespace PoliceCard {
 bool is(const Detection& d);
 
 struct Info {                       // what the alert screen knows and the card shows
-    const AlertSkin::Card* c;
+    const AlertCard::Card* c;
     const Detection* d;
     uint32_t cardAt;                // when the card opened
     bool live, byHand;              // still being heard; opened from the LOG, so no opening

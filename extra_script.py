@@ -1,6 +1,6 @@
-# Stamps the current git tag/commit into the firmware as FIRMWARE_VERSION,
-# shown on the Diary screen (see src/ui_diary.cpp). Falls back to "unknown"
-# if git isn't available or this isn't a git checkout at all -- never
+# Stamps version.txt into the firmware as FIRMWARE_VERSION, shown at start-up
+# and on the FIRMWARE page. The last number is the build: raise it for each
+# one. Without that file it is the git tag or commit, then "unknown" -- never
 # breaks the build over a missing version string.
 Import("env")
 import os
@@ -14,6 +14,13 @@ def get_version():
     forced = os.environ.get("SQW_VERSION", "").strip()
     if forced:
         return forced
+    try:
+        with open(os.path.join(env.subst("$PROJECT_DIR"), "version.txt")) as f:
+            v = f.read().strip()
+        if v:
+            return v
+    except OSError:
+        pass
     try:
         v = subprocess.check_output(
             ["git", "describe", "--tags", "--always", "--dirty"],
@@ -32,55 +39,6 @@ env.Append(BUILD_FLAGS=['-DFIRMWARE_VERSION=\\"%s\\"' % get_version()])
 # rather than installed as a white screen. See include/ota_ble.h.
 env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 
-# The WiFi move (include/ota_move.h). A classic board's two-slot build moves
-# itself onto the updater layout during a WiFi update when that board has a
-# new-layout twin: [env:<name>-next] in platformio.ini (the 2.8in ST7789's
-# is cyd-next, from before the others, so the plain 40 MHz cyd's is
-# cyd-std-next). The twin is the build it installs.
-# Not in the twin itself, nor in the updater.
-_MOVE_TWIN = {"cyd-fast": "cyd-next", "cyd": "cyd-std-next"}
-def _move_target():
-    me = env["PIOENV"]
-    if os.environ.get("SQW_UPDATER", "").strip() == "1": return None
-    cfg = env.GetProjectConfig()
-    part = cfg.get("env:" + me, "board_build.partitions", "")
-    if os.path.basename(str(part)) != "partitions_ota.csv": return None
-    twin = _MOVE_TWIN.get(me, me + "-next")
-    return twin if cfg.has_section("env:" + twin) else None
-_mt = _move_target()
-if _mt:
-    env.Append(BUILD_FLAGS=['-DSQW_MOVE_TO=\\"%s\\"' % _mt])
-    print("WiFi move: this build moves the board to %s" % _mt)
-
-# The Cold Open boot intro and the broadcast update screen (BOOT_SIGNAL,
-# updater_screen.cpp) are in every SquachWatch build except the old classic
-# two-slot table, which has no room for the art (its twin has them), and the
-# updater itself (which draws the broadcast its own way).
-def _old_classic():
-    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
-    return os.path.basename(str(part)) == "partitions_ota.csv"
-if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
-        and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
-    env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
-
-# The old classic two-slot build is only a stepping stone now (2026-12-15):
-# the flasher installs the updater layout, and a board still on the old one
-# takes this build over WiFi just to make the move (SQW_MOVE_TO above). New
-# features are built for the updater layout and left out of this one with
-# #if !defined(SQW_STEPPING_STONE), so it never runs out of room.
-if os.environ.get("SQW_UPDATER", "").strip() != "1" and _old_classic():
-    env.Append(BUILD_FLAGS=["-DSQW_STEPPING_STONE=1"])
-
-# On the updater layout SquachWatch borrows the updater's copy of the Max
-# Headroom close-ups instead of carrying its own (updater_screen.cpp,
-# findShared) and of the shelf, the show's faces and more (art_shelf.h):
-# about 80 KB and 133 KB back on every classic board.
-def _updater_layout():
-    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
-    return os.path.basename(str(part)) in ("partitions_updater.csv", "partitions_updater_8mb.csv")
-if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
-    env.Append(BUILD_FLAGS=["-DSQW_SHARE_HEADS=1"])
-
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
 # on, and that keeps an unwind table for every function so a throw can find
@@ -92,16 +50,6 @@ if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
 # a pre: script land before the framework's and lose). C accepts it too.
 env.Append(BUILD_FLAGS=["-fno-exceptions"])
 
-# The updater (src/updater_main.cpp, partitions_updater*.csv): the same
-# environment built as the small install-only program instead of SquachWatch.
-#   SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e cyd-fast
-# Same screen setup and signs-for name as the board's SquachWatch; only the
-# updater's own file and the install core are compiled.
-if os.environ.get("SQW_UPDATER", "").strip() == "1":
-    env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
-    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>"])
-    # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
-    env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
 # (measured 2026-12-02). The screens run on the loop task; the statics in the
 # radio callbacks are plain data, not constructed objects.
@@ -118,11 +66,6 @@ def _lto(env, node):
     if not str(node).endswith((".c", ".cpp", ".cc")):
         return node
     cxx = env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"]
-    # Alley Cat's cat (src/alley/) is her MeowKit code, written for C++17
-    # (std::clamp, inline variables). Only those files get it; the rest of
-    # the firmware keeps the framework's standard.
-    if "/alley/" in str(node).replace("\\", "/"):
-        cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
     return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects"],
                       CXXFLAGS=cxx)
 env.AddBuildMiddleware(_lto, "*")

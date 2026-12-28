@@ -265,7 +265,7 @@ void drawField(TFT_eSPI& t, int w, uint32_t now) {
 
 void drawShow(TFT_eSPI& t, int w) {
     t.setTextSize(1);
-    Theme::drawWin95Button(t, showX(w), FIELD_Y, SHOW_W, FIELD_H, s_show ? "HIDE" : "SHOW", false);
+    Theme::drawButton(t, showX(w), FIELD_Y, SHOW_W, FIELD_H, s_show ? "HIDE" : "SHOW", false);
     s_drawnShow = s_show;
 }
 
@@ -285,7 +285,7 @@ void drawAll(TFT_eSPI& t, uint32_t now) {
     if (s_keyN) Theme::drawSteelPanel(t, 0, panelTop, w, h - panelTop, false);
     t.setTextWrap(false);
     // Header: BACK, then which network this is for.
-    Theme::drawWin95Button(t, BACK_X, BACK_Y, BACK_W, BACK_H, "BACK", false);
+    Theme::drawButton(t, BACK_X, BACK_Y, BACK_W, BACK_H, "BACK", false);
     // On the large panels the two lines become one, in the body font: the
     // 16-row face has no room to stack in the 25 rows above the field.
     const bool big = Theme::large();

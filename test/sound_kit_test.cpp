@@ -46,9 +46,6 @@ int main() {
 
     // Every kind of device has an event.
     ck(__LINE__, eventFor(DetectionType::AXON) == EV_POLICE);
-    ck(__LINE__, eventFor(DetectionType::FLOCK) == EV_POLICE);
-    ck(__LINE__, eventFor(DetectionType::ALPR) == EV_POLICE);
-    ck(__LINE__, eventFor(DetectionType::CAMERA) == EV_CAMERA);
     ck(__LINE__, eventFor(DetectionType::AIRTAG) == EV_TRACKER);
     ck(__LINE__, eventFor(DetectionType::HACKER) == EV_HACKER);
     ck(__LINE__, eventFor(DetectionType::LORAWAN) == EV_OTHER);
@@ -83,6 +80,22 @@ int main() {
         ck(__LINE__, mayPlay(g, CALM, EV_TRACKER, false, 0xFFFFF000u));
         ck(__LINE__, !mayPlay(g, CALM, EV_TRACKER, false, 0x00000100u));
         ck(__LINE__, mayPlay(g, CALM, EV_TRACKER, false, 0xFFFFF000u + KIND_REST_MS));
+    }
+    {   // Made a block at a time, everything but a voice is the sound render() makes.
+        for (uint8_t st = 0; st < SET_COUNT; st++) for (uint8_t e = 0; e < EV_COUNT; e++) {
+            Recipe r = recipe(st, e); r.echoMs = 0;
+            bool same = true, sane = true;
+            for (uint8_t i = 0; i < r.n; i++) if (r.p[i].kind == VOICE || r.p[i].kind == NOISE) same = false;
+            int n = 0; float* f = render(r, 1, n, malloc, free);
+            Stream q; const bool up = q.begin(r, 1, malloc);
+            const float g = r.gain > 0 ? r.gain : 1.0f; double ea = 0, eb = 0; float b[128];
+            for (int at = 0; up && f && at < n; at += 128) {
+                q.block(b, 128);
+                for (int i = 0; i < 128 && at + i < n; i++) { sane = sane && fabsf(b[i]) < 8; eb += b[i] * b[i]; ea += f[at + i] * g * f[at + i] * g; }
+            }
+            ck(__LINE__, up && f && q.total == n && sane && (!same || (eb > ea * 0.8 && eb < ea * 1.25)));
+            q.end(free); free(f);
+        }
     }
     return report();
 }

@@ -136,11 +136,6 @@ bool writeUpdaterRequest(const char* ssid, const char* pass, const char* target)
 // Is this signature over this hash ours? (0 = yes.) For the WiFi move, which
 // checks the updater it downloads the same way an update is checked.
 int  checkSig(const uint8_t hash[32], const uint8_t* sig, size_t sigLen);
-#if defined(SQW_UPDATER)
-// The updater itself refuses images older than the SquachWatch that asked
-// for the update, not older than its own (unrelated) version number.
-void setRunningVersion(const char* v);
-#endif
 
 void restartSoon(uint32_t ms);
 bool restartPending();

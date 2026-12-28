@@ -3,6 +3,10 @@
 // and the DetectionEngine.
 
 #include <Arduino.h>
+#include "cable_guess.h"
+#if defined(TDECK_PLUS)
+#include "soc/usb_serial_jtag_struct.h"
+#endif
 #include "serial_drain.h"
 #include "serial_flush.h"
 #include <SPI.h>
@@ -187,12 +191,6 @@ static void cydGpsTick(uint32_t now);
 #include "lora_profiles.h"  // meshPresetFind, for LORASET PRESET
 #include "wardrive.h"
 #include "wigle_up.h"
-#include "encounters.h"
-#include "ui_bingo.h"
-#include "bingo.h"
-#include "dex.h"
-#include "ui_dex.h"
-#include "ui_cryptid_guide.h"
 #include "regulars.h"
 #include "places.h"
 #include "sdr_radio.h"
@@ -205,7 +203,6 @@ static void cydGpsTick(uint32_t now);
 #include "spectrum_sigs.h"
 #include "ui_spectrum.h"
 #endif
-#include "notices.h"
 #include "theme.h"            // the crash card on the splash
 #include "clock.h"
 #include "scan_num.h"            // ...and the ten-minute IGNORE on it
@@ -306,7 +303,7 @@ static void takeSpecBoot() {
 }
 [[noreturn]] static void spectrumRestart(bool into) {
     g_specBoot = into ? SPECBOOT_MAGIC : 0;
-    Serial.printf("[spectrum] restarting %s\n", into ? "into it" : "back to SquachWatch");
+    Serial.printf("[spectrum] restarting %s\n", into ? "into it" : "back to UberWatch");
     serialDrain();
     delay(150);
     esp_restart();
@@ -476,17 +473,13 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "detection.h"
 #include "clock.h"
 #include "ui_desk.h"
-#include "ui_signal.h"
 #include "ui_zone.h"
-#include "december.h"
 #include "ui_wifinets.h"
 #include "ui_myalerts.h"
 #include "my_alerts.h"
 #include "flood_bench.h"
 #include "ui_boot.h"
 #include "ui_clear.h"
-#include "alley/alley_mode.h"   // ALLEY CAT: her cat takes the touches that land on her
-#include "crowd_bench.h"
 #include "ui_alert.h"
 #include "tag_ring.h"
 #include "ui_log.h"
@@ -500,19 +493,15 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "detection_info.h"
 #include "info_card.h"
 #include "trail.h"
-#include "ui_diary.h"
-#include "ui_outfit.h"
-#include "pet.h"
-#include "ui_outfit_unlock.h"
 #include "ui_ignorelist.h"
 #include "ui_watchlist.h"
 #include "ui_notice.h"
 #include "ui_busy.h"
 #include "ui_battery.h"
-#include "ui_sayhi.h"
+#include "board_name.h"
+#include "updates.h"
 #include "plain_words.h"
 #include "police_card.h"
-#include "theater.h"        // the kilobyte the INFO page shares with its film list
 #include "frame_push.h"
 #include "draw_band.h"
 #include "frame_prof.h"
@@ -528,7 +517,6 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "meshtalk.h"
 #include "ui_meshphrase.h"
 #include "ui_meshcompose.h"
-#include "meshtutor.h"
 #include "ui_squad.h"
 #include "ui_nudge.h"
 #include "ui_squadupdate.h"
@@ -543,8 +531,6 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "security.h"
 #include "sd_save.h"
 #include "ui_security.h"
-#include "squachy.h"
-#include "show_memory.h"
 #include "cap_touch.h"
 #if defined(TWATCH_S3) || defined(WS_C5_35)
 #define XPOWERS_CHIP_AXP2101
@@ -553,22 +539,13 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "touch_cal.h"
 #include "serious.h"
 #include "settings.h"
-#include "outfit_pack.h"
 #include "board_audio.h"
 #include "signatures.h"
 #include "ota_core.h"
-#if defined(BOOT_SIGNAL)
-#include "updater_screen.h"
-#include <Preferences.h>
-#endif
 #include "ota_ble.h"
 #include "ota_wifi.h"
-#include "ota_move.h"   // SQW_MOVE: the stepping stone opens MOVE + UPDATE after it comes in
 #include "ui_update.h"
 #include "ui_wifipass.h"
-#include "ui_sysprops.h"
-#if SQUACH_MESH
-#endif
 #include "status_light.h"
 #include "ui_light.h"
 #if SQUACH_LORA
@@ -877,42 +854,7 @@ const uint16_t      TOUCH_DEBOUNCE_MS = 200;
 // LOG row's WATCH/HUNT) are timed separately and unaffected.
 static const uint32_t TAP_MAX_MS = 500;
 
-#if SQUACH_MESH
-// Why there is no free roll to make, for the key and the journal's row.
-__attribute__((unused)) static void freeRollToast() {
-    static char b[40];
-    if (Encounters::level() == 0) { Theme::showToast("FREE ROLL", "Random encounters are off", Theme::AMBER); return; }
-    const unsigned m = Encounters::freeInMin();
-    snprintf(b, sizeof b, "Next one in %uh %02um of running", m / 60, m % 60);
-    Theme::showToast("NO ROLL YET", b, Theme::AMBER, 2200);
-}
-// The P key on the boards with a keyboard. For everybody it throws the free
-// roll's die when one is waiting. For anybody who has done the
-// unlock-everything hold it is the next dice scene instead, now: a roll that
-// misses, a 1, each of the nine the dice pick in turn, a 20, and the mimic.
-// Those are only played: the FIELD JOURNAL does not count them. Not in TERMINAL MODE, where
-// nothing could play one and it would sit waiting, holding up the real dice.
-__attribute__((unused)) static void diceSceneKey() {
-    if (Settings::boringMode()) return;
-    if (!Squachy::superUnlocked()) {
-        if (!uiClearFreeRoll()) freeRollToast();
-        return;
-    }
-    static uint8_t n = 0;
-    if (n == 0)       Encounters::forceMiss(3);
-    else if (n == 1)  Encounters::forceMiss(1);
-    else if (n == 11) Encounters::force(Encounters::Kind::DRIFTER, true, false);
-    else if (n == 12) Encounters::force(Encounters::Kind::MIMIC, false, false);
-    else              Encounters::force((Encounters::Kind)(n - 2), false, false);
-    Serial.printf("[keys] P: dice scene %u of 13\n", (unsigned)n + 1);
-    n = (uint8_t)((n + 1) % 13);
-}
-#endif
 
-// Hidden "unlock every Squachy outfit" gesture: hold the third button (DESK)
-// for CLR_UNLOCK_HOLD_MS on the CLEAR screen (see the CLEAR case's touch
-// handling in loop()) -- replaces a fragile 11-tap sequence that broke once
-// SCAN stopped being a no-op there. The name is from when that button was CLR.
 // The ALERT screen carries real information (type, confidence, MAC,
 // RSSI) — tapping it away is the expected dismiss, but the automatic
 // fallback still needs to actually clear itself in a reasonable time
@@ -924,7 +866,6 @@ const uint32_t      ALERT_AUTO_DISMISS_MS = 10000;
 const uint32_t      ALERT_QUEUED_DISMISS_MS = 4000;
 // Longer than an alert's: this one is a reward, not a warning, and the
 // reveal animation alone eats the first second of it.
-const uint32_t      OUTFIT_UNLOCK_AUTO_MS = 12000;
 // TFT_eSPI rotation: all four orientations are supported (0/2 portrait,
 // 1/3 landscape), cycled in order by the rotate button in the title
 // bar -- except AWOK, which has no rotate button (see loop()) and
@@ -1227,12 +1168,8 @@ static uint32_t s_logClearArmedAt = 0;  // LOG's CLR tapped once; a second tap c
 static bool s_settingsTrip = false;
 static const uint32_t LOG_CLEAR_ARM_MS = 3000;
 static bool s_infoPending    = false;   // MORE INFO is up
-static bool s_scanPickerOpen = false;  // CLEAR's SCAN picker [BLE][WIFI][BACK] is up (SERIOUS MODE; SCAN just starts otherwise)
-// SCAN: the radio listening now, or in SERIOUS MODE the one asked for. Over
-// once it is done; everyone else's goes on to WiFi first.
-static bool s_rawScanIsBle = true;
-static bool s_rawScanOver = false;
-static uint32_t s_rawScanAt = 0;       // when this half of it began
+static bool s_scanPickerOpen = false;  // CLEAR's SCAN picker [BLE][WIFI][BACK] is up
+static bool s_rawScanIsBle = true;     // RAWSCAN is showing BLE (else WiFi)
 static bool s_fob = false;             // StickS3 FOB MODE: CLEAR with no chrome, no stops
 
 #if defined(CARDPUTER_ADV)
@@ -1355,9 +1292,10 @@ static const uint32_t TDECK_CURSOR_MS = 15000;
 #if SQW_TRACKBALL
 static bool s_tpFromBall = false;   // the last touch read was the ball's, not a finger's
 #endif   // the T-Deck's highlight, after the ball last moved
-// kind 0 presses; 1 scrolls the list down, 2 up.
+// kind 0 presses; 1 scrolls the list down, 2 up; 3 presses and holds
+// for a long press (a LOG row's WATCH/HUNT panel opens on a hold).
 struct StickPt { int16_t x, y; uint8_t kind; };
-static uint32_t      s_stickHoldUntil = 0;   // a press, held for the screen
+static uint32_t      s_stickHoldUntil = 0;   // a kind-3 press, held for the screen
 static StickPt       s_stickHoldPt;
 
 static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
@@ -1926,8 +1864,8 @@ static int stickListId(int x, int y) {
             return r == SecurityRow::NONE ? -1 : (int)r;
         }
         case AppState::LOG: {
-            const int r = uiLogRowAt(x, y);
-            return r < 0 ? -1 : r % 1000;      // from 1000 up an id is a panel's button
+            const int r = uiLogRowAt(*canvas, x, y, w, h);
+            return (r >= 0 && r < (int)uiLogRowCount(engine)) ? r : -1;
         }
         case AppState::DETECTION_FILTER: {
             if (uiDetFilterAsking()) { const Ask::Tap a = Ask::hit(x, y, true); return a == Ask::Tap::NONE ? -1 : 1000 + (int)a; }
@@ -1938,7 +1876,11 @@ static int stickListId(int x, int y) {
             const uint8_t r = uiIgnoreListHitRemove(*canvas, x, y, w, h);
             return r == 0xFF ? -1 : (int)r;
         }
-        case AppState::RAWSCAN: return uiRawScanRowAt(x, y);
+        case AppState::RAWSCAN: {
+            const int r = uiRawScanRowAt(*canvas, x, y, w, h);
+            const int count = s_rawScanIsBle ? engine.rawBleCount() : engine.rawWifiCount();
+            return (r >= 0 && r < count) ? r : -1;
+        }
 #if SQUACH_MESH
         case AppState::MESH_MENU: {
             const MeshMenuRow r = uiMeshMenuHitTest(*canvas, x, y, w, h);
@@ -1970,13 +1912,10 @@ static bool stickIsList() {
 static bool stickIsSweep() {
     return stickIsCards() || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
-           state == AppState::WATCH_LIST || state == AppState::SAY_HI
+           state == AppState::WATCH_LIST
 #if SQUACH_MESH
            || state == AppState::INVITE || state == AppState::NUDGE || state == AppState::MESH_WARN ||
            state == AppState::SQUAD_UPDATE
-#endif
-#if SQW_SERIOUS
-           || state == AppState::SERIOUS_ASK
 #endif
 #if SQW_SD_SAVE
            || state == AppState::SAVE_ASK
@@ -2047,9 +1986,6 @@ static int stickSweepId(int x, int y) {
             return r == SquadUpdateHit::NONE ? -1 : (int)r;
         }
 #endif
-#if SQW_SERIOUS
-        case AppState::SERIOUS_ASK: return Serious::tourHit(x, y) ? 9 : Serious::askHit(x, y, w, h);
-#endif
 #if SQW_SD_SAVE
         case AppState::SAVE_ASK: { const Ask::Tap a = Ask::hit(x, y, true); return a == Ask::Tap::NONE ? -1 : (int)a; }
 #endif
@@ -2057,7 +1993,6 @@ static int stickSweepId(int x, int y) {
             const BeaconWarnHit r = uiBeaconWarnHitTest(*canvas, x, y);
             return r == BeaconWarnHit::NONE ? -1 : (int)r;
         }
-        case AppState::SAY_HI: { const SayHiHit r = uiSayHiHit(x, y, w, h); return r == SayHiHit::NONE ? -1 : (int)r; }
         default: return -1;
     }
 }
@@ -2088,15 +2023,13 @@ static bool stickSweep(F hit, StickPt& at) {
     at = { (int16_t)cx, (int16_t)cy, 0 };
     return true;
 }
-static bool clearBubbleAt(int x, int y)   { return uiClearBubbleHit(x, y); }
-static bool clearSquadAt(int x, int y)    { return uiClearSquadHit(x, y); }
+static bool clearSquadAt(int x, int y)    { return uiClearSquadHit(x, y) || uiClearMessageHit(x, y); }
 static bool clearWatchAt(int x, int y)    { return uiClearWatchPillHit(x, y); }
-
-// The buttons along the bottom of LOG and SCAN: how many, now.
-static uint8_t barStripN() { return state == AppState::LOG ? uiLogButtons() : uiRawScanButtons(); }
+static bool rawBackAt(int x, int y)   { return uiRawScanHitTest(x, y, tft.width(), tft.height()) == RawScanTap::BACK; }
+static bool rawSwitchAt(int x, int y) { return uiRawScanHitTest(x, y, tft.width(), tft.height()) == RawScanTap::SWITCH; }
 
 // How many of a list screen's stops are its rows (they come first). The
-// stops after them are BACK, or LOG's and SCAN's row of buttons.
+// stops after them are BACK, or LOG's button bar.
 static uint8_t s_stickRowsN = 0;
 // Whether the screen has anything worth pointing at yet: a scan's results.
 static bool    s_stickHasRows = false;
@@ -2107,15 +2040,10 @@ struct StickRect { int16_t x, y, w, h; };
 static StickRect s_stickRect[STICK_STOPS_MAX];
 static bool      s_stickRectOn = false;
 static bool stickIsRectScreen() {
-    return state == AppState::BINGO
-#if SQUACH_MESH
-        || state == AppState::MESH_COMPOSE || state == AppState::SQUAD || state == AppState::MESH_PHRASE
-#endif
-        ;
+    return state == AppState::MESH_COMPOSE || state == AppState::SQUAD || state == AppState::MESH_PHRASE;
 }
 static uint8_t stickScreenRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     switch (state) {
-        case AppState::BINGO:        return uiBingoStopRects(*canvas, rx, ry, rw, rh, cap);
 #if SQUACH_MESH
         case AppState::MESH_COMPOSE: return uiMeshComposeStopRects(rx, ry, rw, rh, cap);
         case AppState::SQUAD:        return uiSquadStopRects(rx, ry, rw, rh, cap);
@@ -2177,16 +2105,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         for (int i = 0; i < 3; i++) add(xs[i], ys[i]);
         return n;
     }
-    if (state == AppState::CLEAR && December::cardWanted(millis())) {
-        // The HOLIDAY MODE card: TURN OFF and KEEP IT are the stops.
-        int16_t xs[2], ys[2];
-        December::cardStops(w, h, xs, ys);
-        for (int i = 0; i < 2; i++) add(xs[i], ys[i]);
-        return n;
-    }
-    if (state == AppState::CLEAR && Settings::boringMode()) {
-        // TERMINAL MODE: the bar and the menu as on the scene, then the
-        // terminal's headings, rows, arrows and LATEST, each lit whole.
+    if (state == AppState::CLEAR) {
+        // The bar and the menu, then the log's headings, rows, arrows and
+        // LATEST, each lit whole; on the summary, the squad line and the pill.
         auto addR = [&](int x, int y, int rw, int rh) {
             if (n < cap) { s_stickRect[n] = { (int16_t)x, (int16_t)y, (int16_t)rw, (int16_t)rh }; add(x + rw / 2, y + rh / 2); }
         };
@@ -2197,32 +2118,10 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
         const uint8_t k = uiTerminalStops(rx, ry, rw, rh, STICK_STOPS_MAX);
         for (uint8_t i = 0; i < k; i++) addR(rx[i], ry[i], rw[i], rh[i]);
-        s_stickRectOn = true;
-        return n;
-    }
-    if (state == AppState::CLEAR) {
-        // The bar first, left to right, then the menu, the tiles, and any
-        // card that is up. Squachy and his pet are not stops on these boards:
-        // a cursor parked on him is clutter, and he gets poked by a shake.
-        add(w / 6 + 2, h - 16);         // SCAN
-        add(w / 2, h - 16);             // LOG
-        add(w * 5 / 6 - 4, h - 16);     // DESK
-        add(13, 11);                    // the menu
-        {
-            int16_t xs[8], ys[8];        // the counter tiles
-            const uint8_t k = uiClearCounterStops(xs, ys, 8);
-            for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
-        }
         StickPt c;
-        if (stickSweep(clearBubbleAt, c)) add(c.x, c.y);   // a visitor's speech bubble
-        if (stickSweep(clearSquadAt, c))  add(c.x, c.y);   // the squad badge
-        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
-        return n;
-    }
-    if (state == AppState::SYS_PROPS) {
-        int16_t xs[6], ys[6];
-        const uint8_t k = uiSysPropsStops(*canvas, xs, ys, 6);
-        for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
+        if (stickSweep(clearSquadAt, c)) { if (n < cap) s_stickRect[n] = { 0, 0, 0, 0 }; add(c.x, c.y); }
+        if (stickSweep(clearWatchAt, c)) { if (n < cap) s_stickRect[n] = { 0, 0, 0, 0 }; add(c.x, c.y); }
+        s_stickRectOn = true;
         return n;
     }
     if (state == AppState::ALERT) {
@@ -2233,7 +2132,6 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         return n;
     }
-    if (state == AppState::OUTFIT_UNLOCK) return 0;   // a card: SELECT or BACK closes it
 #if defined(STICKS3) && SQUACH_MESH
     if (state == AppState::PHONE) return 0;   // the letter wheel: the buttons are its own (stickPoll)
 #endif
@@ -2357,7 +2255,7 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         cn = stickDropPartial(cand, cn);
         for (uint8_t i = 0; i < cn; i++) {
             if (cand[i].group == 0) s_stickHasRows = true;
-            add(cand[i].x, cand[i].y);
+            add(cand[i].x, cand[i].y, logRows ? 3 : 0);
         }
         const bool panel = (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE) ||
                            (state == AppState::SECURITY && uiSecurityAsking() != SecurityRow::NONE) ||
@@ -2365,39 +2263,26 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         // No scroll arrows: stepping past the last row scrolls the list
         // (see stickListStep), so the rows are all the cursor needs.
         if (!panel) s_stickRowsN = n;
-        if (logRows) {
-            const uint8_t bn = barStripN();
-            const Theme::StripGeom bar = Theme::computeStrip(w, h, bn);
-            for (int b = 0; b < bn; b++) add(bar.x[b] + bar.w[b] / 2, bar.y + bar.h / 2);
+        if (state == AppState::RAWSCAN) {
+            if (!panel) {
+                StickPt c;
+                if (stickSweep(rawBackAt, c))   add(c.x, c.y);    // BACK
+                if (stickSweep(rawSwitchAt, c)) add(c.x, c.y);    // WIFI / BLE
+            }
+        } else if (logRows) {
+            const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
+            for (int b = 0; b < 3; b++) add(bar.x[b] + bar.w[b] / 2, bar.y + bar.h / 2);   // SCAN, LOG, CLR
         } else if (!panel) {
             add(w / 2, h - Theme::pinnedBackH(w) / 2);                      // BACK
         }
         return n;
     }
-    if (state == AppState::DESK || state == AppState::DEX) {
+    if (state == AppState::DESK) {
         int16_t xs[20], ys[20];
-        const uint8_t k = state == AppState::DESK ? uiDeskStops(w, h, millis(), xs, ys, 20)
-                                                  : uiDexStops(w, h, xs, ys, 20);
+        const uint8_t k = uiDeskStops(w, h, millis(), xs, ys, 20);
         int nx, ny;
-        if (state == AppState::DESK && Notice::up(millis()) != Notice::Kind::NONE && Notice::centre(nx, ny)) add(nx, ny);
+        if (Notice::up(millis()) != Notice::Kind::NONE && Notice::centre(nx, ny)) add(nx, ny);
         for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
-        return n;
-    }
-    if (state == AppState::CRYPTID_GUIDE) {
-        const auto bar = Theme::computeButtonBar(w, h);
-        add(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        if (Squachy::mothmanUnlocked() && !Squachy::jailed())
-            add(bar.x[2] + bar.w[2] / 2, bar.y + bar.h / 2);
-        return n;
-    }
-    if (state == AppState::DIARY) {
-        add(w / 2, h / 2);              // anywhere goes back
-        return n;
-    }
-    if (state == AppState::OUTFIT) {
-        add(w - 17, h - 22);            // the next outfit
-        add(17, h - 22);                // the one before
-        add(w / 2, h / 2);              // anywhere else goes back
         return n;
     }
     if (state == AppState::DIAGNOSTICS) {
@@ -2434,18 +2319,6 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         add(bx, by);
         return n;
 #endif
-    }
-#endif
-#if !defined(SQW_STEPPING_STONE)
-    if (state == AppState::SIGNAL) {
-        // NEWSROOM: nothing to point at on the picture (the keys are the TV's
-        // own buttons there: stickPoll); the remote's keys, lit whole, while
-        // it is up, and a game's choices while it asks.
-        int16_t xs[STICK_STOPS_MAX], ys[STICK_STOPS_MAX], ws[STICK_STOPS_MAX], hs[STICK_STOPS_MAX];
-        const uint8_t k = uiSignalRemoteKeys(xs, ys, ws, hs, cap < STICK_STOPS_MAX ? cap : STICK_STOPS_MAX);
-        for (uint8_t i = 0; i < k; i++) { s_stickRect[n] = { xs[i], ys[i], ws[i], hs[i] }; add(xs[i] + ws[i] / 2, ys[i] + hs[i] / 2); }
-        s_stickRectOn = n > 0;
-        return n;
     }
 #endif
     add(w / 2, h - 12);                 // BACK, pinned to the bottom edge
@@ -2684,9 +2557,9 @@ static TouchPoint stickPoll() {
         Serial.println();
     }
 #endif
-    // In the open SCAN picker B is BLE, not the background. So it is on
-    // SERIOUS MODE's scan, whose BLE button sits right of BACK.
-    const bool rawB    = keys.hot == 'b' && state == AppState::RAWSCAN && Settings::serious();
+    // In the open SCAN picker B is BLE, not the background. So it is on a
+    // raw scan, whose BLE button sits right of BACK.
+    const bool rawB    = keys.hot == 'b' && state == AppState::RAWSCAN;
     // LOG's CLR wipes the log with no confirm: never one stray key away.
     if (keys.hot == 'c' && state == AppState::LOG) return tp;
     const bool pickerB = (keys.hot == 'b' && state == AppState::CLEAR && s_scanPickerOpen) || rawB;
@@ -2728,113 +2601,12 @@ static TouchPoint stickPoll() {
             const StickPt at = pts[pick];
             Serial.printf("[keys] hotkey %c presses stop %u at %d,%d (screen %u)\n", keys.hot, (unsigned)pick + 1, (int)at.x, (int)at.y, (unsigned)state);
             s_stickHoldPt = at;
-            s_stickHoldUntil = now + 120;
+            s_stickHoldUntil = now + (at.kind == 3 ? 650 : 120);
             tp.valid = true; tp.x = at.x; tp.y = at.y;
             return tp;
         }
     }
     if (keys.hot) s_cardHot = keys.hot;
-#endif
-#if !defined(SQW_STEPPING_STONE)
-    // NEWSROOM: the keys are the TV's own buttons. With the remote down, a
-    // press brings it up (and only that: the press that opened it is not also
-    // a press on its first key), a roll right or the right arrow skips to the
-    // next segment, and BACK or HOME leaves the show; nothing is drawn over
-    // the picture. With it up its keys are the stops, and BACK puts it down.
-    // A Cardputer had none of this until v1.56.0: once in the show, no key
-    // got it out, and a restart came back to it.
-    if (state == AppState::SIGNAL) {
-        static bool swallow = false, wasUp = false;
-        if (swallow) {
-            if (keys.press || keys.select) { s_stickKey1Was = keys.press; return tp; }
-            swallow = false;
-        }
-        if (screenIsDimmed() && (keys.press || keys.select || keys.next || keys.prev || keys.back)) {   // in the dark a key only wakes it
-            swallow = keys.press || keys.select;
-            s_stickKey1Was = keys.press;
-            lastTouch = now;
-            return tp;
-        }
-        const bool up = uiSignalRemoteUp();
-        if (up != wasUp) { wasUp = up; n = stickStops(pts, true); s_stickStop = 0; }   // not the other one's stops
-        if (keys.back && up) {
-            uiSignalRemoteBack();
-            s_stickPtsAt = 0; s_stickStop = 0;
-            lastTouch = now;
-            Serial.println("[keys] newsroom: remote back");
-            return tp;
-        }
-        if (keys.back || keys.home) {
-            s_stickHome = true;
-            lastTouch = now;
-            Serial.println("[keys] newsroom: leaving");
-            return tp;
-        }
-        if (!up && !s_stickHoldUntil) {
-#if defined(CARDPUTER_ADV)
-            StickPt at = { 0, 0, 0 };
-            int kx, ky;
-#if SQUACH_MESH
-            if (s_cardHot == 'r') { s_cardHot = 0; uiSignalMailKey(now); s_stickStop = 0; s_stickPtsAt = 0; lastTouch = now; Serial.println("[keys] newsroom: mail"); return tp; }   // answer the squad
-#endif
-            if (s_cardHot && uiSignalKeyAt(s_cardHot, kx, ky)) {
-                Serial.printf("[keys] newsroom: %c at %d,%d\n", s_cardHot, kx, ky);
-                s_cardHot = 0;
-                at.x = (int16_t)kx; at.y = (int16_t)ky;
-                s_stickHoldPt = at;
-                s_stickHoldUntil = now + 120;
-                tp.valid = true; tp.x = at.x; tp.y = at.y;
-                return tp;
-            }
-#endif
-            if (keys.press && uiSignalWantsHold()) {   // a game's hold to hide: the key is the finger
-                s_stickKey1Was = true;
-                tp.valid = true; tp.x = w / 2; tp.y = h / 2;
-                return tp;
-            }
-#if defined(STICKS3)
-            // Its two buttons: a click of the front one is the remote. Held,
-            // it takes what the picture is offering -- the snooze, the
-            // guest's card, CALL -- and with nothing on offer it skips on.
-            if (!n && keys.select) {
-                int kx, ky;
-                for (const char* c = "yic"; *c; c++) {
-                    if (!uiSignalKeyAt(*c, kx, ky)) continue;
-                    Serial.printf("[keys] newsroom: %c at %d,%d\n", *c, kx, ky);
-                    s_stickHoldPt = { (int16_t)kx, (int16_t)ky, 0 };
-                    s_stickHoldUntil = now + 120;
-                    tp.valid = true; tp.x = kx; tp.y = ky;
-                    return tp;
-                }
-            }
-#endif
-            if (!n) {
-#if defined(STICKS3)
-                const bool skip = keys.select, open = keys.next;
-#elif SQW_TRACKBALL
-                const bool skip = keys.dir == 4;
-#else
-                const bool skip = keys.next;
-#endif
-#if !defined(STICKS3)
-                const bool open = keys.select || (keys.press && !s_stickKey1Was);
-#endif
-                if (open) {
-                    uiSignalOpenRemote(now);
-                    swallow = true;
-                    s_stickStop = 0; s_stickPtsAt = 0; s_stickShownAt = now ? now : 1;
-                    lastTouch = now;
-                    Serial.println("[keys] newsroom: the remote");
-                } else if (skip) {
-                    uiSignalSkip(now);
-                    lastTouch = now;
-                    Serial.println("[keys] newsroom: next");
-                }
-                s_stickKey1Was = keys.press;
-                return tp;
-            }
-        }
-    }
 #endif
 #if defined(STICKS3) && SQUACH_MESH
     // Naming him: the front button steps a letter on, the side one a letter
@@ -2858,15 +2630,6 @@ static TouchPoint stickPoll() {
     }
     // CHARGE MODE wakes on a tap: on these boards, any key is that tap.
     if (chargeModeOn() && (keys.next || keys.prev || keys.select || keys.back || keys.press)) {
-        s_stickHoldPt = { (int16_t)(w / 2), (int16_t)(h / 2), 0 };
-        s_stickHoldUntil = now + 120;
-        tp.valid = true; tp.x = w / 2; tp.y = h / 2;
-        return tp;
-    }
-    // A card that closes on a tap anywhere: SELECT is that tap. Before the
-    // wake below, which sets lastTouch: the card debounces against it and
-    // would throw its own tap away.
-    if (!n && keys.select && state == AppState::OUTFIT_UNLOCK && !s_stickHoldUntil) {
         s_stickHoldPt = { (int16_t)(w / 2), (int16_t)(h / 2), 0 };
         s_stickHoldUntil = now + 120;
         tp.valid = true; tp.x = w / 2; tp.y = h / 2;
@@ -2935,7 +2698,7 @@ static TouchPoint stickPoll() {
                 return tp;
             }
             s_stickHoldPt = at;
-            s_stickHoldUntil = now + 120;
+            s_stickHoldUntil = now + (at.kind == 3 ? 650 : 120);
             tp.valid = true; tp.x = at.x; tp.y = at.y;
             return tp;
         }
@@ -2948,6 +2711,14 @@ static TouchPoint stickPoll() {
         }
         s_stickHoldUntil = 0;
         s_stickPtsAt = 0;
+    }
+    if (k1 && !s_stickKey1Was && pts[s_stickStop].kind == 3) {
+        s_stickHoldPt = pts[s_stickStop];
+        s_stickHoldUntil = now + 650;
+        s_stickShownAt = now ? now : 1;
+        s_stickKey1Was = k1;
+        tp.valid = true; tp.x = s_stickHoldPt.x; tp.y = s_stickHoldPt.y;
+        return tp;
     }
     if (k1 && (pts[s_stickStop].kind == 1 || pts[s_stickStop].kind == 2)) {
         if (!s_stickKey1Was) {
@@ -3001,7 +2772,7 @@ static void stickHint(TFT_eSPI& t, uint32_t now) {
     if (state != was) {
         const AppState from = was;
         was = state; at = 0;
-        const bool page = stickIsList() || stickIsSweep() || stickIsRectScreen() || state == AppState::DEX || state == AppState::DIAGNOSTICS;
+        const bool page = stickIsList() || stickIsSweep() || stickIsRectScreen() || state == AppState::DIAGNOSTICS;
         // Never over a question's own buttons.
         const bool asks = state == AppState::MESH_WARN || state == AppState::NUDGE;
         if (page && !asks && from != AppState::BOOT && Settings::buttonHint()) at = now ? now : 1;
@@ -3040,7 +2811,8 @@ static void stickHint(TFT_eSPI& t, uint32_t now) {
 static int stickRegionId(int x, int y) {
     const int w = tft.width(), h = tft.height();
     // HUNT is not one: its BACK and STOP are a centred pair of their own.
-    const bool barScreen = state == AppState::CLEAR || state == AppState::DIAGNOSTICS;
+    const bool barScreen = state == AppState::CLEAR || state == AppState::LOG ||
+                           state == AppState::DIAGNOSTICS;
     if (barScreen) {
         const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
         for (int b = 0; b < 3; b++)
@@ -3050,25 +2822,23 @@ static int stickRegionId(int x, int y) {
     if (stickIsList()) {
         const int id = stickListId(x, y);
         if (id >= 0) return id;
-        if (state == AppState::RAWSCAN || state == AppState::LOG) {
-            const uint8_t bn = barStripN();
-            const Theme::StripGeom bar = Theme::computeStrip(w, h, bn);
-            for (int b = 0; b < bn; b++)
-                if (x >= bar.x[b] && x < bar.x[b] + bar.w[b] && y >= bar.y && y < bar.y + bar.h) return 9200 + b;
-            return -1;
+        if (state == AppState::RAWSCAN) {
+            const RawScanTap r = uiRawScanHitTest(x, y, w, h);
+            return r == RawScanTap::NONE ? -1 : 9200 + (int)r;
         }
-        if (uiSettingsTapPinnedBack(*canvas, x, y, w, h)) return 9000;
+        if (state != AppState::LOG && uiSettingsTapPinnedBack(*canvas, x, y, w, h)) return 9000;
         return -1;
     }
     switch (state) {
         case AppState::CLEAR: {
             if (s_scanPickerOpen) return -1;
-            DetectionType col;
-            if (uiClearCounterHit(x, y, col)) return 9500 + (int)col;
-            if (uiClearBubbleHit(x, y))      return 9600;
-            if (uiClearSquadHit(x, y))       return 9601;
+            if (clearSquadAt(x, y))          return 9601;
             if (uiClearWatchPillHit(x, y))   return 9602;
             return -1;
+        }
+        case AppState::RAWSCAN: {
+            const RawScanTap r = uiRawScanHitTest(x, y, w, h);
+            return r == RawScanTap::NONE ? -1 : 9200 + (int)r;
         }
         case AppState::ALERT: {
             if (s_infoPending) return -1;
@@ -3078,7 +2848,6 @@ static int stickRegionId(int x, int y) {
             if (uiAlertHitHunt(x, y, w, h))     return 9401;
             if (uiAlertHitMoreInfo(x, y, w, h)) return 9402;
             if (uiAlertHitRing(x, y, w, h))     return 9404;
-            if (uiAlertHitSayHi(x, y, w, h))    return 9404;   // the same slot, on another card
             if (uiAlertHitIgnore(x, y, w, h))   return 9403;
             if (uiAlertHitWatch(x, y, w, h))    return 9405;
             if (uiAlertHitQueue(x, y, w, h))    return 9406;
@@ -3535,10 +3304,6 @@ static void tdeckKey(char c, uint32_t now) {
     // keyboard is the reason to own a T-Deck (asked for 2026-10-15).
     else if (state == AppState::CLEAR && c == '\n' && Settings::loraListen() != 0) enterLoraHome();
 #endif
-#if SQUACH_MESH
-    // P on the main screen, once the unlock-everything hold has been done.
-    else if (state == AppState::CLEAR && (c == 'p' || c == 'P')) diceSceneKey();
-#endif
 #if defined(SENSE_CYD_APP)
     // HUMAN SENSING's three buttons from the keyboard: Backspace is BACK, R
     // re-calibrates, S is SLEEP (any key wakes). O still goes straight back
@@ -3961,7 +3726,6 @@ static bool twatchStill();
 // quiet street never sees it.
 static const uint32_t ALERT_BREATHER_MS = 15000;
 static uint32_t s_breatherUntil = 0;   // 0 = none
-static uint32_t s_signalLightUntil = 0;   // NEWSROOM: the status light's flash for a serious catch
 static uint16_t s_alertHeld     = 0;   // caught, gated in, never shown as a card
 static bool alertBreathing(uint32_t now) {
     return s_breatherUntil && (int32_t)(s_breatherUntil - now) > 0;
@@ -4326,186 +4090,13 @@ static void runTab5ScreenCheck(bool fromSettings) {
 }
 #endif
 
-#if defined(BOOT_SIGNAL)
-// The boot intro ("Cold Open", updater_screen.cpp) plays instead of the waving
-// splash. The whole 6.9 s when the board is switched on or runs a new version
-// for the first time, the 3 s cut when it restarts itself; never after a
-// crash, where the old splash holds the crash card. It borrows the frame
-// buffer, so nothing pushes that buffer while it plays.
-static bool s_bootIntro = false;
-static bool s_introFull = false;   // what startBootIntro last chose, for the emulator's refit
-static bool s_introDirect = false;      // borrowing the frame and pushing straight out
-static uint32_t s_bootDrawn = 0;
-#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
-#define INTRO_FRAME_ONLY 1   // the panel is not on TFT_eSPI's bus: into the frame, or not at all
-#endif
-// PSRAM scratch for drawing into the frame: two strips and the bake. Not on
-// the 3.5in, whose frame is half the screen.
-// The buffer the frame draws into right now. Not frame.getPointer(): TFT_eSprite
-// returns the first buffer it allocated, and the async boards (T-Deck, the S3s,
-// the C5s) swap buffers after every push, so half the frames were drawn where
-// the panel never looked and the opening static kept showing through.
-static uint8_t* frameNow() {
-    uint8_t* p = frame.buf();
-    return p ? p : (uint8_t*)frame.getPointer();
-}
-static uint8_t* s_introMem = nullptr;
-static uint8_t* introMem(size_t& len) {
-    len = (size_t)frame.width() * frame.height() + (size_t)frame.width() * 64;
-#if defined(CYD35) || !defined(BOARD_HAS_PSRAM) && !defined(CONFIG_SPIRAM)
-    return nullptr;
-#else
-    if (!s_introMem && psramFound()) s_introMem = (uint8_t*)heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    return s_introMem;
-#endif
-}
-static void introMemFree() { free(s_introMem); s_introMem = nullptr; }
-// The show's Max Headroom interruption, when it is the painted Squachy: the
-// intro's short cut, played inside SIGNAL, then on with the show.
-static bool s_showIntro = false;
-static uint32_t s_showIntroAt = 0;
-volatile uint8_t g_consoleIntro = 0;   // INTRO / INTRO SHORT on the console: replay it (1 full, 2 short)
-static void startBootIntro(int force = 0) {
-    if ((crashCardWanted() && !force) || !frameBufferOk || !frame.getPointer()) return;
-#ifdef FIRMWARE_VERSION
-    const char* ver = FIRMWARE_VERSION;
-#else
-    const char* ver = "dev";
-#endif
-    bool full = esp_reset_reason() == ESP_RST_POWERON;
-    {   // the first boot of a new version gets the whole show too
-        Preferences p;
-        if (p.begin("bootintro", false)) {
-            char last[24] = "";
-            p.getString("ver", last, sizeof last);
-            if (strcmp(last, ver) != 0) { full = true; p.putString("ver", ver); }
-            p.end();
-        }
-    }
-#if !defined(ESP32)
-    if (!force && g_consoleIntro) { force = g_consoleIntro; g_consoleIntro = 0; }   // the emulator: sw_intro before sw_setup picks the cut
-#endif
-    if (force) full = force == 1;
-    s_introFull = full;
-    FramePush::asyncWait();
-    // Two ways to draw it. With PSRAM (and on every board whose panel is not
-    // on TFT_eSPI's own bus: the 7in, the Tab5, the QSPI panels) it draws into
-    // the frame from a PSRAM scratch and the loop's usual push sends it.
-    // Otherwise it borrows the frame as its scratch and pushes straight out.
-    size_t len = 0;
-    uint8_t* mem = introMem(len);
-    if (mem) {
-        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
-        s_bootIntro = UpdScreen::beginBoot(tft, mem, len, full, ver);
-        s_introDirect = false;
-        transitionStart = millis() - TRANSITION_MS;   // no glitch wipe over the intro
-    } else {
-#if defined(INTRO_FRAME_ONLY)
-        s_bootIntro = false;
-#else
-        UpdScreen::setFrameTarget(nullptr, 0, 0);
-        s_bootIntro = UpdScreen::beginBoot(tft, (uint8_t*)frame.getPointer(), (size_t)frame.width() * frame.height(), full, ver);
-        s_introDirect = true;
-#endif
-    }
-    if (!s_bootIntro) introMemFree();
-    s_bootDrawn = 0;
-    Serial.printf("[boot] intro: %s%s\n", s_bootIntro ? (full ? "full" : "short") : "could not start", s_bootIntro ? (s_introDirect ? ", direct" : ", into the frame") : "");
-}
-static void endBootIntro() {
-    UpdScreen::endBoot();
-    UpdScreen::setFrameTarget(nullptr, 0, 0);
-    introMemFree();
-    FramePush::invalidate();   // the panel no longer shows what the buffer last held
-    s_bootIntro = false;
-}
-static void showIntroEnd(uint32_t now, bool onWithShow) {
-    if (!s_showIntro) return;
-    endBootIntro();
-    UpdScreen::setShowCut(false);
-    s_showIntro = false;
-    Serial.printf("[signal] headroom: painted Squachy off after %lu ms\n", (unsigned long)(now - s_showIntroAt));
-    if (onWithShow) uiSignalSkip(now);
-}
-// Whether this board can play the cut inside the show (else he sits out).
-static bool showIntroOk() {
-#if defined(INTRO_FRAME_ONLY)
-    return psramFound();
-#else
-    return true;
-#endif
-}
-// The browser emulator boots every board at 320x240 and only then resizes
-// the panel (sw_resize); the intro lays itself out once, at its start, so a
-// 3.5in played a 320x240 intro in its top-left corner. Start it again at the
-// new size, the same full or short cut. A board never resizes its panel.
-void simRefitIntro() {
-    if (!s_bootIntro) return;
-    const bool full = s_introFull;
-    endBootIntro();
-    startBootIntro(full ? 1 : 2);
-}
-
-// The broadcast while SquachWatch downloads its own update (WiFi), on the
-// boards that do that themselves: everything but the updater-layout classic
-// boards, whose updater draws it. Into the frame, so PSRAM only; the plain
-// update screen otherwise, and for picking a network, failures and BLE.
-static bool s_updCast = false;
-static uint32_t s_updCastStart = 0, s_updCastDrawn = 0;
-static void updCastEnd() {
-    if (!s_updCast) return;
-    UpdScreen::endInApp();
-    UpdScreen::setFrameTarget(nullptr, 0, 0);
-    introMemFree();
-    FramePush::invalidate();
-    s_updCast = false;
-}
-static bool updCastTick(uint32_t now) {
-    using S = OtaWifi::State;
-    const S st = OtaWifi::state();
-    if (!(st == S::DOWNLOADING || st == S::VERIFYING || st == S::DONE) || !frameBufferOk || !frame.getPointer()) { updCastEnd(); return false; }
-    if (!s_updCast) {
-        size_t len = 0;
-        uint8_t* mem = introMem(len);
-        if (!mem) return false;
-#ifdef FIRMWARE_VERSION
-        const char* from = FIRMWARE_VERSION;
-#else
-        const char* from = "this version";
-#endif
-        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
-        if (!UpdScreen::beginInApp(tft, mem, len, from, OtaWifi::latestVersion())) {
-            UpdScreen::setFrameTarget(nullptr, 0, 0);
-            introMemFree();
-            return false;
-        }
-        s_updCast = true;
-        s_updCastStart = now;
-        s_updCastDrawn = 0;
-        Serial.println("[upd] the broadcast, in SquachWatch");
-    }
-    UpdScreen::set(st == S::DOWNLOADING ? UpdScreen::Moment::DOWN : st == S::VERIFYING ? UpdScreen::Moment::CHECK : UpdScreen::Moment::DONE);
-    UpdScreen::progress(OtaWifi::bytesReceived(), OtaWifi::bytesExpected());
-    {   // every pass, like the intro: the loop pushes (and swaps) every pass
-        s_updCastDrawn = now;
-        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());   // the current buffer (async boards swap)
-        UpdScreen::drawInApp(now - s_updCastStart);
-    }
-    return true;
-}
-#endif
-#if !defined(BOOT_SIGNAL)
 void simRefitIntro() {}   // no intro on this build: nothing to refit
-#endif
 
 static void enterBoot() {
     state = AppState::BOOT;
     bootStart = millis();
     transitionStart = bootStart;
     uiBootInit(*canvas);
-#if defined(BOOT_SIGNAL)
-    startBootIntro();
-#endif
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
@@ -4515,9 +4106,6 @@ static void enterBoot() {
 // [BLE][WIFI][BACK] picker (see the CLEAR case's touch handling in
 // loop()). Reset on every enterClear() so returning here from
 // anywhere else never leaves a stale picker showing.
-// The column of the counter tile a tap just landed on.
-static DetectionType s_tileColumn = DetectionType::UNKNOWN;
-
 #if SQW_KEYCURSOR
 // Where BACK taps on this screen: its own BACK / CANCEL / UP, found with the
 // screen's own hit test where that test only answers and never acts, and at
@@ -4557,29 +4145,17 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::MESH_MENU:
         case AppState::IGNORE_LIST:
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
-        case AppState::OUTFIT_UNLOCK:
-            return put(w / 2, h / 2);                                  // the card closes on a tap anywhere
-        case AppState::CRYPTID_GUIDE: {
-            const auto bar = Theme::computeButtonBar(w, h);            // its [ BACK ], bottom left
-            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        }
         case AppState::DESK:        return sweep([&](int x, int y) { return uiDeskHitBack(x, y, w, h); });
         case AppState::HUNT:        return sweep([&](int x, int y) { return uiHuntHitBack(x, y, w, h); });
         case AppState::DIAGNOSTICS: return sweep([&](int x, int y) { return uiDiagnosticsHitBack(x, y, w, h); });
         case AppState::RAWSCAN:
-        case AppState::LOG: {
-            const Theme::StripGeom bar = Theme::computeStrip(w, h, barStripN());   // the first is BACK
-            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        }
+            return sweep([&](int x, int y) { return uiRawScanHitTest(x, y, w, h) == RawScanTap::BACK; });
         case AppState::ALERT:       return put(w / 3, h / 2);   // the plate: a tap anywhere dismisses
         case AppState::WATCH_ALERT: return put(w / 2, h / 3);
         case AppState::BUSY_LIST:   return sweep([&](int x, int y) { return uiBusyHit(x, y, w, h) == 1; });
-        case AppState::SAY_HI:      return sweep([&](int x, int y) { return uiSayHiHit(x, y, w, h) == SayHiHit::BACK; });
 #if SQW_BATTERY
         case AppState::BATTERY_PAGE: return sweep([&](int x, int y) { return uiBatteryHit(x, y, w, h) == 1; });
 #endif
-        case AppState::DIARY:
-        case AppState::OUTFIT:      return put(w / 2, h / 2);   // a tap away from the arrows goes back
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
         case AppState::WIFI_NETS:
@@ -4627,11 +4203,6 @@ static bool stickBackPoint(StickPt& at) {
             return put(x + bw / 2, y + bh / 2);
         }
         case AppState::LOCKED: return false;   // no way back but the PIN; HOME will not leave it either
-        case AppState::BINGO: {
-            int16_t x, y, bw, bh;
-            if (!uiBingoBackRect(*canvas, x, y, bw, bh)) return false;
-            return put(x + bw / 2, y + bh / 2);
-        }
 #if SQUACH_MESH
         case AppState::MESH_COMPOSE: {
             int16_t x, y, bw, bh;
@@ -4668,12 +4239,6 @@ static bool beginWifiUpdate();
 // An ALERT opened from the desk's small card goes back to the desk when it
 // is dismissed, not to CLEAR. Set in enterAlert(), spent here.
 static bool s_backToDesk = false;
-static bool s_backToSignal = false;   // a card opened from SIGNAL MODE goes back to the show
-static bool s_settingsFromSignal = false;   // Settings opened from the show's remote (MENU): BACK is the show
-static bool s_logFromSignal = false;  // the LOG opened from the show's IN RANGE: its BACK is the show
-static bool s_mailFromSignal = false; // typing a message, or answering an invite, from the show: the same
-static void enterSignal();
-volatile bool g_consoleSignal = false;   // SIGNAL on the console: into the show, as MODE would
 static void enterDesk();
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 // The same for an ALERT that popped over the LORA page, its settings or the
@@ -4692,8 +4257,8 @@ static bool onLoraPage() {
 }
 #endif
 
-// The card on screen was opened on a SCAN result: closed, it goes back to
-// that list.
+// The card on screen was opened by holding a SCAN result: closed, it goes
+// back to that list, and the scan is still running underneath it.
 static bool s_cardFromRawScan = false;
 
 // A serious catch that took the screen from something you were in the middle
@@ -4732,11 +4297,7 @@ static bool onRawScanScreen() {
 }
 static void enterClear() {
     s_logClearArmedAt = 0;          // a CLR armed on LOG does not outlive it
-    if (s_logFromSignal) { s_logFromSignal = false; s_backToSignal = true; }   // out of the LOG the show opened: back to the show
-    if (s_settingsFromSignal) { s_settingsFromSignal = false; s_backToSignal = true; }   // out of Settings the remote opened: the same
-    if (s_mailFromSignal) { s_mailFromSignal = false; s_backToSignal = true; }   // sent, or put away: the same
-    if (!s_backToSignal) Settings::signalActive(false);   // the main screen is the screen now, unless a card is on its way back to the show
-    uiLogArmClear(false);
+    Theme::setLogClearArmed(false);
 #if SENSE_ARENA
     senseArenaLeave();
 #endif
@@ -4745,7 +4306,6 @@ static void enterClear() {
     if (Security::locked()) { enterLocked(); return; }
     restoreFrameBuffer();   // lent to a download that did not end in a restart
     if (s_backToDesk) { s_backToDesk = false; enterDesk(); return; }
-    if (s_backToSignal) { s_backToSignal = false; enterSignal(); return; }
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     if (s_backToLora != AppState::CLEAR) {
         const AppState to = s_backToLora;
@@ -4759,7 +4319,6 @@ static void enterClear() {
     }
 #endif
     Settings::deskActive(false);
-    Theme::releaseClockBackdrop();   // the clock fire's heat, if the desk had one
     state = AppState::CLEAR;
     transitionStart = millis();
     s_scanPickerOpen = false;
@@ -4767,72 +4326,12 @@ static void enterClear() {
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
-#if !defined(SQW_STEPPING_STONE)
-    // Never opened NEWSROOM: he mentions it, once. A board that watched it
-    // before this existed has an episode behind it, or a remote lesson.
-    if (Squachy::newsTipWanted()) {
-        ShowMem::begin();
-        if (ShowMem::episode() > 1 || ShowMem::remoteLessons()) Squachy::newsTipDone();
-        else Squachy::armNewsTip();
-    }
-#endif
-}
-
-static uint32_t outfitUnlockStart = 0;
-
-static void enterOutfitUnlock(uint8_t idx) {
-    state = AppState::OUTFIT_UNLOCK;
-    outfitUnlockStart = millis();
-    transitionStart = outfitUnlockStart;
-    uiOutfitUnlockInit(*canvas, idx);
-}
-
-// The companion's card. Same screen state and the same dismiss path -- it is
-// the same card in a different mode, so there is nothing here for the rest
-// of the loop to learn.
-static void enterPetUnlock() {
-    state = AppState::OUTFIT_UNLOCK;
-    outfitUnlockStart = millis();
-    transitionStart = outfitUnlockStart;
-    uiPetUnlockInit(*canvas);
-}
-
-// Pops the celebration if Squachy has earned anything that has not been
-// shown yet. Polled from CLEAR rather than pushed from the unlock sites:
-// an outfit can be earned mid-ALERT (the detection that crossed the
-// threshold is the one being alerted about) or from the werewolf summon
-// on the FIRE background, and CLEAR is the one screen both of those
-// paths land back on. Returns true if the screen changed.
-static bool maybeEnterOutfitUnlock() {
-    if (Settings::serious()) return false;      // earned all the same; the card waits
-    uint8_t idx;
-    if (Squachy::consumeOutfitUnlock(idx)) { enterOutfitUnlock(idx); return true; }
-    // The pet after the outfits, not before: catching the lil guy can only
-    // earn the companion, but a detection that crosses a threshold at the
-    // same moment would have its costume pushed behind a card it has nothing
-    // to do with. Whichever is left is picked up on the next poll.
-    if (Squachy::consumePetUnlockCard()) { enterPetUnlock(); return true; }
-    return false;
 }
 
 // The alert card takes no touch until the finger that opened it has lifted.
 // Opened by a press-and-hold on NEARBY, the card appeared under a finger that
 // was still down, and the first frame read that as a tap and closed it.
 static bool s_alertArmed = true;
-
-// Squachy's line for a first-of-its-kind catch, said once he is back on the
-// main screen: his bubble lives there, not on the card.
-static char s_firstLine[88] = "";
-
-// Every catch Squachy hears about goes through here, so the things the
-// engine's numbers do not carry -- the device's neighbour-name, whether the
-// type is his nemesis, whether it came closer than ever -- reach him too.
-static void squachyCatch(DetectionType type, const uint8_t* mac, uint32_t hits, int8_t rssi, Confidence conf) {
-    Squachy::catchContext(Regulars::nameFor(mac), Regulars::takeNewRegular(mac),
-                          Dex::nemesis(engine) == type, Dex::takeNewClosest(type));
-    Squachy::trigger(Squachy::Event::DETECTION, type, engine.lifetimeTotal(), hits, rssi, conf);
-    Pet::noteCatch((uint8_t)type);
-}
 
 #if defined(TWATCH_S3)
 enum class Buzz : uint8_t { ALERT, WATCH, SAMPLE, MESSAGE, TICK };
@@ -4909,8 +4408,6 @@ static char s_alertSeenAt[40] = "";
 
 static void dropQueue();   // below, with the line behind a card
 static void enterAlert(const Detection& d) {
-    Squachy::newsTipLater();
-    AlleyMode::notifyDetection(millis());
     s_alertByHand = false;
     s_alertFromQueue = false;
     s_alertFromStrip = false;
@@ -4927,7 +4424,6 @@ static void enterAlert(const Detection& d) {
     s_snoozeStep = 0;
     const bool overWatch = state == AppState::WATCH_ALERT;   // which keeps its own way back
     s_backToDesk = (state == AppState::DESK) || (state == AppState::CLEAR && s_fob) || (overWatch && s_backToDesk);
-    s_backToSignal = (state == AppState::SIGNAL) || (overWatch && s_backToSignal);
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     s_backToLora = onLoraPage() ? state : AppState::CLEAR;
 #endif
@@ -4943,10 +4439,7 @@ static void enterAlert(const Detection& d) {
     s_infoPending = false;
     uiAlertInit(*canvas, d);
     engine.surerSaid(d.mac, d.type);   // this card says NOW SURE, once
-    {   // Squachy brings it the first time; the next in a line just follows on
-        const bool first = engine.firstCard(d.mac, d.type, Trail::following(d));
-        uiAlertSetArrive(first && fresh && !Regulars::nameFor(d.mac));
-    }
+    engine.firstCard(d.mac, d.type, Trail::following(d));   // notes that this device has had its card
 #if defined(CYD_GPS)
     // Only for a live catch with a fresh fix: a card opened later from
     // NEARBY shows no place, because the board may have moved since.
@@ -4969,25 +4462,6 @@ static void enterAlert(const Detection& d) {
         // flood's banner from the last automatic one.
         uiAlertSetSpam(s_alertSpam, engine.spam().fakes((uint8_t)d.type));
         s_alertSpam = false;
-        if (night && !first) {
-            static const char* const NIGHT_LINES[] = {
-                "%s, at this hour. That's not nothing.", "%s. At night. I don't love it.",
-                "%s, past midnight. Noted.",   "%s, while the street's asleep. Hm.",
-            };
-            snprintf(s_firstLine, sizeof s_firstLine, NIGHT_LINES[random(0, 4)],
-                     Plain::name(d.type, d.vendor));
-        }
-        if (first) {
-            static const char* const FIRST_LINES[] = {
-                "%s! Never had one of those.", "First %s ever. Mark the date.",
-                "New one for the book: %s.",     "%s. So that's what they look like.",
-            };
-            snprintf(s_firstLine, sizeof s_firstLine, FIRST_LINES[random(0, 4)],
-                     Plain::name(d.type, d.vendor));
-        }
-        // An attack says what is going on, first or fiftieth: the card was over
-        // him when he said it.
-        if (const char* al = Squachy::attackLine(d.type)) snprintf(s_firstLine, sizeof s_firstLine, "%s", al);
     }
     s_alertArmed = false;
     alertStart = millis();
@@ -5081,13 +4555,11 @@ static void alertHeldToast() {
 static const uint32_t OWED_IDLE_MS = 10000;
 static bool readingScreen() {
     switch (state) {
-        case AppState::LOG:         case AppState::SETTINGS:         case AppState::DIARY:
+        case AppState::LOG:         case AppState::SETTINGS:
         case AppState::DIAGNOSTICS: case AppState::DETECTION_FILTER: case AppState::IGNORE_LIST:
         case AppState::WATCH_LIST:  case AppState::BATTERY_PAGE:
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
-        case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
-        case AppState::SAY_HI:
             return true;
         default:
             return false;
@@ -5095,19 +4567,15 @@ static bool readingScreen() {
 }
 // Leaving the card by any route that acknowledges it: Squachy hears about
 // it, and the next waiting catch takes the screen, or the main screen does.
-static void enterLog(bool back = false);   // further down; a card opened from LOG goes back to it
+static void enterLog();   // further down; a card opened from LOG goes back to it
 static void backToRawScan();   // ...and one opened from SCAN's list, to that
 static void enterHunt();
 static void enterWatchAlert();
-static void enterSettings();
 // A card shown over something else: that, again. False for the usual way home.
 static bool cardReturn() {
     const AppState back = s_cardReturn;
     s_cardReturn = AppState::CLEAR;
     if (back == AppState::RAWSCAN) { backToRawScan(); return true; }
-    if (back == AppState::LOG) { enterLog(true); return true; }
-    if (back == AppState::SAY_HI) { state = AppState::SAY_HI; transitionStart = millis(); return true; }
-    if (back == AppState::SETTINGS) { s_settingsTrip = true; enterSettings(); return true; }
     if (back == AppState::HUNT && engine.huntKind() != DetectionEngine::WatchKind::NONE) { enterHunt(); return true; }
     if (back == AppState::WATCH_ALERT && engine.watchFocus() >= 0) { enterWatchAlert(); return true; }
     return false;
@@ -5120,18 +4588,15 @@ static void enterAlertOver(const Detection& d, AppState back) {
     cardChip();
 }
 static void leaveAlert() {
-    // A card opened from LOG goes back to LOG, and is not a catch to tell
-    // Squachy about -- he heard about this device when it was caught.
+    // A card opened from LOG goes back to LOG.
     if (s_alertByHand) {
         s_alertByHand = false;
         if (s_cardFromRawScan) { s_cardFromRawScan = false; backToRawScan(); return; }
         const bool toTerminal = s_cardFromTerminal;
         s_cardFromTerminal = false;
-        if (!nextQueued()) { if (toTerminal) enterClear(); else enterLog(true); }
+        if (!nextQueued()) { if (toTerminal) enterClear(); else enterLog(); }
         return;
     }
-    if (!s_alertFromStrip) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
-    const bool story = uiAlertPolice() && !s_alertFromStrip;
     if (nextQueued()) return;
     // The run is over. A busy one buys the home screen its breather, and the
     // toast says what did not get a card.
@@ -5144,21 +4609,15 @@ static void leaveAlert() {
     }
     if (cardReturn()) return;
     enterClear();
-    if (story && state == AppState::SIGNAL)   // back in NEWSROOM: now it is the top story
-        for (uint8_t i = 0; i < engine.logCount(); i++) {
-            const Detection* d = engine.logAt(i);
-            if (d && d->type == lastAlertType && !memcmp(d->mac, s_alertMac, 6)) { uiSignalBreaking(*d, millis()); break; }
-        }
     alertHeldToast();
 }
 
-// A LOG row, tapped or held: that device's full card -- the trail, its owner state,
+// Holding a LOG row: that device's full card -- the trail, its owner state,
 // the ladder, the facts -- rather than the old WATCH / HUNT / INFO panel, in
 // whichever skin is picked. A copy, because the log keeps being written.
 static void openCardFromLog(const Detection& d) {
     const Detection copy = d;
     enterAlert(copy);
-    s_firstLine[0] = '\0';     // FIRST EVER and AT NIGHT are for a catch, not a look
     s_alertByHand = true;
     uiAlertSetByHand(true);
     // "SEEN AT 41.43910,-123.69580": five decimals, as the LOG panel wrote it.
@@ -5213,7 +4672,6 @@ static void feedInfoCard(const char* body, uint32_t now) {
 }
 
 static void enterWatchAlert() {
-    Squachy::newsTipLater();
     state = AppState::WATCH_ALERT;
 #if defined(TWATCH_S3)
     twatchBuzz(Buzz::WATCH);
@@ -5248,9 +4706,8 @@ static uint32_t s_listenAt = 0;      // the main screen was tapped to ask: when
 static uint32_t s_awaySince = 0;     // 0 = on a screen that announces
 static bool announces(AppState s) {
     switch (s) {
-        case AppState::CLEAR: case AppState::DESK: case AppState::SIGNAL: case AppState::ALERT:
-        case AppState::WATCH_ALERT: case AppState::LOCKED: case AppState::BOOT: case AppState::BUSY_LIST:
-        case AppState::SYS_PROPS: return true;
+        case AppState::CLEAR: case AppState::DESK: case AppState::ALERT:
+        case AppState::WATCH_ALERT: case AppState::LOCKED: case AppState::BOOT: case AppState::BUSY_LIST: return true;
         default: return false;
     }
 }
@@ -5314,18 +4771,16 @@ static bool noticeTap(int x, int y, uint32_t now) {
     return true;
 }
 
-// back: from a card opened on one of its rows, so the list is where it was.
-static void enterLog(bool back) {
+static void enterLog() {
     state = AppState::LOG;
     transitionStart = millis();
     s_logClearArmedAt = 0;          // a SURE? left armed elsewhere must not clear on one tap
-    uiLogArmClear(false);
     s_infoPending    = false;
-    uiLogInit(*canvas, back);
+    uiLogInit(*canvas);
 }
 
 // Back to SCAN's results from a card opened on one of them: the same scan,
-// the list where it was.
+// still running, the list where it was.
 static void backToRawScan() {
     state = AppState::RAWSCAN;
     transitionStart = millis();
@@ -5336,46 +4791,30 @@ static void enterRawScan(bool isBle) {
     state = AppState::RAWSCAN;
     transitionStart = millis();
     s_rawScanIsBle = isBle;
-    s_rawScanOver = false;
-    s_rawScanAt = millis();
     if (isBle) engine.startRawBleScan();
     else       engine.startRawWifiScan();
     uiRawScanInit(*canvas, isBle);
-}
-
-// The home screen's SCAN.
-static void pressScan() {
-    if (Settings::serious()) s_scanPickerOpen = true;      // which radio
-    else                     enterRawScan(true);           // both, one after the other
 }
 
 static void enterSettings() {
 #if SENSE_ARENA
     senseArenaLeave();
 #endif
-#if defined(SQW_SMALL)
-    if (state == AppState::CLEAR) Squachy::noteSettingsOpened();   // C1iPPY's unlock on these boards
-#endif
     restoreFrameBuffer();   // lent to a download that did not end in a restart
     Settings::deskActive(false);
-    Theme::releaseClockBackdrop();
     state = AppState::SETTINGS;
     transitionStart = millis();
     // Which mode it was opened from: the list leaves out what that mode has no
     // use for (SHOW ALL, at the end of it, brings the rest back).
-    uiSettingsFrom(s_settingsFromSignal ? SettingsFrom::NEWSROOM : s_backToDesk ? SettingsFrom::DESK : SettingsFrom::HOME);
     if (s_settingsTrip) uiSettingsResume(*canvas);
     else                uiSettingsInit(*canvas);
     s_settingsTrip = false;
 }
 
 static void enterDesk() {
-    s_settingsFromSignal = false;    // a trip out of the show's Settings that ended here
-    s_mailFromSignal = false;
-    Settings::signalActive(false);   // the desk is the screen now, not the show
 #if defined(STICKS3)
     // FOB MODE takes desk mode's place on the StickS3: the main screen with
-    // nothing on it but Squachy, the counters and the alerts. It keeps desk
+    // nothing on it but the view and the alerts. It keeps desk
     // mode's memory, so HOME, an alert's dismissal and a reboot come back to
     // it, and leaving it (BACK or HOME) forgets it.
     s_backToDesk = false;
@@ -5400,26 +4839,10 @@ static void enterModes(GridMode from) {
     enterSettings();
     uiSettingsGridModes(from);
 }
-static void enterSignal();
-static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
-static void goMode(GridMode m, uint32_t now) {
-    s_settingsFromSignal = false; s_backToDesk = false; s_backToSignal = false;
-#if SQW_SERIOUS
-    const bool want = m == GridMode::SERIOUS || (Settings::serious() && m != GridMode::HOME);
-    if (Settings::serious() != want) { Settings::setSerious(want); FramePush::relook(); FramePush::invalidate(); }
-    if (want) {
-        Settings::signalActive(false);
-        if (m == GridMode::DESK) { enterDesk(); return; }
-        Settings::setSeriousLog(m == GridMode::TERM);
-        enterClear();
-        if (!Settings::seriousToured() && state == AppState::CLEAR) { s_seriousTour = true; state = AppState::SERIOUS_ASK; transitionStart = millis(); lastTouch = now; }
-        return;
-    }
-#endif
-    if (Settings::boringMode() != (m == GridMode::TERM)) Settings::toggleBoringMode();
+static void goMode(GridMode m) {
+    s_backToDesk = false;
     if (m == GridMode::DESK) { enterDesk(); return; }
-    if (m == GridMode::NEWS) { enterSignal(); return; }
-    Settings::signalActive(false);
+    Settings::setSeriousLog(m == GridMode::LOG);
     enterClear();
 }
 
@@ -5467,57 +4890,10 @@ static uint8_t settingsPlace() {
 #endif
 }
 
-// MODE from the show: the menu of modes; on the boards without it, the step
-// after the show is TERMINAL MODE, on the main screen.
-static void showToTerminal() {
-#if SQW_GRID
-    s_settingsFromSignal = true;
-    enterModes(GridMode::NEWS);
-#else
-    Settings::signalActive(false);
-    if (!Settings::boringMode()) Settings::toggleBoringMode();
-    enterClear();
-    Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
-#endif
-}
-
-// SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The second stop
-// on MODE, after the main screen and before TERMINAL MODE.
-static void enterSignal() {
-    if (Settings::serious()) { Settings::signalActive(false); enterClear(); return; }   // no show in SERIOUS MODE
-    s_backToSignal = false;
-    s_logFromSignal = false;
-    s_mailFromSignal = false;
-#if defined(SQW_STEPPING_STONE)
-    // The old two-slot build has no show (extra_script.py): MODE goes
-    // straight back to the main screen, and a remembered show is forgotten.
-    Settings::signalActive(false);
-    enterClear();
-    return;
-#endif
-    Settings::deskActive(false);
-    Settings::signalActive(true);
-    Squachy::newsTipDone();   // found it: no need to be told
-    s_settingsFromSignal = false;
-    Theme::releaseClockBackdrop();
-    state = AppState::SIGNAL;
-    transitionStart = millis();
-#if !defined(SQW_STEPPING_STONE)
-    uiSignalInit(*canvas);
-#if defined(BOOT_SIGNAL)
-    uiSignalSetIntroOk(showIntroOk());
-#endif
-#endif
-}
-#if defined(SQW_AD_LAB) || !defined(ESP32)
-void simEnterSignal() { enterSignal(); }   // the Ad Lab in the browser emulator
-#endif
-
 #if defined(SENSE_CYD_APP)
 // HUMAN SENSING: the CYD's own radio, borrowed from the detector while this
 // screen is up (the sensing tick in loop(), include/sense_cyd.h).
 static void enterSensing() {
-    Theme::releaseBackgroundBuffers();   // sensing takes ~8.5 KB of its own
     state = AppState::SENSING;
     transitionStart = millis();
     uiSensingInit(*canvas);
@@ -5543,8 +4919,6 @@ static void enterUpdate() {
         if (state != AppState::SETTINGS) goHome();
         return;
     }
-    Theme::releaseClockBackdrop();   // the download wants every byte
-    Theme::releaseBackgroundBuffers();
     state = AppState::UPDATE;
     transitionStart = millis();
     uiUpdateInit(*canvas);
@@ -5578,18 +4952,6 @@ static void enterNudge() {
     uiNudgeInit(*canvas, s_nudge.from, s_nudge.ver, NUDGE_COUNT_S, transitionStart);
 }
 
-static void enterBingo() {
-    state = AppState::BINGO;
-    transitionStart = millis();
-    uiBingoInit(*canvas);
-}
-
-static void enterDex() {
-    state = AppState::DEX;
-    transitionStart = millis();
-    uiDexInit(*canvas);
-}
-
 static void enterSquadUpdate() {
     state = AppState::SQUAD_UPDATE;
     transitionStart = millis();
@@ -5611,23 +4973,9 @@ static void enterInvite() {
 // INVERT and ROT on the console -- see clock.cpp. Consumed in loop().
 volatile bool g_consoleInvert = false;
 volatile bool g_consoleAdc = false;     // ADC: the spare analog inputs, for finding a battery sense line
-volatile bool g_consoleXyzzy = false;   // XYZZY: the TERMINAL background types the magic word now
-volatile bool g_consoleClippy = false;    // CLIPPY: unlock C1iPPY, for the bench
-volatile bool g_consoleToaster = false;   // TOASTER: unlock T0@$TY, for the bench
 volatile bool g_consoleRing    = false;   // RING: ring the tracker heard most recently, for the bench
-volatile bool g_consoleBall    = false;   // BALL: unlock the ball and chain as a pet, for the bench
-volatile bool g_consoleMeaty = false;   // MEATY: unlock him, for the bench
-volatile bool g_consoleAlley = false;   // ALLEY: earn ALLEY CAT and choose her, for the bench
-volatile bool g_consolePet     = false;   // PET: the next earned pet, as the Settings row would
-volatile bool g_consoleJail = false;      // JAIL: the arrest, for the bench
-volatile bool g_consoleFree = false;      // FREE: time served, now
 volatile uint8_t g_consoleHello = 0;      // 1 HELLO, 2 CRASH
 volatile uint8_t g_consoleHeadsUp = 0;   // HEADSUP n: tell the squad about a made-up catch of type n, for the bench
-volatile bool g_consoleLegend = false;  // LEGEND: wear the Legend look (and its aura) until the next boot, or take it off
-volatile bool g_consoleOutfitSet = false;  // OUTFIT n: wear costume n until the next boot, for timing it; -1 takes it off
-volatile int8_t g_consoleOutfit = -1;
-volatile bool g_consoleAura = false;  // AURA: the APPEARANCE page's AURA row, LIT or OUT, from the console
-volatile bool g_consoleStar = false;  // SQUACHY 3D: that page's SQUACHY row, drawn or 3D
 volatile bool g_consolePins = false;    // PINS: digital levels, for finding a button
 volatile bool g_consoleI2c = false;     // I2C: a scan of the touch bus
 volatile bool g_consoleRotate = false;
@@ -5683,42 +5031,6 @@ static void startNudgedUpdate() {
                   OtaWifi::hasSaved() ? "saved" : "shared");
 }
 
-#if SQW_MOVE
-// The stepping stone (the old classic layout, ota_move.h): the first time it
-// confirms after an install, the update screen opens on its own at MOVE +
-// UPDATE, so a board moves to the roomier layout in the same sitting instead
-// of on the next visit. The owner still taps MOVE + UPDATE (the warning).
-// No saved WiFi, no updater on the site, or no WiFi at all: back to work.
-static struct { bool active = false, connected = false; uint32_t failAt = 0; } s_moveOffer;
-static void moveOfferStart() {
-    if (!OtaMove::can() || !OtaWifi::hasSaved() || Security::locked() || state == AppState::UPDATE) return;
-    enterUpdate();
-    if (!beginWifiUpdate()) { enterClear(); return; }
-    s_moveOffer = {};
-    s_moveOffer.active = true;
-    Serial.println("[move] the stepping stone is in: opening MOVE + UPDATE");
-}
-static void moveOfferTick(uint32_t now) {
-    if (!s_moveOffer.active) return;
-    const OtaWifi::State ws = OtaWifi::state();
-    if (ws == OtaWifi::State::PICK && !s_moveOffer.connected) {
-        s_moveOffer.connected = true;
-        OtaWifi::connectSaved();
-    } else if (ws == OtaWifi::State::READY) {
-        s_moveOffer.active = false;   // READY with the move: the screen stays up for the tap
-        if (!OtaWifi::moving()) { Serial.println("[move] the site has no updater: back to work"); if (!OtaWifi::end()) { engine.stopUpdateRadio(); enterClear(); } }
-    } else if (ws == OtaWifi::State::FAILED) {
-        if (!s_moveOffer.failAt) s_moveOffer.failAt = now;
-        else if (now - s_moveOffer.failAt > 60000) {
-            s_moveOffer.active = false;
-            if (!OtaWifi::end()) { engine.stopUpdateRadio(); enterClear(); }
-            else uiUpdateInit(*canvas);
-        }
-    } else if (ws == OtaWifi::State::OFF && !OtaCore::restartPending()) {
-        s_moveOffer.active = false;   // somebody tapped CANCEL
-    }
-}
-#endif
 
 // The taps the manual flow would make, made by the tick instead.
 static void autoUpdateTick(uint32_t now) {
@@ -5866,8 +5178,7 @@ static bool s_passForNets = false;
 // screen for every other one. Where anything that took the screen over goes
 // when it is done -- the update window, and BINGO's OK.
 static void goHome() {
-    if (Settings::signalWanted())    enterSignal();
-    else if (Settings::deskWanted()) enterDesk();
+    if (Settings::deskWanted())      enterDesk();
     else                             enterClear();
 }
 
@@ -5948,19 +5259,10 @@ static bool cornerClaimed(int x, int y) {
     if (cardsUp() && y >= Theme::TITLE_ICON_BAND_H + 2) return true;      // the first row of buttons starts there
     if (state == AppState::SETTINGS && uiSettingsBarPart(tft, x, y, w, tft.height())) return true;
     if (state == AppState::CLEAR) {
-        DetectionType col;
-        if (uiClearCounterHit(x, y, col)) return true;
+        if (uiClearWatchPillHit(x, y)) return true;
     }
     if (state != AppState::CLEAR && state != AppState::DESK && y >= Theme::TITLE_ICON_BAND_H + 10) return true;
     return false;
-}
-static void enterSysProps() {
-    state = AppState::SYS_PROPS;
-    transitionStart = millis();
-    // Squachy said this line out loud until now, and two boards talking to
-    // each other painted over it. Taken here so he does not say it twice.
-    (void)OtaCore::takeAvailableNotice();
-    uiSysPropsInit(*canvas);
 }
 
 static void enterWifiNets() {
@@ -5971,7 +5273,7 @@ static void enterWifiNets() {
 // MY ALERTS, and the two trips to the keyboard it makes: the pattern, then
 // its label (or a new label for one already saved). The keyboard is the
 // WiFi password one in its plain-text mode; this says what it is typing for.
-enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME, SAY_HI };
+enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME };
 static AlertTyping s_alertTyping = AlertTyping::NONE;
 static char        s_alertPattern[MyAlerts::PAT_MAX + 1] = "";
 static uint8_t     s_alertSlot = 0;
@@ -5998,31 +5300,6 @@ static void enterAlertKeyboard(AlertTyping what, const char* prompt, const char*
     transitionStart = millis();
     uiWifiPassInitText(*canvas, prompt, subject, initial, maxLen, allowEmpty);
 }
-// SAY HI, from a Pwnagotchi's card: the page, and where BACK goes from it.
-static AppState s_hiBack = AppState::CLEAR;
-static void enterSayHi() {
-    s_hiBack = s_alertByHand ? (s_cardFromTerminal ? AppState::CLEAR : AppState::LOG) : s_cardReturn;
-    if (s_cardFromRawScan || s_cardReturn == AppState::RAWSCAN) {   // a scan has the radio: this ends it, as HUNT does
-        engine.stopRawScan();
-        s_hiBack = AppState::CLEAR;
-    }
-    if (!s_alertByHand && !s_alertFromStrip) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
-    s_alertByHand = s_cardFromRawScan = s_cardFromTerminal = false;
-    s_cardReturn = AppState::CLEAR;
-    SayHi::target(s_alertMac, privName(s_alertName));
-    uiSayHiOpen();
-    state = AppState::SAY_HI;
-    transitionStart = millis();
-}
-static void leaveSayHi() {
-    SayHi::stop();
-    if (nextQueued()) return;
-    s_cardReturn = s_hiBack;
-    if (!cardReturn()) enterClear();
-}
-static void sayHiNow(const char* text) {
-    if (SayHi::start(text, millis())) Serial.println("[sayhi] sending");
-}
 // The keyboard came back from one of MY ALERTS' trips with OK or BACK.
 static void myAlertsTyped(WifiPassResult r) {
     const AlertTyping what = s_alertTyping;
@@ -6030,12 +5307,6 @@ static void myAlertsTyped(WifiPassResult r) {
     char text[MyAlerts::PAT_MAX + 1];
     snprintf(text, sizeof text, "%s", uiWifiPassText());
     uiWifiPassClear();
-    if (what == AlertTyping::SAY_HI) {
-        state = AppState::SAY_HI;
-        transitionStart = millis();
-        if (r == WifiPassResult::OK) sayHiNow(text);
-        return;
-    }
     if (what == AlertTyping::WATCH_NAME) {
         // By address: a tag can move up the list, or off it, while its name is typed.
         const int i = WatchList::find(s_watchNameMac, s_watchNameBle);
@@ -6119,18 +5390,6 @@ static void enterColorCheck(bool fromSettings) {
     uiColorCheckInit(*canvas);
 }
 
-static void enterDiary() {
-    state = AppState::DIARY;
-    transitionStart = millis();
-    uiDiaryInit(*canvas);
-}
-
-static void enterOutfit() {
-    state = AppState::OUTFIT;
-    transitionStart = millis();
-    uiOutfitInit(*canvas);
-}
-
 static void enterIgnoreList() {
     state = AppState::IGNORE_LIST;
     transitionStart = millis();
@@ -6190,10 +5449,7 @@ static void enterDetFilter(bool keepScroll = false) {
     uiDetFilterInit(*canvas, keepScroll);
 }
 
-#if SQW_SERIOUS
 #if !SQW_GRID
-static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
-#endif
 #endif
 static void enterBeaconWarn() {
     state = AppState::BEACON_WARN;
@@ -6390,7 +5646,6 @@ static void performWipe(WipeBoot after) {
 #if SQW_WIGLE_UPLOAD
     WigleUp::wipe();         // the WiGLE key is the owner's account
 #endif
-    Encounters::wipe();      // the FIELD JOURNAL
     Lora::wipeSavedChats();  // the T-Deck's LoRa chats kept in flash: who said what
     Lora::wipeBook();        // and its address book: names, DM keys, MeshCore contacts
 #if HAVE_NVS_ERASE
@@ -6513,7 +5768,6 @@ static void loraRadioTick(uint32_t now) {
 // them). Off, it is still caught, logged and counted, and nothing is heard.
 static bool loraPageAlertTick(uint32_t now) {
     if (!Settings::loraAlerts() || uiLoraSettingsEditing()) return false;
-    if (Squachy::onboardingActive() && !Squachy::newsTipActive()) return false;
     const Detection* latest = freshCatch(now);
     if (latest &&
         latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
@@ -6689,19 +5943,26 @@ void boardBatteryLine(char* out, size_t n) {
 // The home screen's lava lamp (uiClearSetBatterySource). Read every two
 // seconds. With no CHRG pin, "on the cable" is inferred: plugging in lifts the
 // cell's voltage at once by the charge current through its own resistance,
-// and unplugging drops it again, so a climb of 40 mV over the last minute
-// says plugged in and a fall of 40 from the minute's top says unplugged. A
-// guess, and it can take a sample or two to notice.
+// and unplugging drops it again. The rules are in cable_guess.h.
 struct LampSample { uint32_t sec; uint16_t mv; uint8_t pct; bool chg; };
 static const uint8_t LAMP_LOG_N = 90;
 static LampSample s_lampLog[LAMP_LOG_N];
 static uint8_t    s_lampLogAt = 0, s_lampLogN = 0;
+// What we are asking of the cell. When one of these changes the voltage moves
+// with it, and nobody has touched the cable.
+static bool chargeModeOn();
+static uint16_t boardLoadKey() {
+    uint16_t k = (uint16_t)(Settings::brightness() | (s_screenDimmed ? 0x100 : 0) | (engine.radiosResting() ? 0x400 : 0) | (chargeModeOn() ? 0x800 : 0));
+#if SQW_POCKET
+    if (s_crownDark) k |= 0x200;
+#endif
+    return k;
+}
 static bool boardBatteryState(uint8_t& pct, bool& charging) {
     static uint32_t at = 0;
     static bool     has = false, chg = false;
     static uint8_t  p = 0;
-    static uint16_t hist[30];
-    static uint8_t  hn = 0, hi = 0;
+    static CableGuess guess;
     const uint32_t now = millis();
     if (!at || now - at >= 2000) {
         at = now ? now : 1;
@@ -6709,12 +5970,18 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
         has = mv >= 2500;
         if (has) {
             p = boardBatteryPct(mv);
-            hist[hi] = mv; hi = (uint8_t)((hi + 1) % 30); if (hn < 30) hn++;
-            uint16_t lo = 0xFFFF, top = 0;
-            for (uint8_t i = 0; i < hn; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > top) top = hist[i]; }
             const bool wasChg = chg;
-            if (!chg && mv >= lo + 40) chg = true;
-            else if (chg && mv + 40 <= top) chg = false;
+#if defined(TDECK_PLUS)
+            // A computer on the other end sends the USB a frame every millisecond.
+            static uint32_t frame = 0;
+            const uint32_t f = USB_SERIAL_JTAG.fram_num.sof_frame_index;
+            const bool host = f != frame;
+            frame = f;
+#else
+            const bool host = false;
+#endif
+            guess.sample(now, mv, boardLoadKey(), host);
+            chg = guess.cable;
             // The speaker's two cable sounds and its low-battery sigh. Not in
             // the first minute: the history is still filling and a board
             // booted on the cable would otherwise "see" it plugged in. The
@@ -6723,7 +5990,7 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
             if (now > 60000 && chg != wasChg) Sound::play(chg ? Sound::Id::PLUG_IN : Sound::Id::UNPLUG);
             if (!chg && p < 10 && !lowSaid && now > 60000) { lowSaid = true; Sound::play(Sound::Id::LOW_BATTERY); }
             else if (p >= 15 || chg) lowSaid = false;
-        } else { hn = 0; chg = false; }
+        } else { guess = CableGuess(); chg = false; }
         s_lampLog[s_lampLogAt] = { now / 1000, mv, (uint8_t)(has ? p : 255), chg };
         s_lampLogAt = (uint8_t)((s_lampLogAt + 1) % LAMP_LOG_N);
         if (s_lampLogN < LAMP_LOG_N) s_lampLogN++;
@@ -7132,7 +6399,7 @@ static void twatchRtcBegin() {
         s_rtcLoading = false;
         Serial.printf("[rtc] clock chip says %lu: %s\n", (unsigned long)t, ok ? "clock set from it" : "not believable");
     } else {
-        Serial.printf("[rtc] clock chip has no time (%s)\n", lost ? "backup ran out" : foreign ? "not set by SquachWatch" : "not answering");
+        Serial.printf("[rtc] clock chip has no time (%s)\n", lost ? "backup ran out" : foreign ? "not set by UberWatch" : "not answering");
     }
     Clock::onSet(rtcWrite);
     // A clock that already knew the time (kept by the ESP32 across a soft
@@ -7522,10 +6789,8 @@ static void printCrashFacts() {
 }
 static void printHello(bool color) {
     bool serious = false;
-#if SQW_SERIOUS
     // Read here, not from Settings: at a start they are not loaded yet.
     { Preferences p; if (p.begin("settings", true)) { serious = p.getBool("serious", false); p.end(); } }
-#endif
     const SerialHello::Info in = { SQW_ENV, FIRMWARE_VERSION, startedHow(), startedBadly() && g_lastCrash.haveDump, serious };
     SerialHello::print(serialSay, in, color);
 }
@@ -7539,7 +6804,7 @@ static void printBootBanner() {
 static void printCrashHelp() {
     if (!g_lastCrash.haveDump) { serialSay("No crash to report. The last start was a clean one."); return; }
     serialSay("Copy these lines into a report at");
-    serialSay("https://github.com/skizzophrenic/SquachWatch-CYD/issues");
+    serialSay("https://github.com/UberGuidoZ/UberWatch-CYD/issues");
     char b[120];
     snprintf(b, sizeof b, "[crash] %s %s, started %s", SQW_ENV, FIRMWARE_VERSION, startedHow());
     serialSay(b);
@@ -7799,7 +7064,7 @@ static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen
     if (!Tab5Radio::needsUpdate()) return;
     if (Tab5Radio::updateTries() >= 2) {
         Serial.println("[c6] radio update tried twice without a hello; not offering again (" TAB5_DOCS ")");
-        tab5RadioScreen("RADIO UPDATE", "The radio update did not take, twice.", "SquachWatch runs without WiFi and",
+        tab5RadioScreen("RADIO UPDATE", "The radio update did not take, twice.", "UberWatch runs without WiFi and",
                         "Bluetooth. See " TAB5_DOCS " for help.", nullptr, "OK", -1);
         tab5RadioWaitTap();
         return;
@@ -8320,7 +7585,7 @@ void setup() {
     // Bench: the boot check runs whatever UPDATE CHECK says (the refresh test).
     } else if (!Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
 #else
-    } else if ((Settings::updateCheck() || Settings::newsFeed()) && !Security::locked() && OtaCore::online() && OtaWifi::hasSaved()) {
+    } else if (Settings::updateCheck() && !Security::locked() && OtaCore::online() && OtaWifi::hasSaved()) {
 #endif
         bootCheckRan = true;
         // The backlight down first, for the same reason it goes down at the
@@ -8351,7 +7616,7 @@ void setup() {
             PANEL.setTextSize(1);
             PANEL.setTextWrap(false);
             PANEL.setTextColor(Theme::CYAN, Theme::BG);
-            const char* m = Settings::updateCheck() ? "CHECKING FOR UPDATES..." : "TUNING IN THE NEWS...";
+            const char* m = UW_UPDATES ? "CHECKING FOR UPDATES..." : "SETTING THE CLOCK...";
             PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
             PANEL.print(m);
             panelShow();
@@ -8373,9 +7638,9 @@ void setup() {
             panelShow();
         });
 #if defined(SQW_BENCH_BOOTCHECK)
-        OtaWifi::setBootWants(true, Settings::newsFeed());
+        OtaWifi::setBootWants(true);
 #else
-        OtaWifi::setBootWants(Settings::updateCheck(), Settings::newsFeed());
+        OtaWifi::setBootWants(Settings::updateCheck());
 #endif
         OtaWifi::bootCheck(9000);
         OtaWifi::setNoteHook(nullptr);
@@ -8391,13 +7656,11 @@ void setup() {
     // top) and is what most screens draw into, unbuffered.
     //
     // The CLEAR screen is the exception: it's the most visibly animated
-    // (Squachy + a background effect), so it gets a real half-height
+    // (the log and its graph), so it gets a real half-height
     // sprite (~76KB at 8-bit, comfortably fits) and renders in two
     // bands via setViewport() -- see the AppState::CLEAR case in
-    // loop(). `advance` on uiClearTick()/Squachy::tick()/
-    // Theme::drawDigitalRain() gates state mutation to the first band
-    // only, so calling them twice per logical frame doesn't double
-    // animation speed.
+    // loop(). `advance` on uiClearTick() gates state mutation to the
+    // first band only.
     canvas->setTextSize(1);
     frame.setColorDepth(8);
     if (!frame.createSprite(tft.width(), tft.height() / 2)) {
@@ -8724,6 +7987,9 @@ void setup() {
 #if SQW_SPECTRUM
     if (s_specBoot) { initTouchFit(); spectrumRun(); }
 #endif
+#if defined(SQW_DAC_SPEAKER)
+    Sound::begin();                       // after the frame has its room, before the radios take theirs
+#endif
     // Recovery escape hatch: hold touch ANYWHERE for ~1s right here to
     // wipe a saved calibration back to defaults. A bad calibration can
     // make touch too inaccurate to reliably re-tap a "recalibrate"
@@ -8914,7 +8180,6 @@ void setup() {
     // The wardrive log, and its GPS if wardriving was left on.
     wardriveBegin();
 #endif
-    Encounters::begin();
 #if SQW_WIGLE_UPLOAD
     // The upload pauses the radios the way a WiFi update does.
     WigleUp::begin();
@@ -8954,27 +8219,13 @@ void setup() {
 #if defined(CROWPANEL7_PERIPH_PROBE)
     crowPeriphProbe();
 #endif
-    // After the engine: the card leans on the lifetime counts to pick which
-    // type sits out, and those are read in init().
-    Bingo::begin(engine);
-    Dex::begin();
     Regulars::begin();
     WatchList::begin();   // before the radios: they feed it
     // The trail: where the board has been, with the saved networks naming HOME.
     Places::begin();
     Places::setHomeCheck([](const char* ssid) { return OtaWifi::savedIndexOf(ssid) >= 0; });
     MyAlerts::begin();
-    Squachy::setIdleProvider([]() { return Notices::idleLine(engine); });
-    Squachy::setNearProvider([](int8_t& rssi) -> const char* {
-        const Detection* best = nullptr;
-        for (uint8_t i = 0; i < engine.logCount(); i++) {
-            const Detection* d = engine.logAt(i);
-            if (d && d->active && !d->restored && !IgnoreList::contains(d->mac) && (!best || d->rssi > best->rssi)) best = d;
-        }
-        if (!best) return nullptr;
-        rssi = best->rssi;
-        return Plain::name(best->type, best->vendor);
-    });
+    BoardName::noteBoot();
 #if SQUACH_MESH
     // After the radio is up and before anything can ask whether messages are
     // ready: this is where the crypto self-test runs, on the real cipher,
@@ -8995,7 +8246,6 @@ void setup() {
         enterClear();
     } else {
         if (wb == WipeBoot::LOCKED) Security::lock();
-        Squachy::trigger(Squachy::Event::BOOTED, DetectionType::UNKNOWN, engine.lifetimeTotal());
         enterBoot();
     }
 #if SQW_BOOT_POWEROFF
@@ -10226,7 +9476,22 @@ static void chargeBacklight(uint8_t duty) {
 // they read a little high like everything else here; the voltage beside them
 // is the measured number. Red under 20%. No charging animation: with no
 // charger line, "charging" would be a guess.
-static uint32_t s_chargeVoltsAt = 0;
+static uint32_t  s_chargeVoltsAt = 0;
+static FullGuess s_chargeFull;
+// A minute's readings averaged, then asked: is it full? Lights the screen for
+// a moment when it is, so a board across the room can be seen to be done.
+static bool chargeFullTick(uint32_t now) {
+    static uint32_t at = 0, sum = 0, began = 0;
+    static uint8_t  n = 0;
+    if (began != s_chargeAt) { began = s_chargeAt; at = now; sum = 0; n = 0; s_chargeFull.begin(now); }
+    if (now - at < 2000) return false;
+    at = now; sum += boardBatteryMv();
+    if (++n < 30) return false;
+    const bool was = s_chargeFull.full;
+    s_chargeFull.sample(now, (uint16_t)(sum / n)); sum = 0; n = 0;
+    if (!was && s_chargeFull.full) Serial.println("[charge] full");
+    return !was && s_chargeFull.full;
+}
 static void chargeDrawVolts(uint32_t now, int w, int h) {
     s_chargeVoltsAt = now;
     const uint16_t mv = boardBatteryMv();
@@ -10301,7 +9566,14 @@ static void chargeDraw(uint32_t now) {
     PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50 - up);
     PANEL.setTextColor(TFT_WHITE, TFT_BLACK);
     PANEL.setTextSize(2);
+#if CHARGE_VOLTS
+    const bool full = s_chargeFull.full;
+    if (full) PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
+    const uint32_t took = full ? (s_chargeFull.fullAt - s_chargeAt) / 60000UL : mins;
+    snprintf(line, sizeof line, "%s %luh %02lum", full ? "FULL in" : "Charging", (unsigned long)(took / 60), (unsigned long)(took % 60));
+#else
     snprintf(line, sizeof line, "Charging %luh %02lum", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
+#endif
     PANEL.drawString(line, w / 2, h / 2 - 10 - up);
     PANEL.setTextSize(1);
     PANEL.setTextColor(Theme::blend(TFT_BLACK, TFT_WHITE, 170), TFT_BLACK);
@@ -10311,7 +9583,7 @@ static void chargeDraw(uint32_t now) {
     PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20 + down);
     PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32 + down);
 #if CHARGE_VOLTS
-    PANEL.drawString("Full is about 4.20V.", w / 2, h / 2 + 46 + down);
+    PANEL.drawString(full ? "You can unplug it now." : "It will say FULL when it is done.", w / 2, h / 2 + 46 + down);
 #else
     PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46 + down);
 #endif
@@ -10384,6 +9656,13 @@ static void chargeModeTick(uint32_t now) {
     s_chargeWasDown = down;
     // Asked again, not reused: a tap above has just lit the screen, and the
     // answer from the top of this tick put it straight back out.
+#if CHARGE_VOLTS
+    if (chargeFullTick(now)) {
+        s_chargeLitAt = now; s_chargeLitUntil = now + 15000;
+        chargeBacklight(Settings::brightness() / 2);
+        chargeDraw(now);
+    }
+#endif
     const bool litNow = s_chargeLitUntil && (int32_t)(s_chargeLitUntil - now) > 0;
     if (litNow && now - s_chargeDrawnAt > 30000) chargeDraw(now);
 #if CHARGE_VOLTS
@@ -10564,12 +9843,12 @@ static uint32_t terminalRestBudgetUs(uint32_t now, uint32_t idleMs) {
 #else
     if (screenDark()) {
         const bool busy = state == AppState::SENSING || state == AppState::UPDATE ||
-                          state == AppState::SIGNAL || state == AppState::BOOT;
+                          state == AppState::BOOT;
         terminalRestSet(!busy);
         return 100000UL;
     }
     if (readingScreen() && idleMs > STILL_REST_AFTER_MS) { terminalRestSet(false); return 50000UL; }
-    const bool rest = state == AppState::CLEAR && Settings::boringMode() &&
+    const bool rest = state == AppState::CLEAR &&
                       idleMs > TERM_REST_AFTER_MS &&
                       (int32_t)(now - transitionStart) > (int32_t)TERM_REST_AFTER_MS &&   // a screen opened this pass is newer than now
                       now - s_termWokeAt > 1000 &&
@@ -10654,9 +9933,6 @@ static void huntTickRun(uint32_t now) {
 }
 
 void loop() {
-#if !defined(SQW_STEPPING_STONE)
-    if (state != AppState::SIGNAL) uiSignalRelease();   // its ~9 KB back for the rest (the SD card)
-#endif
     // Cheap and unconditional: available() is a register read, and this
     // is the only way in for the one serial command the firmware takes.
     Clock::pollSerial();
@@ -10673,8 +9949,6 @@ void loop() {
     { static AppState was = AppState::BOOT; if (was == AppState::SETTINGS && state != was) SdSave::soon(); was = state; }
     SdSave::tick(millis(), state != AppState::BOOT && state != AppState::UPDATE && state != AppState::WIFI_ADD && state != AppState::SAVE_ASK);
 #endif
-    Encounters::runTick(millis());      // running time towards the next free roll
-    if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
 #if defined(ESP32) && !defined(TWATCH_S3)
 #if SQW_BOOT_BTN
     bootButtonTick(millis());
@@ -10730,14 +10004,11 @@ void loop() {
         const bool over = state == AppState::RAWSCAN ? !engine.detectionPaused() : state == AppState::WATCH_ALERT;
         const Detection* owed = engine.owedAlert();   // police gear waits only for the finger to be gone
         if (owed && (over || readingScreen()) && !Security::locked() &&
-            !(state == AppState::SAY_HI && SayHi::sending(now) && !PoliceCard::is(*owed)) &&   // a minute at most, and all but police gear can wait it out
             (int32_t)(now - lastTouch) > (int32_t)(over || PoliceCard::is(*owed) ? 2500 : OWED_IDLE_MS)) {
             const Detection* d = freshCatch(now);
-            if (d && d->owed && alertMayInterrupt(*d)) enterAlertOver(*d, over || state == AppState::LOG || state == AppState::SETTINGS || state == AppState::SAY_HI ? state : AppState::CLEAR);
+            if (d && d->owed && alertMayInterrupt(*d)) enterAlertOver(*d, over ? state : AppState::CLEAR);
         }
     }
-    // Nothing is said with the page that says so off the screen, however it went.
-    if (state != AppState::SAY_HI) SayHi::stop();
     // A list of networks to add from: the sweep ends, the radio goes back to
     // work, the list stays.
     if (state == AppState::WIFI_ADD || state == AppState::SQUAD_UPDATE) engine.finishRawScan();
@@ -10800,7 +10071,7 @@ void loop() {
 #endif
     Clock::tick(now);   // the note to self, when it is due
 #if SQUACH_MESH && defined(BENCH_TOOLS)
-    if (g_benchUpdateNow && (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL)) {
+    if (g_benchUpdateNow && (state == AppState::CLEAR || state == AppState::DESK)) {
         // Waits for the main screen rather than barging in from wherever the
         // board happens to be -- the same place a person would start from.
         g_benchUpdateNow = false;
@@ -10816,37 +10087,10 @@ void loop() {
         }
     }
 #endif
-    // The bingo card: marks the radio task handed over, the week turning
-    // over, and the one flash write that follows a batch of marks.
 #if defined(ARDUINO_ARCH_ESP32) && defined(PRIM_BENCH)
     if (g_benchPrimNow) { g_benchPrimNow = false; runPrimBench(); }
 #endif
-    Bingo::tick(now);
-    Dex::tick(now);
     Regulars::tick(now);
-    {
-        DetectionType bt = DetectionType::UNKNOWN;
-        char sub[40];
-        switch (Bingo::takeEvent(bt)) {
-            case Bingo::Event::MARKED:
-                snprintf(sub, sizeof sub, "%s  (%u of 16)", Plain::shortName(bt),
-                         (unsigned)Bingo::markedCount());
-                Theme::showToast("SQUARE MARKED", sub, Theme::GREEN, 2200);
-                break;
-            case Bingo::Event::LINE:
-                snprintf(sub, sizeof sub, "%u line%s called", (unsigned)Bingo::linesCalled(),
-                         Bingo::linesCalled() == 1 ? "" : "s");
-                if (!Settings::serious()) Theme::showToast("BINGO!", sub, Theme::AMBER, 3000);
-                break;
-            case Bingo::Event::FULL:
-                Theme::showToast("FULL CARD", "Sixteen for sixteen", Theme::AMBER, 4000);
-                break;
-            case Bingo::Event::NEW_CARD:
-                if (!Settings::serious()) Theme::showToast("NEW BINGO CARD", "A fresh sixteen", Theme::CYAN, 2500);
-                break;
-            default: break;
-        }
-    }
 
     TouchPoint tp = pollTouch();
 #if defined(SQW_SMALL)
@@ -10863,23 +10107,13 @@ void loop() {
             if (s_screenDimmed) { Serial.println("[imu] wake (wiggle)"); lastTouch = now; }
         } else if (ev == Shake::Event::SHAKE) {
             if (s_screenDimmed) Serial.println("[imu] wake");
-            else if (state == AppState::CLEAR && !Settings::boringMode()) {
-                // Awake: shaking the fob shakes him loose. Wheee.
-                Squachy::toss(random(0, 2) ? 1 : -1);
-                Serial.println("[imu] toss");
-            }
             lastTouch = now;
         } else if (ev == Shake::Event::TAP && !s_screenDimmed) {
             lastTouch = now;
-            if (state == AppState::CLEAR && !Settings::boringMode()) {
-                Squachy::trigger(Squachy::Event::PETTED);
-                Serial.println("[imu] poke");
-            }
         }
     }
 #if defined(CARDPUTER_ADV)
     // Hotkeys (hotkey-table.txt): S scan, L log, D desk, E the EXT screen,
-    // B the background.
     // Never on the boot or lock screens; never while typing (those letters
     // are typed instead, see cardTyping()).
     if (s_cardHot) {
@@ -10897,25 +10131,12 @@ void loop() {
                 Serial.println("[keys] hotkey SCAN closed");
                 s_scanPickerOpen = false;
             }
-            else if (c == 's') { Serial.println("[keys] hotkey SCAN"); if (state != AppState::CLEAR) enterClear(); pressScan(); }
-            // The show's titles have no MODE chip to press yet (stickPoll does the rest).
-            else if (c == 'm' && state == AppState::SIGNAL) { Serial.println("[keys] hotkey MODE"); showToTerminal(); }
-            else if (c == 'b') {
-                if (Settings::backgroundLocked()) Theme::showToast("BACKGROUND LOCKED", "LOCK BACKGROUND is ON", Theme::CYAN);
-                else {
-                    Settings::cycleBackground();
-                    Serial.printf("[keys] hotkey BACKGROUND %s\n", Settings::backgroundName(Settings::background()));
-                    if (state != AppState::CLEAR) Theme::showToast("BACKGROUND", Settings::backgroundName(Settings::background()), Theme::CYAN);
-                }
-            }
-#if SQUACH_MESH
-            else if (c == 'p' && state == AppState::CLEAR) diceSceneKey();
-#endif
+            else if (c == 's') { Serial.println("[keys] hotkey SCAN"); if (state != AppState::CLEAR) enterClear(); s_scanPickerOpen = true; }
             else if (c == 'e') {
                 Serial.println("[keys] hotkey EXT");
                 Settings::toggleExtScreen();
                 Theme::showToast(Settings::extScreen() ? "EXT SCREEN ON" : "EXT SCREEN OFF",
-                                 Settings::extScreen() ? "Squachy is on the big one" : nullptr, Theme::CYAN);
+                                 Settings::extScreen() ? "The main screen is on the big one" : nullptr, Theme::CYAN);
             }
         }
     }
@@ -10930,8 +10151,7 @@ void loop() {
         // HOME from the desk itself goes on to the main screen. Never out of
         // the lock screen: that would walk past the PIN.
         if (state == AppState::LOCKED || state == AppState::BOOT) {}
-        // The show the same: goHome() from it only started it over.
-        else if (state == AppState::DESK || state == AppState::SIGNAL || (state == AppState::CLEAR && s_fob)) enterClear();
+        else if (state == AppState::DESK || (state == AppState::CLEAR && s_fob)) enterClear();
         else if (state != AppState::CLEAR) goHome();
     }
 #endif
@@ -10992,7 +10212,7 @@ void loop() {
     // The police strip along the top of the home screens: a tap opens its card
     // again. Before anything under it hears the touch.
     if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen && !Security::locked() &&
-        (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL)) {
+        (state == AppState::CLEAR || state == AppState::DESK)) {
         DetectionType ty = DetectionType::UNKNOWN;
         if (const uint8_t* mac = PoliceCard::stripHit(tp.x, tp.y, ty)) {
             for (uint8_t i = 0; i < engine.logCount(); i++) {
@@ -11002,33 +10222,11 @@ void loop() {
                 lastTouch = now;
                 uiAlertSetRedacted(false);
                 enterAlert(copy);
-                s_firstLine[0] = '\0';
                 s_alertFromStrip = true;
                 s_swallowTouch = true;
                 tp.valid = touchJustDown = touchJustUp = false;
                 break;
             }
-        }
-    }
-    // ALLEY CAT (her MeowKit code, src/alley/): she holds still under a menu,
-    // and a touch on her, her box or a spot in her alley is hers for the whole
-    // gesture -- picked up, thrown, booped, petted -- before anything else
-    // sees it. A card over the scene (time zone, December) keeps its taps.
-    {
-        const bool alleyScene = state == AppState::CLEAR && !s_scanPickerOpen;
-        AlleyMode::page(alleyScene, now);
-        bool covered = false;
-        if (tp.valid && alleyScene) {
-            if (uiZoneCardWanted())
-                covered = uiZoneCardHit(tp.x, tp.y, tft.width(), tft.height()) != ZoneHit::NONE;
-            else if (December::cardWanted(now))
-                covered = December::cardHit(tp.x, tp.y, tft.width(), tft.height()) != December::CardHit::NONE;
-        }
-        if (!s_swallowTouch && alleyScene && AlleyMode::captures(tp.valid, tp.x, tp.y, now, covered)) {
-            if (tp.valid) lastTouch = now;
-            tp.valid = false;
-            touchJustDown = false;
-            touchJustUp = prevTouchValid;
         }
     }
     engine.setHuntFocus(state == AppState::HUNT);
@@ -11046,7 +10244,6 @@ void loop() {
         WigleUp::tick(t, autoOk);
     }
 #endif
-    Settings::tick(millis());
     if (state != AppState::LOG) uiLogLeave();
 #if defined(SENSE_CYD_APP)
     // SENSING on the CYD's own radio, and only while its screen is up: one
@@ -11236,7 +10433,7 @@ void loop() {
         const int8_t c = g_consoleLoraSet;
         g_consoleLoraSet = -1;
         if (c == 0)      { enterLoraHome(); enterLoraSettings(true); Serial.println("[lora] LORA SETTINGS open"); }
-        else if (c == 1) { Settings::cycleLoraDetect(); Serial.printf("[lora] SQUACHWATCH DETECTIONS %s\n", Settings::loraDetectName()); }
+        else if (c == 1) { Settings::cycleLoraDetect(); Serial.printf("[lora] MY DETECTIONS %s\n", Settings::loraDetectName()); }
         else if (c == 3) {
             uiLoraSettingsNextPreset();
             const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
@@ -11263,14 +10460,9 @@ void loop() {
     // Confirms a probationary image once it has run long enough, and drives a
     // Bluetooth update's flash work -- the BLE callbacks only hand it jobs.
     OtaCore::tick(now);
-#if SQW_MOVE
-    if (OtaCore::takeJustConfirmed()) moveOfferStart();
-#else
     (void)OtaCore::takeJustConfirmed();
-#endif
     OtaBle::tick(now);
     OtaWifi::tick(now);
-    Wear::tick();          // an outfit in 3D, unpacked before the next picture of him
     if (state == AppState::CLEAR) {
         const char* sub = nullptr;
         bool good = false;
@@ -11287,10 +10479,6 @@ void loop() {
             static char sub[40];
             snprintf(sub, sizeof sub, "%s opened your message", who);
             Theme::showToast("READ", sub, Theme::GREEN, 3000);   // a solid three seconds: it is the whole reply
-            // And from the messenger himself, when he is on screen to say it.
-            static char line[32];
-            snprintf(line, sizeof line, "%s read it.", who);
-            if (state == AppState::CLEAR) Squachy::announce(line);
         }
     }
     {
@@ -11310,9 +10498,6 @@ void loop() {
                 snprintf(sub, sizeof sub, "%s near %s", what, hu.from);
                 Theme::showToast("HEADS-UP", sub, Theme::AMBER, 8000);
                 Serial.printf("[headsup] shown: %s\n", sub);
-                static char line[40];
-                snprintf(line, sizeof line, "%s says: %s!", hu.from, what);
-                if (state == AppState::CLEAR) Squachy::announce(line);
                 Sound::play(Sound::Id::HEADS_UP);
 #if defined(TWATCH_S3)
                 twatchBuzz(Buzz::MESSAGE);
@@ -11325,7 +10510,8 @@ void loop() {
         if (MeshTalk::takeNudge(n)) {
             uint8_t mine[3] = { 0, 0, 0 };
             MeshMsg::parseVersion(OtaCore::runningVersion(), mine);
-            if (!Settings::remoteUpdate())            Serial.println("[nudge] ignored: REMOTE UPDATE is off");
+            if (!UW_UPDATES)                          Serial.println("[nudge] ignored: this build updates over USB only");
+            else if (!Settings::remoteUpdate())       Serial.println("[nudge] ignored: REMOTE UPDATE is off");
             else if (Security::locked())              Serial.println("[nudge] ignored: locked");
             else if (!MeshMsg::versionNewer(n.ver, mine)) Serial.println("[nudge] ignored: not newer than this build");
             else if (!OtaCore::underLauncher()) { s_nudge = n; s_nudgePending = true; }
@@ -11342,10 +10528,6 @@ void loop() {
         if (MeshTalk::inviteState() == MeshTalk::InviteState::ASKED && state == AppState::CLEAR &&
             !Security::locked()) enterInvite();
     }
-    // Beside the radio, not inside the draw: an emote arriving while any other
-    // screen is up -- or while boring mode has turned Squachy off -- still has
-    // to be taken off the queue and acted on when CLEAR comes back.
-    uiClearEmoteTick(now);
 #endif
 
     // The padlock, left of the rotate icon while a PIN is set, on the screens
@@ -11354,11 +10536,10 @@ void loop() {
     // wake tap gets -- so nothing underneath sees the finger.
     if (touchJustDown && Security::enabled() && !Security::locked() &&
         (state == AppState::CLEAR || state == AppState::LOG || state == AppState::SETTINGS ||
-         state == AppState::OUTFIT || state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
+         state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
          state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
          state == AppState::STATUS_LIGHT ||
-         state == AppState::DIARY || state == AppState::HUNT || state == AppState::DIAGNOSTICS ||
-         state == AppState::CRYPTID_GUIDE ||
+         state == AppState::HUNT || state == AppState::DIAGNOSTICS ||
          state == AppState::DESK) &&
         Theme::lockButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y)) {
         lastTouch = now;
@@ -11414,7 +10595,7 @@ void loop() {
         bool lost = false, foreign = false;
         const uint32_t t = rtcRead(&lost, &foreign);
         Serial.printf("[rtc] chip %lu, system %lu, %s\n", (unsigned long)t, (unsigned long)Clock::nowEpoch(),
-                      lost ? "LOST (backup ran out)" : foreign ? "not set by SquachWatch" : t ? (Clock::trusted() ? "clock trusted" : "clock not trusted") : "no time");
+                      lost ? "LOST (backup ran out)" : foreign ? "not set by UberWatch" : t ? (Clock::trusted() ? "clock trusted" : "clock not trusted") : "no time");
     }
     if (g_consolePmu) {
         g_consolePmu = false;
@@ -11577,79 +10758,6 @@ void loop() {
                       Settings::meshHeadsUp() ? "on" : "OFF");
     }
 #endif
-    if (g_consoleClippy) {
-        g_consoleClippy = false;
-        Squachy::unlockClippy("It looks like you're having trouble typing.");
-        Serial.println("[pet] C1iPPY unlocked and put on");
-    }
-    if (g_consoleJail) {
-        g_consoleJail = false;
-        Pet::arrest(millis());
-        Serial.println("[jail] arrested: ten minutes");
-    }
-    if (g_consoleFree) {
-        g_consoleFree = false;
-        Squachy::jailFree();
-        Serial.println("[jail] time served");
-    }
-    if (g_consoleBall) { g_consoleBall = false; Squachy::unlockBall(); Serial.println("[pet] ball and chain unlocked"); }
-    if (g_consolePet)  { g_consolePet = false; Squachy::cyclePet(); Serial.printf("[pet] now %s\n", Squachy::petName()); }
-    if (g_consoleAlley) { g_consoleAlley = false; Squachy::chooseAlleyCat(); Serial.printf("[pet] now %s\n", Squachy::petName()); }
-    if (g_consoleMeaty) {
-        g_consoleMeaty = false;
-        const bool had = Squachy::meatyUnlocked();
-        Squachy::unlockMeaty("Who's there? Oh. It's you. I'm comin' out.");
-        Serial.println(had ? "[pet] M3@ty was already here (PET to choose him)" : "[pet] M3@ty unlocked");
-    }
-    if (g_consoleToaster) {
-        g_consoleToaster = false;
-        Squachy::unlockToaster("Reporting for duty. I'm not scared.");
-        Serial.println("[pet] T0@$TY unlocked and put on");
-    }
-    if (g_consoleLegend) {
-        g_consoleLegend = false;
-        Squachy::previewLegend(!Squachy::legendPreview());
-        Serial.printf("[legend] preview %s\n", Squachy::legendPreview() ? "ON" : "off");
-    }
-#if SQW_STAR
-    if (g_consoleStar) {
-        g_consoleStar = false;
-        Settings::toggleStarLook();
-        Serial.printf("[squachy] %s\n", Settings::starLook() ? "3D" : "drawn");
-    }
-#endif
-    if (g_consoleAura) {
-        g_consoleAura = false;
-        Settings::toggleAura();
-        Serial.printf("[aura] %s\n", Settings::auraShown() ? "LIT" : "OUT");
-    }
-    if (g_consoleOutfitSet) {
-        g_consoleOutfitSet = false;
-        Squachy::wearForBench(g_consoleOutfit);
-        Serial.printf("[outfit] bench %d until the next boot\n", (int)g_consoleOutfit);
-    }
-#if defined(BOOT_SIGNAL)
-    if (g_consoleIntro) {   // replay the boot intro, then on to the home screen as after a boot
-        const int f = g_consoleIntro; g_consoleIntro = 0;
-        if (state == AppState::CLEAR || state == AppState::DESK) {
-            state = AppState::BOOT; bootStart = millis(); transitionStart = bootStart;
-            startBootIntro(f);
-            if (!s_bootIntro) enterClear();
-        }
-    }
-#endif
-    if (g_consoleSignal) {   // SIGNAL: the show, from any home screen
-        g_consoleSignal = false;
-        if (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL) {
-            if (Settings::boringMode()) Settings::toggleBoringMode();
-            enterSignal();
-        }
-    }
-    if (g_consoleXyzzy) {
-        g_consoleXyzzy = false;
-        Theme::summonXyzzy();
-        Serial.println("[xyzzy] the terminal types it now (TERMINAL background only)");
-    }
 #if !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(TAB5)   // the CYDs' spare pins
     // ADC: every input-only analog pin the CYDs leave free, in millivolts,
     // averaged over 16 reads. A battery divider shows up as about half the
@@ -11752,20 +10860,18 @@ void loop() {
     }
 #if defined(SQW_SMALL) || defined(SQW_FIXED_LANDSCAPE)
     g_consoleRotate = false;
-    if (false && (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
+    if (false && (tp.valid && !Settings::rotationLocked() &&
 #else
-    if (g_consoleRotate || (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
+    if (g_consoleRotate || (tp.valid && !Settings::rotationLocked() &&
 #endif
         (state == AppState::CLEAR || state == AppState::LOG ||
-                      state == AppState::SETTINGS || state == AppState::OUTFIT ||
+                      state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-                      state == AppState::IGNORE_LIST || state == AppState::DESK ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::IGNORE_LIST || state == AppState::DESK) &&
         Theme::rotateButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS)) {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
         lastTouch = now;
-        Squachy::trigger(Squachy::Event::ROTATED);
         screenRotation = (screenRotation + 1) % 4;
         Settings::saveRotation(screenRotation);
         FramePush::asyncWait();
@@ -11825,14 +10931,13 @@ void loop() {
     // it was entered from — this is the only way back out of either
     // screen, since OUTFIT's own taps are all claimed by the arrows and
     // DETECTION_FILTER's are all claimed by row toggles.
-    if (tp.valid && !Squachy::isHeld() &&
+    if (tp.valid &&
         (state == AppState::CLEAR || state == AppState::LOG ||
-                      state == AppState::SETTINGS || state == AppState::OUTFIT ||
+                      state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
                       state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
                       state == AppState::SECURITY || state == AppState::STATUS_LIGHT ||
-                      state == AppState::DESK || state == AppState::SENSING ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::DESK || state == AppState::SENSING) &&
         Theme::settingsButtonHit(tp.x, tp.y) && !cornerClaimed(tp.x, tp.y) &&
         // ...but not where the watch/hunt pill is sitting. The gear's tap box
         // is 55x50, much larger than its 28px glyph, so it reaches into the
@@ -11842,7 +10947,7 @@ void loop() {
         // ...nor on TERMINAL MODE's windows, whose TIME heading sits inside
         // that box: off the glyph itself (and a few px round it), a touch on
         // a window is the window's.
-        !(state == AppState::CLEAR && Settings::boringMode() && uiTerminalWindowAt(tp.x, tp.y) &&
+        !(state == AppState::CLEAR && uiTerminalWindowAt(tp.x, tp.y) &&
           (tp.x >= Theme::TITLE_ICON_W + 4 || tp.y >= Theme::TITLE_ICON_BAND_H + 4)) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
         lastTouch = now;
@@ -11851,10 +10956,9 @@ void loop() {
             enterSettings();
             uiSettingsOpenAppearance(true);
         }
-        else if (state == AppState::OUTFIT || state == AppState::DETECTION_FILTER ||
+        else if (state == AppState::DETECTION_FILTER ||
             state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
-            state == AppState::SECURITY || state == AppState::SENSING ||
-            state == AppState::CRYPTID_GUIDE) enterSettings();
+            state == AppState::SECURITY || state == AppState::SENSING) enterSettings();
         else if (state == AppState::SETTINGS) {
             // The gear on a sub-page goes back up a level, the way it does
             // from every other screen Settings opens.
@@ -11883,8 +10987,7 @@ void loop() {
 
     // Long-press the middle of the title bar (between the settings and
     // BOTTOM centre now, not the title bar -- the bar is gone. A 1.5 second
-    // hold on the middle of the button bar on CLEAR recalibrates touch. (Not on
-    // LOG, where holding the button there turns page after page.)
+    // hold on the middle of the button bar on CLEAR/LOG recalibrates touch.
     //
     // It lands on the LOG button, which is deliberate rather than awkward:
     // the DESK button beside it already carries a four second hold for the
@@ -11902,7 +11005,7 @@ void loop() {
     const int calW = tft.width(), calH = tft.height();
     bool overBottomMid = tp.valid && tp.x >= calW / 3 && tp.x < (calW * 2) / 3
                          && tp.y >= calH - 34;
-    if (state == AppState::CLEAR && overBottomMid) {
+    if ((state == AppState::CLEAR || state == AppState::LOG) && overBottomMid) {
         if (calHoldStart == 0) calHoldStart = now;
         else if (now - calHoldStart > 1500) {
             calHoldStart = 0;
@@ -11934,7 +11037,6 @@ void loop() {
         static bool tried = false;
         if (Settings::extScreen() && !s_extOk && !tried) { tried = true; extBegin(); }
         s_extOn = Settings::extScreen() && s_extOk;
-        Theme::setStillBackdrop(s_extOn);
     }
     // POWER SAVER dims only the built-in screen. The XL mod's backlight is on
     // 5 V, so the big panel cannot go dark: it gets one black frame and no
@@ -11971,7 +11073,6 @@ void loop() {
         was = s_extOn;
         if (card) {
             frameExt.fillRect(0, 0, frameExt.width(), frameExt.height(), Theme::BG);
-            Squachy::drawWaving(frameExt, 160, 158, now, 2.0f, nullptr, false, 0, false);
             frameExt.setTextFont(1); frameExt.setTextWrap(false);
             frameExt.setTextSize(2);
             frameExt.setTextColor(Theme::AMBER, Theme::BG);
@@ -11982,7 +11083,7 @@ void loop() {
             frameExt.setCursor((320 - frameExt.textWidth(b)) / 2, 204); frameExt.print(b);
             frameExt.setTextSize(1);
             frameExt.setTextColor(Theme::WHITE, Theme::BG);
-            const char* c = "to bring Squachy back";
+            const char* c = "to bring it back";
             frameExt.setCursor((320 - frameExt.textWidth(c)) / 2, 224); frameExt.print(c);
             extPush();
 #if SQW_DEVTOOLS
@@ -11991,38 +11092,11 @@ void loop() {
         }
     }
 #endif
-#if defined(BOOT_SIGNAL)
-    if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
-#endif
-    Theme::pageEngine(frameBufferOk ? &engine : nullptr);     // what the pages' backdrop is drawn from
     const AppState drawnState = state;
     const uint32_t drawnAt    = transitionStart;
     switch (state) {
         case AppState::BOOT: {
             bool introOver = false;
-#if defined(BOOT_SIGNAL)
-            if (s_bootIntro) {
-                static uint16_t frames = 0;
-                // Into the frame, it draws on every pass: the loop pushes the
-                // frame on every pass, and the async boards swap buffers each
-                // time, so a pass without a draw shows the buffer before last.
-                if (!s_introDirect || now - s_bootDrawn >= 33) {   // direct: up to ~30 frames a second
-                    s_bootDrawn = now;
-                    // `now` was read at the top of the loop; the replay can start after it
-                    const uint32_t el = (int32_t)(now - bootStart) < 0 ? 0 : now - bootStart;
-                    // The frame swaps buffers after every push on the async
-                    // boards (T-Deck, C5s): draw into the current one.
-                    if (!s_introDirect) UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
-                    if (!UpdScreen::drawBoot(el)) introOver = true; else frames++;
-                }
-                bool tapped = false;
-                if (touchJustDown && now - bootStart > 300) { introOver = tapped = true; lastTouch = now; }   // a tap skips it
-                if (!introOver) break;
-                Serial.printf("[boot] intro over at %lu ms, %u frames%s\n", (unsigned long)(now - bootStart), (unsigned)frames, tapped ? " (tapped)" : "");
-                frames = 0;
-                endBootIntro();
-            } else
-#endif
             {
 #if defined(CYD35)
             if (frameBufferOk) {
@@ -12063,12 +11137,11 @@ void loop() {
                 // Something newer is out: the window says so before the
                 // board gets on with its day. Not over the first-boot
                 // walkthrough, which has a screen of its own to finish.
-                else if (OtaCore::availableVersion()[0] && !Security::locked()) enterSysProps();
+                else if (OtaCore::availableVersion()[0] && !Security::locked()) enterUpdate();
 #if defined(SENSE_CYD_APP)
                 // Switched off with HUMAN SENSING up: straight back to it.
                 else if (Settings::sensing() && !Security::locked()) enterSensing();
 #endif
-                else if (Settings::signalWanted()) enterSignal();   // switched off on the show: back to it
                 else if (Settings::deskWanted())  enterDesk();   // switched off on the desk: back to it
                 else                              enterClear();
             }
@@ -12093,121 +11166,17 @@ void loop() {
             break;
         }
 #endif
-        case AppState::BINGO: {
-            drawTwoBand([&](TFT_eSPI& t, bool advance) { uiBingoTick(t, now, engine, advance); });
-            if (touchJustDown) {
-                lastTouch = now;
-                // OK goes back where the card was opened from: the Settings
-                // list it sits on (as left), or home from anywhere else.
-                if (uiBingoHitTest(*canvas, tp.x, tp.y, tft.width(), tft.height()) == BingoTap::BACK) {
-                    if (s_settingsTrip) enterSettings();
-                    else                goHome();
-                }
-            }
-            break;
-        }
-        case AppState::CRYPTID_GUIDE: {
-            drawTwoBand([&](TFT_eSPI& t, bool) { uiCryptidGuideDraw(t, now); });
-            if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
-                lastTouch = now;
-                switch (Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height())) {
-                    case ButtonId::SCAN:
-                        enterSettings();
-                        break;
-                    case ButtonId::CLR:
-                        if (Squachy::mothmanUnlocked() && !Squachy::jailed()) {
-                            Squachy::equipMothman();
-                            goHome();
-                        }
-                        break;
-                    default: break;
-                }
-            }
-            break;
-        }
-        case AppState::DEX: {
-            drawTwoBand([&](TFT_eSPI& t, bool advance) { uiDexTick(t, now, engine, advance); });
-            if (touchJustDown) {
-                lastTouch = now;
-                if (uiDexHitTest(*canvas, tp.x, tp.y, tft.width(), tft.height()) == DexTap::BACK) {
-                    if (s_settingsTrip) enterSettings();   // as BINGO: back where it was opened
-                    else                goHome();
-                }
-            }
-            break;
-        }
-        case AppState::SYS_PROPS: {
-            // A detection still takes the screen. The window can open on a
-            // board nobody is watching -- a squad member's hello brings the
-            // news -- and it has no timeout, so without this it held every
-            // alert back until somebody happened to tap it.
-            {
-                const Detection* latest = freshCatch(now);
-                if (latest &&
-                    latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
-                    alertMayInterrupt(*latest)) {
-                    uiAlertSetRedacted(false);
-                    enterAlert(*latest);
-                    s_backToDesk = Settings::deskWanted();   // dismissed, back where the window was over
-                    break;
-                }
-                if (takeWatch()) { enterWatchAlert(); break; }
-            }
-            drawTwoBand([&](TFT_eSPI& t, bool advance) { uiSysPropsTick(t, now, engine, advance); });
-            if (touchJustDown) {
-                switch (uiSysPropsTouch(*canvas, tp.x, tp.y)) {
-                    case SysPropsHit::UPDATE_NOW:
-                        // The same start the UPDATE screen's own WiFi button
-                        // makes: the radio changes hands and the update screen
-                        // carries it from there.
-                        enterUpdate();
-                        if (!beginWifiUpdate()) {
-                            Theme::showToast("CAN'T START UPDATE", updateRefusedWhy(), Theme::AMBER);
-                        }
-                        break;
-                    case SysPropsHit::CLOSE: goHome(); break;
-                    case SysPropsHit::NONE:  break;
-                }
-                lastTouch = now;
-            }
-            break;
-        }
         case AppState::CLEAR: {
-            // A newer release heard of AFTER the intro: the window, now. The
-            // intro only opens it for news that is already known when the
-            // intro ends, and on a board whose boot check could not reach the
-            // site the news comes later, in a squad member's hello -- which on
-            // the bench landed a few seconds either side of that moment, so
-            // the window came up on one boot and not the next. Once per
-            // version: takeAvailableNotice() answers once, and a newer version
-            // arms it again. Not over a visit's banter any more either: being
-            // painted over by it is why this is a window at all.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
-                enterSysProps();
-                break;
-            }
-            if (now - transitionStart > 7000 && !Squachy::visiting()) {
-                // Once a day, a hello with the date in it; on the days that
-                // count, how long it has been.
-                const char* dl = Squachy::takeDayLine();
-                if (dl) Squachy::announce(dl);
-            }
-            // And the first-of-its-kind line, straight after the card.
-            if (s_firstLine[0] && now - transitionStart > 1200) {
-                Squachy::announce(s_firstLine);
-                s_firstLine[0] = '\0';
-            }
-            // Checked before drawing so the celebration takes over on the
-            // same frame it becomes due, rather than after one frame of
-            // CLEAR flashing up behind it.
-            if (maybeEnterOutfitUnlock()) break;
+            // A newer release heard of: said once per version.
+            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice())
+                Theme::showToast("UPDATE OUT", OtaCore::availableVersion(), Theme::GREEN, 5000);
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Two passes through the half-height `frame` sprite
                 // instead of one direct-to-tft pass -- see the setup()
                 // comment by its creation. advance=true only on the
-                // first pass so Squachy/digital-rain state advances once
-                // per logical frame even though this draws twice.
+                // first pass so nothing steps twice in one
+                // logical frame.
                 int halfH = tft.height() / 2;
                 uint32_t tBand = micros();
                 // The rows each pass can actually paint. Drawing that lands
@@ -12249,10 +11218,9 @@ void loop() {
             Theme::drawToast(*canvas, now);
             // The clock is set and no zone was ever picked: the card, over
             // everything, until THIS IS RIGHT. A tap on it is the card's; a
-            // tap beside it is the main screen's, so he can still be poked.
+            // tap beside it is the main screen's.
             if (uiZoneCardWanted()) {
                 uiZoneCardDraw(*canvas, now);
-                Squachy::newsTipLater();   // one question at a time
                 if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                     const ZoneHit zh = uiZoneCardHit(tp.x, tp.y, tft.width(), tft.height());
                     if (zh != ZoneHit::NONE) {
@@ -12263,33 +11231,7 @@ void loop() {
                         break;
                     }
                 }
-            } else if (December::cardWanted(now)) {
-                // December's first day on: HOLIDAY MODE, KEEP IT or TURN OFF,
-                // once a year (december.h). Taps beside it are the screen's.
-                December::cardDraw(*canvas, now);
-                Squachy::newsTipLater();
-                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                    const December::CardHit dh = December::cardHit(tp.x, tp.y, tft.width(), tft.height());
-                    if (dh != December::CardHit::NONE) {
-                        lastTouch = now;
-                        if (dh != December::CardHit::CARD) December::cardAnswer(dh == December::CardHit::KEEP);
-                        break;
-                    }
-                }
             }
-#if CROWD_BENCH
-            // The crowd benchmark (a test build): its numbers or its table go
-            // over everything, a tap moves it on, and nothing else on this
-            // screen -- alerts included -- interrupts it while it runs.
-            if (CrowdBench::active()) {
-                CrowdBench::drawOver(*canvas, now);
-                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                    lastTouch = now;
-                    CrowdBench::tap();
-                }
-                break;
-            }
-#endif
             // Check for new detection — gated by the settings-menu
             // confidence filter (LOW_CONF/default = no filtering, every
             // match still interrupts with the ALERT screen).
@@ -12298,31 +11240,10 @@ void loop() {
             // the confidence setting either, since it isn't a
             // signature guess at all, it's the exact thing the user
             // explicitly asked to be told about.
-            //
-            // Neither one interrupts the first-boot walkthrough: a real
-            // detection popping the full-screen ALERT (or watch-alert)
-            // mid-explanation would cut Squachy off before he's done
-            // introducing everything. The detection itself still gets
-            // logged/counted as normal either way (that already
-            // happened before this check runs) -- this only decides
-            // whether it pops up over the tutorial. watchEvent()
-            // is deliberately NOT called in that branch since it's
-            // consumed on read; leaving it untouched means it stays
-            // pending and still fires for real once onboarding ends.
             // Taken (and so consumed) before the chain: a catch that lands
-            // during the walkthrough, or alongside a watch hit, is not held
-            // back to pop up a moment later.
+            // alongside a watch hit is not held back to pop up a moment later.
             const Detection* latest = freshCatch(now);
-#if SQUACH_MESH
-            if (MeshTutor::active()) Squachy::newsTipLater();   // one lesson at a time
-#endif
-            if ((Squachy::onboardingActive() && !Squachy::newsTipActive())
-#if SQUACH_MESH
-                || MeshTutor::active()     // same courtesy for the messages tutorial
-#endif
-               ) {
-                // deliberately no-op
-            } else if (takeWatch()) {
+            if (takeWatch()) {
                 enterWatchAlert();
             } else {
                 if (latest &&
@@ -12344,117 +11265,22 @@ void loop() {
                     enterAlert(*latest);
                 }
             }
-            // First-boot walkthrough: tapping its bubble advances (or
-            // ends) it. Checked before everything else below so it eats
-            // the tap on a hit — but it only ever hits its own bubble,
-            // never Squachy himself or the button bar, so pet-tap,
-            // background-cycling and the buttons all keep working
-            // normally throughout the walkthrough, same as any other
-            // time on this screen. Both this and the pet-tap check are
-            // skipped outright in "boring mode": uiClearTick() never
-            // draws him there, so hitTest() would otherwise still be
-            // checking against wherever he last stood before the mode
-            // was turned on — a tap on empty background shouldn't pet
-            // a mascot that isn't there.
-            // Summoning the werewolf earns the WOLF PELT costume. Read
-            // here rather than inside theme.cpp so the background
-            // renderer stays unaware of the outfit system.
-            if (Theme::consumeWerewolfSummon()) Squachy::unlockWolfPelt();
-            if (Theme::consumeToasterCatch())   Squachy::unlockChromeWing();
-            if (Theme::consumeToasterPetCatch()) Squachy::unlockToaster("You came for me? I knew you would. I wasn't scared.");
-            if (Theme::consumeIglooKnock())     Squachy::unlockMeaty("Who's there? Oh. It's you. I'm comin' out.");
-            if (Theme::consumeEyeCatch())       Squachy::unlockVoidEye();
-            if (Theme::consumeLodgeKnock())     Squachy::unlockParka();
-            if (Theme::consumeOwlReek())        Squachy::unlockShambler();
-            if (Theme::consumeRedGlyph())       Squachy::unlockTh3();
-            Theme::setOwlAsks(!Squachy::shamblerUnlocked());   // answered: he moves on
-            Theme::setRedGlyph(!Squachy::th3Unlocked());       // and the rain stops sending it
-            if (Theme::consumeSharkCatch())     Squachy::unlockShark();
-            if (const uint8_t said = Theme::consumeXyzzy()) Squachy::magicWord(said);
-    if (Theme::consumePetUnlock())      Squachy::unlockPet();
-
-            bool boring = Settings::boringMode();
-            ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height()) : ButtonId::NONE;
-
-            // Left/right 10% slivers of the screen (excluding the button
-            // bar row itself, so its own leftmost/rightmost buttons still
-            // win there) cycle the background one step. Edge-triggered on
-            // touchJustDown rather than the TOUCH_DEBOUNCE_MS cooldown
-            // below, so a held finger fires exactly once no matter how
-            // long it stays down. This frees up tapping Squachy himself
-            // for the gesture classifier instead of also nudging the
-            // background, so he can be poked without changing the scene.
-            const int edgeZoneW = tft.width() / 10;
-            bool inEdgeZone = tp.valid && barBtn == ButtonId::NONE &&
-                               (tp.x < edgeZoneW || tp.x >= tft.width() - edgeZoneW);
-
-            // Squachy gesture state, tracked across frames from the
-            // moment a touch lands on him until it releases. A quick tap
-            // (released before SQ_HOLD_MS with negligible movement) reads
-            // as PETTED -- the only one of the three that counts toward
-            // the persisted pet-count/milestones. A stationary press held
-            // past SQ_HOLD_MS reads as HELD. Movement past SQ_MOVE_PX
-            // reads as PETTING (a drag/stroke) and keeps firing, throttled
-            // internally by squachy.cpp, for as long as the stroke
-            // continues.
-            static bool     sqActive = false;
-            static bool     sqHeld = false;
-            static bool     sqPetting = false;
-            static uint32_t sqStartMs = 0;
-            static int      sqStartX = 0, sqStartY = 0;
-            static int32_t  sqLastDx = 0;   // the stroke's reach so far, for the flick
-            constexpr uint32_t SQ_HOLD_MS = 600;
-            constexpr int32_t  SQ_MOVE_PX = 12;
-            constexpr int32_t  SQ_MOVE_PX_SQ = SQ_MOVE_PX * SQ_MOVE_PX;
-
-            // Hidden outfit-unlock gesture: hold the third button -- DESK
-            // now, CLR when this was written -- (not tap it) for
-            // CLR_UNLOCK_HOLD_MS. Same tracked-across-frames shape as
-            // Squachy's own HELD/PETTED just below -- a touch that
-            // starts on CLR is armed for that touch's whole lifetime,
-            // so it can't also fire the normal "clear log" tap action
-            // once the hold succeeds; released early, it still clears
-            // the log exactly like a normal tap always has (see
-            // touchJustUp below).
-            static bool     clrHoldActive = false;
+            const ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height()) : ButtonId::NONE;
+            // A button goes when the finger lifts: the one under it is lit until
+            // then, and sliding off it changes your mind.
+            static bool     modeHold = false;             // a finger on MODE
+            static uint32_t modeFrom = 0;
             static bool     barAim = false;               // a finger on SCAN or LOG (or the scan picker's three)
             static ButtonId barAimAt = ButtonId::NONE;
             static uint32_t barAimFrom = 0;
-            static bool     clrHoldFired  = false;
-            static uint32_t clrHoldStart  = 0;
-            constexpr uint32_t CLR_UNLOCK_HOLD_MS = 4000;
 
-            // CLASSIC only: long-press NEARBY to open the closest live
-            // device. The headline sits on top of Squachy, so the same touch
-            // is also tracked as a possible pet -- a quick tap still pets
-            // him, a stroke still strokes him, and only a still press held
-            // past the threshold becomes this instead.
-            static bool     nbActive = false;
-            static uint32_t nbStart  = 0;
-            constexpr uint32_t NEARBY_HOLD_MS = 600;
-
-
-            // Decide up front whether a brand-new touch lands on Squachy
-            // -- this only updates gesture-tracking state, it doesn't by
-            // itself claim the touch, so a miss still falls through to
-            // the button-bar branch below instead of being swallowed.
-            // (A touch that DOES land on him, or continues an already-
-            // active gesture, still takes priority over the button bar
-            // in the branch below -- Squachy is drawn well clear of the
-            // button row, so the two never really compete in practice.)
-            // A touch on C1iPPY is his, not Squachy's or the background's:
-            // the whole gesture, from the press to the let-go, which is a
-            // poke, a drop or a throw depending on what the finger did.
-            // TERMINAL MODE: a touch that starts on one of its windows is
-            // theirs, from the press to the let-go -- a drag scrolls the log,
-            // a tap picks a row. The title bar and the buttons are outside
-            // every window, so they work as they always have.
-            if (boring && !s_scanPickerOpen && uiTerminalTouch(tp.x, tp.y, tp.valid, touchJustDown, now)) {
+            // A touch that starts on one of the live log's windows is theirs,
+            // from the press to the let-go: a drag scrolls the log, a tap picks
+            // a row. The title bar and the buttons are outside every window.
+            if (!s_scanPickerOpen && uiTerminalTouch(tp.x, tp.y, tp.valid, touchJustDown, now)) {
                 lastTouch = now;
-                // Its picked row asked for the device: its alert card, the
-                // same one holding a LOG row opens, and back here when it
-                // closes (asked for 2026-11-22; it used to be LOG's old
-                // WATCH / HUNT panel).
+                // Its picked row asked for the device: its alert card, and back
+                // here when that closes.
                 uint8_t want[6];
                 if (uiTerminalTakeOpen(want)) {
                     for (uint8_t i = 0; i < engine.logCount(); i++) {
@@ -12467,297 +11293,39 @@ void loop() {
                 }
                 break;
             }
-            // The red eyes in the FIREFLIES treeline, and Mothman himself once
-            // he is out: a tap on either is theirs. The chirp is the GPS-fix
-            // pair of notes -- the same two pitches, and no new recipe to carry.
-            if (state == AppState::CLEAR && touchJustDown && !boring && !s_scanPickerOpen &&
-                now - lastTouch > TOUCH_DEBOUNCE_MS) {
-                if (Theme::mothmanEyesTap(tp.x, tp.y, now)) {
-                    Squachy::unlockMothman();
-                    Sound::play(Sound::Id::WD_FIX);
-                    lastTouch = now;
-                    break;
-                }
-                if (Pet::mothmanTap(tp.x, tp.y, now)) {
-                    lastTouch = now;
-                    break;
-                }
-            }
-            static bool clipActive = false;
-            // On the small boards neither he nor Squachy takes a tap: the
-            // cursor never points at them (a knock on the case pokes them),
-            // and their boxes reach down over the buttons on a 135-row
-            // screen, where they took presses meant for DESK and SCAN.
-#if defined(SQW_SMALL)
-            if (false) {
-#else
-            if (touchJustDown && !boring && Pet::clippyHit(tp.x, tp.y)) {
-#endif
-                clipActive = true;
-                Pet::clippyGrab(tp.x, tp.y, now);
-                lastTouch = now;
-                break;
-            }
-            if (clipActive) {
-                if (tp.valid) Pet::clippyDrag(tp.x, tp.y, now);
-                else { Pet::clippyRelease(now); clipActive = false; }
-                lastTouch = now;
-                break;
-            }
             if (touchJustDown) {
-#if defined(SQW_SMALL)
-                sqActive = false;
-#else
-                sqActive = !boring && Squachy::hitTest(tp.x, tp.y);
-#endif
-                sqHeld = false;
-                sqPetting = false;
-                sqStartMs = now;
-                sqStartX = tp.x;
-                sqStartY = tp.y;
-                sqLastDx = 0;
-                barAim        = false;
-                barAimFrom    = now;
-                clrHoldActive = !s_scanPickerOpen && barBtn == ButtonId::CLR;
-                clrHoldFired  = false;
-                clrHoldStart  = now;
-                nbActive = !s_scanPickerOpen && uiClearNearbyHit(tp.x, tp.y);
-                nbStart  = now;
+                barAim     = false;
+                barAimFrom = now;
+                modeHold   = !s_scanPickerOpen && barBtn == ButtonId::CLR;
+                modeFrom   = now;
             }
-
-            // Any tap at all ends the parade, and is consumed doing it --
-            // checked ahead of everything else so a tap cannot both stop
-            // the show and cycle a background or pet him on the way out.
-            if (Squachy::showOffActive() && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                Squachy::stopShowOff();
+            const bool freshTap = touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS;
+            if (freshTap && uiClearWatchPillHit(tp.x, tp.y)) {
+                // With a watch set it opens the watch list; with only a hunt,
+                // HUNT, whose STOP is the way out.
                 lastTouch = now;
-                sqActive  = false;
-#if SQUACH_MESH
-            } else if (MeshTutor::active() && tp.valid) {
-                // The messages tutorial owns the screen while it runs: every
-                // touch goes to it, so nobody pets Squachy, cycles the scene
-                // or clears the log halfway through a sentence. The whole
-                // gesture is claimed, and the CLR long-press disarmed with it.
-                sqActive      = false;
-                clrHoldActive = false;
-                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                    lastTouch = now;
-                    if (MeshTutor::cardTap(tp.x, tp.y) == MeshTutor::Tap::SKIP) {
-                        MeshTutor::stop();
-                    } else if (MeshTutor::step() == MeshTutor::Step::TAP_ICON) {
-                        // Only the bubble moves this step on: it is the one
-                        // thing the step is teaching.
-                        if (uiClearBubbleHit(tp.x, tp.y)) { MeshTutor::next(); enterMeshCompose(); }
-                    } else if (MeshTutor::waitsForTap()) {
-                        MeshTutor::next();
-                    }
-                }
-#endif
-            } else if (!boring && Squachy::onboardingActive() && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                Squachy::onboardingTapAdvance(tp.x, tp.y)) {
-                lastTouch = now;
-#if SQUACH_MESH
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       uiClearBubbleHit(tp.x, tp.y)) {
-                // The message bubble. Ahead of the background and the edge
-                // zones: it can sit over the right-hand one, and a tap on it
-                // must never cycle the scene on the way to the message.
-                lastTouch = now;
-                sqActive  = false;
-                enterMeshCompose();
-#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       twatchLoraBadgeHit(tp.x, tp.y)) {
-                // The LORA pill: the landing page on the T-Deck, the chats on a watch.
-                lastTouch = now;
-                sqActive  = false;
-                enterLoraHome();
-#endif
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       uiClearWatchPillHit(tp.x, tp.y)) {
-                // The watch/hunt pill. With a watch set it opens the alert
-                // screen, which names the target and carries REMOVE FROM WATCH
-                // LIST -- the same screen a real sighting would have opened,
-                // just asked for rather than waited for. With only a hunt it
-                // opens HUNT MODE, whose STOP HUNT is the way out: the alert
-                // screen knows nothing about hunts, and its REMOVE cleared the
-                // watch and left the hunt running (2026-10-05).
-                lastTouch = now;
-                sqActive  = false;
                 if (!engine.watching() &&
                     engine.huntKind()  != DetectionEngine::WatchKind::NONE) enterHunt();
                 else                                                         enterWatchList();
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       uiClearSquadHit(tp.x, tp.y)) {
-                // The squad badge, ahead of the scene gestures for the same
-                // reason as the bubble above.
+#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+            } else if (freshTap && twatchLoraBadgeHit(tp.x, tp.y)) {
+                // The LORA pill: the landing page on the T-Deck, the chats on a watch.
                 lastTouch = now;
-                sqActive  = false;
-                enterSquad();
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       uiClearCrowdTap(tp.x, tp.y, now)) {
-                // Asking one of the crowd who he is. Below the bubble and the
-                // badge, which sit over the crowd and mean something more
-                // specific; above the edge zones, so asking a stranger his
-                // name cannot also change the background out from under him.
-                lastTouch = now;
-                sqActive  = false;
+                enterLoraHome();
 #endif
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen &&
-                       uiClearCounterHit(tp.x, tp.y, s_tileColumn)) {
-                // A counter tile: the closest device of that kind, by signal.
-                // One you have not silenced if there is one, since that is the
-                // one the tile is lit for.
+            } else if (freshTap && !s_scanPickerOpen && uiClearMessageHit(tp.x, tp.y)) {
+                lastTouch = now;                          // the squad line, with a message waiting
+                enterMeshCompose();
+            } else if (freshTap && !s_scanPickerOpen && uiClearSquadHit(tp.x, tp.y)) {
                 lastTouch = now;
-                sqActive  = false;
-                const Detection* best = nullptr;
-                bool bestQuiet = true;
-                for (uint8_t i = 0; i < engine.logCount(); i++) {
-                    const Detection* d = engine.logAt(i);
-                    if (!d || !d->active || !uiClearColumnHolds(s_tileColumn, d->type)) continue;
-                    const bool quiet = IgnoreList::silenced(d->mac);
-                    if (!best || (bestQuiet && !quiet) || (quiet == bestQuiet && d->rssi > best->rssi)) {
-                        best = d; bestQuiet = quiet;
-                    }
-                }
-                if (best) {
-                    uiAlertSetRedacted(false);
-                    enterAlert(*best);
-                } else {
-                    Theme::showToast("GONE", "It just left", Theme::CYAN);
-                }
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       uiClearEncounterTap(tp.x, tp.y, now)) {
-                // A random encounter took it: the Lost Signal, the Elder's
-                // photo, the free roll's die. Not also a pat for Squachy, who
-                // may be standing over the die.
+                enterSquad();
+            } else if (tp.valid && !modeHold && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
-                sqActive  = false;
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                       Theme::backgroundTap(tp.x, tp.y, now)) {
-                // Something tappable in the background itself claimed
-                // this touch -- currently only the moon on the FIRE
-                // scene. Checked BEFORE the edge zone below on purpose:
-                // the moon sits high on the right, and while it has been
-                // moved clear of the background-cycling sliver, ordering
-                // it first means the egg cannot be broken by a later
-                // change to either one.
-                lastTouch = now;
-            } else if (touchJustDown && inEdgeZone && !Settings::backgroundLocked() &&
-                       (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                // The debounce check above matters more here than it
-                // looks -- the title-bar SETTINGS icon lives in this
-                // same left-edge zone, and tapping it to leave Settings
-                // calls enterClear() earlier in this same loop()
-                // iteration, before this switch runs. Without this
-                // guard, the exact touch that just closed Settings fell
-                // straight through into CLEAR's edge-zone gesture on
-                // the very same frame and cycled the background right
-                // as the screen appeared.
-                lastTouch = now;
-                if (tp.x < edgeZoneW) Settings::cyclePrevBackground();
-                else                  Settings::cycleBackground();
-            } else if (tp.valid && nbActive) {
-                const int32_t dx = tp.x - sqStartX, dy = tp.y - sqStartY;
-                // A much wider allowance than Squachy's pet stroke: a thumb
-                // held still on a resistive panel wanders several pixels a
-                // frame, and at the pet threshold every hold on a real board
-                // was cancelled as a stroke and handed to him instead.
-                constexpr int32_t NB_MOVE_PX_SQ = 24 * 24;
-                if ((dx * dx + dy * dy) > NB_MOVE_PX_SQ) {
-                    // A real stroke, not a press: Squachy gets it from here on.
-                    nbActive = false;
-                } else if ((now - nbStart) >= NEARBY_HOLD_MS) {
-                    nbActive = false;
-                    sqActive = false;
-                    lastTouch = now;
-                    // Closest means strongest signal, among devices that are
-                    // live right now. RSSI is a guess at distance, not a
-                    // measurement, which is why the card still shows the dBm.
-                    const Detection* best = nullptr;
-                    for (uint8_t i = 0; i < engine.logCount(); i++) {
-                        const Detection* d = engine.logAt(i);
-                        if (d && d->active && (!best || d->rssi > best->rssi)) best = d;
-                    }
-                    if (best) {
-                        uiAlertSetRedacted(false);
-                        enterAlert(*best);
-                    } else {
-                        Theme::showToast("NOTHING NEARBY", "It just left", Theme::CYAN);
-                    }
-                }
-            } else if (!boring && tp.valid && sqActive) {
-                int32_t dx = tp.x - sqStartX;
-                int32_t dy = tp.y - sqStartY;
-                // Moving BEFORE the hold threshold is a stroke; moving
-                // after it is a carry. Latching sqPetting only while
-                // !sqHeld is what keeps the two gestures apart -- without
-                // that guard the first drag after a successful hold fell
-                // straight back into petting, and he could never be
-                // picked up at all.
-                if (!sqHeld && (dx * dx + dy * dy) > SQ_MOVE_PX_SQ) sqPetting = true;
-                sqLastDx = dx;
-                if (sqHeld) {
-                    Squachy::grabTo(tp.x, tp.y);
-                } else if (sqPetting) {
-                    Squachy::trigger(Squachy::Event::PETTING);
-                } else if ((now - sqStartMs) >= SQ_HOLD_MS) {
-                    sqHeld = true;
-                    Squachy::trigger(Squachy::Event::HELD);
-                }
-            } else if (tp.valid && clrHoldActive) {
-                if (!clrHoldFired && (now - clrHoldStart) >= CLR_UNLOCK_HOLD_MS) {
-                    clrHoldFired = true;
-                    Squachy::unlockAllOutfits();
-                }
-            } else if (tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                lastTouch = now;
-                if (s_scanPickerOpen) {
-                    // The bar's slots are relabeled [BLE][WIFI][BACK]
-                    // right now (see the scanMenu arg on uiClearTick()
-                    // above) -- same ButtonId::SCAN/LOG/CLR positions,
-                    // different meaning while this is open.
-                    barAim = barBtn != ButtonId::NONE;
-                } else if (barBtn != ButtonId::NONE) barAim = true;
-                else if (boring && tp.y >= 20 && !Settings::backgroundLocked()) {
-                    // No Squachy to tap for this in boring mode — any tap
-                    // on the main content area (below the title bar, not
-                    // a real button, and not already claimed by an edge
-                    // zone above) cycles the background instead, so it's
-                    // still reachable without him.
-                    Settings::cycleBackground();
-                } else if (touchJustDown && barBtn == ButtonId::NONE && tp.y >= 20) {
-                    s_listenAt = now ? now : 1;       // an empty bit of the scene: is it working?
-                    Squachy::announce(random(0, 2) ? "Both ears on. Nothing gets past." : "Yep. Still listening. Both ears.");
-                }
+                if (barBtn != ButtonId::NONE) barAim = true;   // the bar reads [BLE][WIFI][BACK] while the picker is open
+                else if (touchJustDown && !s_scanPickerOpen && tp.y >= 20)
+                    s_listenAt = now ? now : 1;                // an empty bit of the page: is it working?
             }
 
-            // Finalize the Squachy gesture on the exact frame the touch
-            // releases, wherever the finger happens to end up (it can
-            // slide off him mid-stroke and still release cleanly).
-            if (touchJustUp && sqActive) {
-                if (sqHeld) {
-#if defined(SQW_SMALL)
-                    // No finger to throw him with: a hold, let go, tosses him.
-                    Squachy::toss(random(0, 2) ? 1 : -1);
-#else
-                    Squachy::release();     // drop him, or throw him if the finger was moving
-#endif
-                } else if (!sqPetting) {
-                    Squachy::noteTapAt(sqStartX, sqStartY);
-                    Squachy::trigger(Squachy::Event::PETTED);
-                } else if ((now - sqStartMs) < 320 && (sqLastDx > 48 || sqLastDx < -48)) {
-                    // A stroke that covered fifty pixels in under a third of a
-                    // second is a flick, not a pet.
-                    Squachy::flick(sqLastDx > 0 ? 1 : -1);
-                }
-                sqActive = false;
-            }
-            // Released before the hold threshold -- a normal tap on DESK.
-            // Clearing the log moved to the LOG screen's own CLR, where the
-            // thing being cleared is in front of you.
-            // SCAN and LOG go when the finger lifts, as MODE always has: the one
-            // under it is lit until then, and sliding off it changes your mind.
             if (barAim && tp.valid) { barAimAt = barBtn; lastTouch = now; }
             else if (barAim) {
                 barAim = false;
@@ -12765,51 +11333,23 @@ void loop() {
                 if (s_scanPickerOpen) {
                     if (barAimAt != ButtonId::NONE) s_scanPickerOpen = false;
                     if (barAimAt == ButtonId::SCAN || barAimAt == ButtonId::LOG) enterRawScan(barAimAt == ButtonId::SCAN);
-                } else if (barAimAt == ButtonId::LOG) { Squachy::trigger(Squachy::Event::LOG_OPENED); enterLog(); }
-                else if (barAimAt == ButtonId::SCAN)  pressScan();
+                } else if (barAimAt == ButtonId::LOG) enterLog();
+                else if (barAimAt == ButtonId::SCAN)  s_scanPickerOpen = true;
             }
-            if (touchJustUp && clrHoldActive) {
-                clrHoldActive = false;
+            if (touchJustUp && modeHold) {
+                modeHold = false;
                 // Only a press that started on THIS screen. One that began
-                // before an alert or the update window took over, and lifts
-                // after it handed back, is not a tap on DESK.
-                if (!clrHoldFired && clrHoldStart >= transitionStart) {
+                // before an alert took over, and lifts after it handed back,
+                // is not a tap on MODE.
+                if (modeFrom >= transitionStart) {
 #if defined(STICKS3)
                     enterDesk();                       // FOB MODE: the StickS3 has no desk
 #elif SQW_GRID
-                    enterModes(Settings::serious() ? (Settings::seriousLog() ? GridMode::TERM : GridMode::SERIOUS)
-                                                   : Settings::boringMode() ? GridMode::TERM : GridMode::HOME);
+                    enterModes(Settings::seriousLog() ? GridMode::LOG : GridMode::HOME);
 #else
-                    // MODE: normal -> NEWSROOM -> TERMINAL MODE -> desk -> normal.
-                    // The show's MODE chip takes the second step; the desk's
-                    // own MODE button takes the last.
-                    if (Settings::serious()) {              // SERIOUS MODE: summary -> live log -> desk -> summary
-#if SQW_SERIOUS
-                        const bool toDesk = Settings::seriousLog();
-                        Settings::setSeriousLog(!toDesk);
-                        if (toDesk) enterDesk();
-#endif
-                    }
-                    else if (Settings::boringMode()) {
-                        Settings::toggleBoringMode();
-                        enterDesk();
-                        if (state == AppState::DESK)
-                            Theme::showToast("DESK MODE", Settings::serious() ? "MODE goes back" : "MODE again for Squachy", Theme::AMBER);
-                    } else {
-#if defined(SQW_STEPPING_STONE)
-                        // No show on the old two-slot build: straight on to TERMINAL MODE.
-                        Settings::toggleBoringMode();
-                        Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
-#else
-                        enterSignal();
-                        if (state == AppState::SIGNAL)
-#if defined(CARDPUTER_ADV)
-                            Theme::showToast("NEWSROOM", "ENTER: remote   ESC: leave", Theme::PINK);
-#else
-                            Theme::showToast("NEWSROOM", "MODE again for terminal", Theme::PINK);
-#endif
-#endif
-                    }
+                    const bool toDesk = Settings::seriousLog();   // summary -> live log -> desk -> summary
+                    Settings::setSeriousLog(!toDesk);
+                    if (toDesk) enterDesk();
 #endif
                 }
             }
@@ -12821,9 +11361,8 @@ void loop() {
             // A card opened from LOG leads its INFO page with where it was seen.
             // Every one ends with the numbers the card itself puts into words.
             if (s_infoPending && !s_infoShowingPrimer) {
-                // The remote's film list and this page are never up together:
-                // they share a kilobyte. The text is made again every frame.
-                size_t infoCap = 0; char* const infoFull = Theater::scratch(&infoCap);
+                static char infoFull[1024];   // made again every frame
+                const size_t infoCap = sizeof infoFull;
                 char mac[24]; Privacy::mac(mac, sizeof mac, s_alertMac);
                 int rssi = lastAlertRssi; unsigned ch = 0;
                 for (uint8_t i = 0; i < engine.logCount(); i++) {
@@ -12862,18 +11401,6 @@ void loop() {
                 uiAlertTick(tft, now, engine, s_infoPending, alertInfoTypeName, alertInfoText);
             }
 #else
-#if !defined(SQUACHSIM)
-            // The skins' glass reads the 8-bit frame back; only when this frame
-            // is the whole screen (the emulator reads pixels instead). buf(),
-            // NOT getPointer(): the library's getPointer() returns the buffer
-            // the sprite was first given, and the boards that push in the
-            // background swap buffers every frame -- the glass, the dithered
-            // desks and Aqua's shadow landed in the one already on its way to
-            // the panel, every other frame, and flashed (T-Deck, 2026-11-21).
-            uiAlertSetFrame((canvas == &frame && frame.created() && frame.getColorDepth() == 8 &&
-                             frame.width() == tft.width() && frame.height() == tft.height())
-                            ? frame.buf() : nullptr, frame.width(), frame.height());
-#endif
             uiAlertTick(*canvas, now, engine, s_infoPending, alertInfoTypeName, alertInfoText);
 #endif
             // The finger that opened the card has to lift before the card
@@ -12952,19 +11479,6 @@ void loop() {
                 }
                 break;
             }
-            // ALERT CARD's style browser: a made-up card, so no button does
-            // anything to anyone. The arrows step through the styles (kept as
-            // they go, the way OUTFIT keeps an outfit); a tap anywhere else
-            // goes back to the page -- unless real catches queued meanwhile.
-            // No timeout: it is a picker, not an alert.
-            if (uiAlertPreviewing()) {
-                if (tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                    lastTouch = now;
-                    if (uiAlertPreviewArrow(tp.x, tp.y, tft.width(), tft.height())) alertStart = now;
-                    else if (!nextQueued()) { enterSettings(); uiSettingsOpenPage(SettingsPage::ALERT_CARD); }
-                }
-                break;
-            }
             // SNOOZE: its four time chips are up over the facts. A chip
             // snoozes the device and closes the card; a tap anywhere else
             // puts the chips away and the card stays.
@@ -13032,8 +11546,6 @@ void loop() {
                         Theme::showToast("CAN'T RING", "Bluetooth is busy", Theme::RED);
                     }
 #endif
-                } else if (uiAlertHitSayHi(tp.x, tp.y, tft.width(), tft.height())) {
-                    enterSayHi();
                 } else if (uiAlertHitIgnore(tp.x, tp.y, tft.width(), tft.height())) {
                     // Toggle, not just add: the button reads MUTED once the
                     // device is on the list, so tapping it again has to be
@@ -13058,10 +11570,10 @@ void loop() {
                     // second tap takes it back. The card stays up.
                     if (engine.isWatched(s_alertMac, s_alertIsBle)) {
                         engine.unwatch(s_alertMac, s_alertIsBle);
-                        Theme::showToast("UNWATCHED", "Not following it now", Theme::CYAN);
+                        Theme::showToast("STOPPED WATCHING", "It is off your watch list", Theme::CYAN);
                     } else if (s_alertIsBle ? engine.watchBle(s_alertMac, s_alertLabel, lastAlertType)
                                             : engine.watchWifi(s_alertMac, s_alertLabel, lastAlertType)) {
-                        Theme::showToast("WATCHING", "You hear when it is back", Theme::CYAN);
+                        Theme::showToast("WATCHING", "STOP WATCH here ends it", Theme::CYAN);
                     } else {
                         Theme::showToast("WATCH LIST FULL", "Eight already. Remove one first", Theme::AMBER);
                     }
@@ -13070,9 +11582,7 @@ void loop() {
                 } else if (uiAlertHitQueue(tp.x, tp.y, tft.width(), tft.height())) {
                     // +N MORE skips the whole pile, not just this card: a tap
                     // anywhere else on the card still steps to the next one.
-                    // The skipped catches are all in the LOG; the pet still
-                    // counts them.
-                    for (uint8_t i = 0; i < s_queueN; i++) Pet::noteCatch((uint8_t)s_queue[i].type);
+                    // The skipped catches are all in the LOG.
                     if (s_queueN) Theme::showToast("SKIPPED", "The rest are in the LOG", Theme::CYAN);
                     dropQueue();
                     leaveAlert();
@@ -13090,7 +11600,6 @@ void loop() {
                     }
                     if (s_alertIsBle) engine.huntBle(s_alertMac, s_alertLabel, rawKind);
                     else              engine.huntWifi(s_alertMac, s_alertLabel);
-                    if (!s_alertByHand && !s_alertFromStrip) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
                     s_alertByHand = false;
                     dropQueue();
                     enterHunt();
@@ -13100,53 +11609,6 @@ void loop() {
             } else if ((now - alertStart) > alertStaysMs() &&
                        !s_alertByHand) {
                 leaveAlert();   // a card opened from LOG stays until it is closed
-            }
-            break;
-        }
-        case AppState::OUTFIT_UNLOCK: {
-#if defined(CYD35)
-            if (frameBufferOk) {
-                // Same two-pass half-height `frame` trick the other
-                // full-screen states use. This one draws Squachy, so
-                // `advance` would matter -- except uiOutfitUnlockTick()
-                // drives him through drawWaving(), which is a pure
-                // function of `now` with no state to double-advance.
-                int halfH = tft.height() / 2;
-                frame.setViewport(0, 0, tft.width(), tft.height(), true);
-                uiOutfitUnlockTick(frame, now, engine);
-                pushFrame(0, 0);
-                frame.setViewport(0, -halfH, tft.width(), tft.height(), true);
-                uiOutfitUnlockTick(frame, now, engine);
-                pushFrame(0, halfH);
-                frame.resetViewport();
-            } else {
-                uiOutfitUnlockTick(tft, now, engine);
-            }
-#else
-            uiOutfitUnlockTick(*canvas, now, engine);
-#endif
-            const bool timedOut = (now - outfitUnlockStart) > OUTFIT_UNLOCK_AUTO_MS;
-            const bool tapped   = tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                                  uiOutfitUnlockDismissable(now);
-            if (tapped || timedOut) {
-                if (tapped) {
-                    lastTouch = now;
-                    // A tap means "got it" for all of them. With several
-                    // earned at once (a stretch in SIGNAL MODE, which shows
-                    // no cards, can bank a few) each tap used to open the
-                    // next card on a fresh timer, which read as the card
-                    // refusing to go. They are all still unlocked and in
-                    // OUTFITS; the toast says how many more there were.
-                    uint8_t idx, more = 0;
-                    while (Squachy::consumeOutfitUnlock(idx)) more++;
-                    if (Squachy::consumePetUnlockCard()) more++;
-                    enterClear();
-                    if (more) { char m[32]; snprintf(m, sizeof m, "+%u MORE UNLOCKED", (unsigned)more); Theme::showToast(m, "SEE OUTFITS", Theme::AMBER, 2500); }
-                    break;
-                }
-                // Timed out: straight into the next one if two were earned at
-                // once, rather than bouncing through CLEAR between them.
-                if (!maybeEnterOutfitUnlock()) enterClear();
             }
             break;
         }
@@ -13161,18 +11623,6 @@ void loop() {
             break;
         }
 #endif
-        case AppState::SAY_HI: {
-            drawTwoBand([&](TFT_eSPI& t, bool) { uiSayHiTick(t, now); });
-            if (!touchJustDown || now - lastTouch <= TOUCH_DEBOUNCE_MS || now - transitionStart < 300) break;
-            const SayHiHit hit = uiSayHiHit(tp.x, tp.y, tft.width(), tft.height());
-            if (hit == SayHiHit::NONE) break;
-            lastTouch = now;
-            if (hit == SayHiHit::BACK)      leaveSayHi();
-            else if (hit == SayHiHit::TYPE) enterAlertKeyboard(AlertTyping::SAY_HI, "SAY HI TO", SayHi::who(), SayHi::text(), SayHi::TEXT_MAX, false);
-            else if (hit >= SayHiHit::LINE) sayHiNow(SayHi::line((uint8_t)((int)hit - (int)SayHiHit::LINE)));
-            else                            uiSayHiTook(hit);
-            break;
-        }
         case AppState::BUSY_LIST: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiBusyTick(t, now); });
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && now - transitionStart > 400) {
@@ -13230,86 +11680,241 @@ void loop() {
             break;
         }
         case AppState::LOG: {
+            // Nothing on LOG moves by the call -- the note about
+            // drawActiveBackground in ui_log.cpp is a comment, not a call.
             drawTwoBand([&](TFT_eSPI& t, bool) {
                 uiLogTick(t, now, engine);
                 Theme::drawToast(t, now);
             });
 
-            if (tp.valid) lastTouch = now;
+            // Tap commits on release, not on press, and only if the
+            // touch never moved past the scroll threshold -- firing on
+            // press meant a swipe that started on a button/row acted on
+            // it instantly, before the drag had any chance to be
+            // recognized as a scroll instead. Same tracked-across-
+            // frames shape as Squachy's own PETTED/HELD gesture and the
+            // CLR-hold costume unlock.
+            static bool gestureActive = false;
+            static bool gestureMoved  = false;
+            static int  gestureStartX = 0, gestureStartY = 0;
+            static int  lastY = -1;
+            static uint32_t gestureDownMs = 0;
             if (s_logClearArmedAt && now - s_logClearArmedAt >= LOG_CLEAR_ARM_MS) {
                 s_logClearArmedAt = 0;      // the moment passed: back to CLR
-                uiLogArmClear(false);
+                Theme::setLogClearArmed(false);
             }
-            // Pages, drags and the buttons on top are uiLogTouch()'s own.
-            int row = -1;
-            switch (uiLogTouch(engine, tft.width(), tft.height(), tp.x, tp.y, tp.valid, touchJustDown, touchJustUp, now, row)) {
-                case LogTap::BACK: enterClear(); break;
-                // CLR asks first. It sits where MODE sits on the home
-                // screen, so a home-screen habit wiped the whole log in
-                // one tap. First tap arms it (SURE?), a second within
-                // LOG_CLEAR_ARM_MS clears.
-                case LogTap::CLEAR:
-                    if (s_logClearArmedAt) {
+            if (touchJustDown) {
+                gestureActive = true;
+                gestureMoved  = false;
+                gestureStartX = tp.x;
+                gestureStartY = tp.y;
+                lastY = tp.y;
+                gestureDownMs = now;
+            }
+            if (tp.valid && gestureActive) {
+                int dy = tp.y - lastY;
+                if (abs(dy) > 10) {
+                    gestureMoved = true;
+                    uiLogScroll(dy > 0 ? -1 : 1);
+                    lastY = tp.y;
+                }
+            }
+            if (touchJustUp && gestureActive) {
+                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS) {
+                    lastTouch = now;
+                    ButtonId b = Theme::hitTestButtonBar(gestureStartX, gestureStartY, tft.width(), tft.height());
+                    if (b == ButtonId::SCAN) { enterClear(); }
+                    // CLR asks first. It sits where MODE sits on the home
+                    // screen, so a home-screen habit wiped the whole log in
+                    // one tap. First tap arms it (SURE?), a second within
+                    // LOG_CLEAR_ARM_MS clears.
+                    if (b == ButtonId::CLR && s_logClearArmedAt && now - s_logClearArmedAt < LOG_CLEAR_ARM_MS) {
                         s_logClearArmedAt = 0;
+                        Theme::setLogClearArmed(false);
                         engine.clearLog();
                         BlackBox::markCleared();   // or a restart brings it all back
                         PoliceCard::forget();      // cleared is not the same as gone
-                        Theme::showToast("LOG CLEARED", "starting fresh", Theme::GREEN);
-                        Squachy::trigger(Squachy::Event::LOG_CLEARED);
                         enterClear();
-                    } else {
+                    } else if (b == ButtonId::CLR) {
                         s_logClearArmedAt = now ? now : 1;
-                        uiLogArmClear(true);
+                        Theme::setLogClearArmed(true);
                         Theme::showToast("TAP SURE? TO CLEAR", "the whole log goes", Theme::AMBER, LOG_CLEAR_ARM_MS);
                     }
-                    break;
-                // Its card. Past the rows held in RAM this reads the black box.
-                case LogTap::OPEN: if (const Detection* d = uiLogRow(engine, row)) openCardFromLog(*d); break;
-                default: break;
+                    if (b == ButtonId::LOG)  { enterClear(); }   // toggle off
+                    // A tap on a row opens it. (Holding one still does.)
+                    if (state == AppState::LOG && b == ButtonId::NONE) {
+                        const int row = uiLogRowAt(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
+                        const Detection* d = row >= 0 ? uiLogRow(engine, row) : nullptr;
+                        if (d) openCardFromLog(*d);
+                    }
+                }
+                gestureActive = false;
+            }
+
+            // Long-press a log entry to bring up the same WATCH/HUNT/
+            // CANCEL panel RAWSCAN's results use -- disambiguated from
+            // the drag-to-scroll gesture above the same way RAWSCAN's
+            // is, by requiring the touch to stay roughly still past a
+            // hold threshold (same pattern CLEAR uses for petting
+            // Squachy). BLE vs WiFi is inferred from channel: postBle()
+            // always leaves it 0 (see detection.h), every WiFi-sourced
+            // entry (including DEAUTH) carries the real 1..13 channel
+            // it was captured on.
+            static bool     rowHoldFired = false;
+            static uint32_t rowHoldStart = 0;
+            static int      rowHoldX = 0, rowHoldY = 0;
+            constexpr uint32_t ROW_HOLD_MS    = 500;
+            constexpr int32_t  ROW_MOVE_PX_SQ = 12 * 12;
+            if (touchJustDown) {
+                rowHoldFired = false;
+                rowHoldStart = now;
+                rowHoldX = tp.x;
+                rowHoldY = tp.y;
+            }
+            if (tp.valid && !rowHoldFired) {
+                int32_t hdx = tp.x - rowHoldX, hdy = tp.y - rowHoldY;
+                if ((hdx * hdx + hdy * hdy) <= ROW_MOVE_PX_SQ && (now - rowHoldStart) >= ROW_HOLD_MS) {
+                    int row = uiLogRowAt(*canvas, tp.x, tp.y, tft.width(), tft.height());
+                    // Through the LOG screen's own accessor: past the rows
+                    // held in RAM it is reading the black box, and a long
+                    // press on one of those has to reach the same device.
+                    const Detection* d = (row >= 0) ? uiLogRow(engine, row) : nullptr;
+                    if (d) {
+                        rowHoldFired = true;
+                        openCardFromLog(*d);
+                    }
+                }
             }
             break;
         }
         case AppState::RAWSCAN: {
-            const bool ser = Settings::serious();
-            if (!s_rawScanOver) {
-                s_scanBackAt = 0;
-                const bool half = s_rawScanIsBle ? engine.rawBleScanDone() : engine.rawWifiScanDone();
-                if (half && s_rawScanIsBle && !ser) {
-                    s_rawScanIsBle = false;                // Bluetooth's turn is over: WiFi's
-                    s_rawScanAt = now;
-                    engine.startRawWifiScan();
-                } else if (half || now - s_rawScanAt > 15000) {
-                    // Detection is off for the sweep and not a moment longer:
-                    // the list stays to read, and the radio goes back to work
-                    // under it. (15 s: the radio never took the scan.)
-                    if (half) engine.finishRawScan(); else engine.stopRawScan();
-                    s_rawScanOver = true;
-                    s_scanBackAt = now ? now : 1;
-                }
-            }
-            const bool done = s_rawScanOver;
+            bool done = s_rawScanIsBle ? engine.rawBleScanDone() : engine.rawWifiScanDone();
+            // Detection is off for the sweep and not a moment longer: the list
+            // stays to read, and the radio goes back to work under it.
+            if (!done) s_scanBackAt = 0;
+            else if (engine.detectionPaused()) { engine.finishRawScan(); s_scanBackAt = now ? now : 1; }
             const bool backOn = s_scanBackAt && now - s_scanBackAt < 6000;
-            uiRawScanSetFoot(ser && (!done || backOn) ? Notice::stripH() + 2 : 0);
-            const uint32_t leftMs = engine.rawScanLeftMs() + (s_rawScanIsBle && !ser ? 2500 : 0);
+            uiRawScanSetFoot(!done || backOn ? Notice::stripH() + 2 : 0);
             drawTwoBand([&](TFT_eSPI& t, bool advance) {
-                uiRawScanTick(t, now, engine, s_rawScanIsBle, done, leftMs, backOn, advance);
+                uiRawScanTick(t, now, engine, s_rawScanIsBle, done, advance);
                 const int nb = Theme::computeButtonBar(t.width(), t.height()).y - 4;
-                if (!ser)        {}                        // its own footer says so
-                else if (!done)  Notice::paused(t, nb, leftMs, s_rawScanIsBle ? 8000 : 2500);
+                if (!done)       Notice::paused(t, nb, engine.rawScanLeftMs(), s_rawScanIsBle ? 8000 : 2500);
                 else if (backOn) Notice::strip(t, nb, "LISTENING AGAIN", "Sweep done. Alerts are back on.", Theme::GREEN);
                 Theme::drawToast(t, now);
             });
 
-            if (tp.valid) lastTouch = now;
-            Detection d{};
-            switch (uiRawScanTouch(engine, s_rawScanIsBle, tft.width(), tft.height(), tp.x, tp.y, tp.valid, touchJustDown, touchJustUp, now, d)) {
-                case ScanTap::BACK:   engine.stopRawScan(); enterClear(); break;
-                case ScanTap::SWITCH: enterRawScan(!s_rawScanIsBle); break;
-                case ScanTap::AGAIN:  enterRawScan(true); break;
-                // Its alert card, the one LOG and the terminal open: WATCH,
-                // HUNT, IGNORE and the rest are all on it.
-                case ScanTap::OPEN:   openCardFromLog(d); s_cardFromRawScan = true; break;
-                default: break;
+            // BACK/SWITCH commit on release, not press, and only if the
+            // touch never moved past the scroll threshold -- same
+            // reasoning as LOG's identical fix: firing on press meant a
+            // swipe starting on a button acted on it instantly, before
+            // the drag could be recognized as a scroll. Independent of
+            // (but coexists fine with) the row-hold gesture below --
+            // whichever one actually has a target at the touch's start
+            // position is the only one that ever fires anything.
+            static bool gestureActive = false;
+            static bool gestureMoved  = false;
+            static int  gestureStartX = 0, gestureStartY = 0;
+            if (touchJustDown) {
+                gestureActive = true;
+                gestureMoved  = false;
+                gestureStartX = tp.x;
+                gestureStartY = tp.y;
+            }
+            if (touchJustUp && gestureActive) {
+                if (!gestureMoved) {
+                    RawScanTap tap = uiRawScanHitTest(gestureStartX, gestureStartY, tft.width(), tft.height());
+                    if (tap == RawScanTap::BACK) {
+                        lastTouch = now;
+                        engine.stopRawScan();
+                        enterClear();
+                    } else if (tap == RawScanTap::SWITCH) {
+                        lastTouch = now;
+                        enterRawScan(!s_rawScanIsBle);
+                    }
+                }
+                gestureActive = false;
+            }
+            // Long-press a result row (once the scan's actually done)
+            // to bring up the watch-confirm panel above -- disambiguated
+            // from the drag-to-scroll gesture below by requiring the
+            // touch to stay roughly still past a hold threshold, same
+            // pattern CLEAR uses for petting Squachy (HELD).
+            static bool     rowHoldFired  = false;
+            static uint32_t rowHoldStart  = 0;
+            static int      rowHoldX = 0, rowHoldY = 0;
+            constexpr uint32_t ROW_HOLD_MS      = 500;
+            constexpr int32_t  ROW_MOVE_PX_SQ   = 12 * 12;
+            if (touchJustDown) {
+                rowHoldFired = false;
+                rowHoldStart = now;
+                rowHoldX = tp.x;
+                rowHoldY = tp.y;
+            }
+            if (done && tp.valid && !rowHoldFired) {
+                int32_t hdx = tp.x - rowHoldX, hdy = tp.y - rowHoldY;
+                if ((hdx * hdx + hdy * hdy) <= ROW_MOVE_PX_SQ && (now - rowHoldStart) >= ROW_HOLD_MS) {
+                    int row = uiRawScanRowAt(*canvas, tp.x, tp.y, tft.width(), tft.height());
+                    uint8_t count = s_rawScanIsBle ? engine.rawBleCount() : engine.rawWifiCount();
+                    if (row >= 0 && row < (int)count) {
+                        rowHoldFired = true;
+                        // Its alert card, the one LOG and the terminal open: WATCH,
+                        // HUNT, IGNORE and the rest are all on it (asked for
+                        // 2026-11-22; it used to be a TRACK THIS TARGET? panel).
+                        // The log's own entry when it has one -- a tracker, a
+                        // camera -- else a card made from what the scan heard.
+                        Detection d{};
+                        bool have = false;
+                        if (s_rawScanIsBle) {
+                            const RawBleResult* r = engine.rawBleAt((uint8_t)row);
+                            if (r) {
+                                memcpy(d.mac, r->mac, 6);
+                                d.rssi = r->rssi;
+                                d.channel = 0;
+                                snprintf(d.name, sizeof d.name, "%s", r->name);
+                                d.vendor = r->name[0] ? nullptr : rawBleKindLabel(r->kind);
+                                have = true;
+                            }
+                        } else {
+                            const uint8_t* bssid = engine.rawWifiBssid((uint8_t)row);
+                            if (bssid) {
+                                memcpy(d.mac, bssid, 6);
+                                d.rssi = engine.rawWifiRssi((uint8_t)row);
+                                d.channel = engine.rawWifiChannel((uint8_t)row);
+                                const char* ssid = engine.rawWifiSsid((uint8_t)row);
+                                snprintf(d.name, sizeof d.name, "%s", ssid[0] ? ssid : "(hidden)");
+                                have = true;
+                            }
+                        }
+                        if (have) {
+                            d.type = DetectionType::UNKNOWN;
+                            d.firstSeen = d.lastSeen = now;
+                            d.hits = 1;
+                            d.prevRssi = d.rssi;
+                            for (uint8_t i = 0; i < engine.logCount(); i++) {
+                                const Detection* l = engine.logAt(i);
+                                if (l && !memcmp(l->mac, d.mac, 6) && (l->channel == 0) == (d.channel == 0)) { d = *l; break; }
+                            }
+                            lastTouch = now;
+                            openCardFromLog(d);
+                            s_cardFromRawScan = true;
+                        }
+                    }
+                }
+            }
+            // Swipe to scroll, same as LOG -- also marks gestureMoved
+            // so the deferred BACK/SWITCH tap above cancels correctly
+            // when this touch turns out to be a scroll.
+            static int lastY = -1;
+            if (touchJustDown) lastY = tp.y;
+            if (tp.valid && lastY >= 0) {
+                int dy = tp.y - lastY;
+                if (abs(dy) > 10) {
+                    gestureMoved = true;
+                    uiRawScanScroll(dy > 0 ? -1 : 1);
+                    lastY = tp.y;
+                }
+            } else if (!tp.valid) {
+                lastY = -1;
             }
             break;
         }
@@ -13372,16 +11977,12 @@ void loop() {
                             enterSettings();
                         } else if (pending == SettingsRow::RESET_STATS) {
                             engine.resetLifetime();
-                            Dex::reset();
                             Regulars::reset();
                             Theme::showToast("COUNTS AT ZERO", "Settings and the LOG are as they were", Theme::CYAN);
 #if SQW_SD_SAVE
                         } else if (pending == SettingsRow::SD_LOAD) {
                             loadSaveAndRestart();
 #endif
-                        } else if (pending == SettingsRow::REPLAY_INTRO) {
-                            Squachy::replayIntro();
-                            enterClear();
                         } else if (pending == SettingsRow::RESTORE_DEFAULTS) {
                             uiSettingsRestoreDefaults();
                             // What lives outside Settings: the backlight, the
@@ -13392,7 +11993,7 @@ void loop() {
                             setWifi5Enabled(Settings::wifi5());
 #endif
                             FramePush::relook(); FramePush::invalidate();
-                            Theme::showToast("AS NEW", "Squad, WiFi, alerts and log kept", Theme::CYAN);
+                            Theme::showToast("AS NEW", "UMesh, WiFi, alerts and log kept", Theme::CYAN);
                         }
 #if defined(ESP32) && !defined(TWATCH_S3)
                         else if (pending == SettingsRow::CHARGE_MODE) s_chargeWanted = true;
@@ -13449,7 +12050,7 @@ void loop() {
                 gridRow = uiSettingsGridTap(*canvas, gestureStartX, gestureStartY, out);
                 if (out) { enterClear(); gestureActive = false; break; }
                 const GridMode m = uiSettingsGridModeTaken();
-                if (m != GridMode::NONE) { goMode(m, now); gestureActive = false; break; }
+                if (m != GridMode::NONE) { goMode(m); gestureActive = false; break; }
                 const SettingsRow chose = uiSettingsGridChose();
 #if SQW_SOUND_ROWS
                 // A sound setting is heard as it is picked.
@@ -13558,13 +12159,6 @@ void loop() {
                     }
 #endif
                     uiSettingsNoteChanged(row, now);
-                    // Switched off by a mode: say so, rather than doing nothing
-                    // and reading as a broken row.
-                    if (uiSettingsRowIsOff(row)) {
-                        Theme::showToast("TERMINAL MODE IS ON", nullptr, Theme::CYAN);
-                        gestureActive = false;
-                        break;
-                    }
 #if SQW_SOUND_ROWS
                     // PICK EACH SOUND: a tap picks the next one and plays it.
                     if (row >= SettingsRow::SOUND_EV0 && row <= SettingsRow::SOUND_EV_LAST) {
@@ -13594,12 +12188,7 @@ void loop() {
                             Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
                             break;
                         case SettingsRow::BIG_BUTTONS: Settings::toggleBigButtons(); break;
-                        case SettingsRow::BUTTON_LOOK: Settings::cycleButtonLook(); break;
-                        case SettingsRow::THEME:      Settings::cyclePalette(); break;
-                        case SettingsRow::BACKGROUND: Settings::cycleBackground(); break;
-                        case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
                         case SettingsRow::UPDATE_CHECK:    Settings::toggleUpdateCheck();     break;
-                        case SettingsRow::NEWS_FEED:       Settings::toggleNewsFeed();        break;
 #if SQW_SD_SAVE
                         case SettingsRow::SD_SAVE:         Settings::toggleSdSave();          break;
                         case SettingsRow::SD_LOAD:
@@ -13664,18 +12253,17 @@ void loop() {
                                              : Settings::soundOften() == SoundKit::RARE ? "Only the serious ones" : "Every new device",
                                              Theme::CYAN);
                             break;
-                        case SettingsRow::SHOW_SOUND:   ShowMem::setSound(!ShowMem::sound()); break;
-                        case SettingsRow::SHOW_BUMPERS: Settings::toggleBumperSound(); break;
-                        case SettingsRow::SHOW_VOLUME: {
-                            const int d = uiSettingsStepHit(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
-                            if (d) Settings::adjustShowVolume((int8_t)(d * 5));
-                            break;
-                        }
                         case SettingsRow::SOUND_VOLUME: {
-                            // Five percent a press, and a sample at the new
+                            // Five percent a press (ten into the bare DAC, whose
+                            // amp hides small steps), and a sample at the new
                             // level so the number means something.
+#if defined(SQW_DAC_SPEAKER)
+                            constexpr int8_t STEP = 10;
+#else
+                            constexpr int8_t STEP = 5;
+#endif
                             const int d = uiSettingsStepHit(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
-                            if (d) { Settings::adjustSoundVolume((int8_t)(d * 5)); Sound::sampleEvent(SoundKit::EV_TRACKER); }
+                            if (d) { Settings::adjustSoundVolume((int8_t)(d * STEP)); Sound::sampleEvent(SoundKit::EV_TRACKER); }
                             break;
                         }
 #endif
@@ -13696,7 +12284,7 @@ void loop() {
                         case SettingsRow::EXT_SCREEN:
                             Settings::toggleExtScreen();
                             Theme::showToast(Settings::extScreen() ? "EXT SCREEN ON" : "EXT SCREEN OFF",
-                                             Settings::extScreen() ? "Squachy is on the big one" : nullptr, Theme::CYAN);
+                                             Settings::extScreen() ? "The main screen is on the big one" : nullptr, Theme::CYAN);
                             break;
                         case SettingsRow::PRIVACY:
                             Settings::togglePrivacyMode();
@@ -13781,26 +12369,6 @@ void loop() {
                             break;
 #endif
 #endif
-#if SQUACH_MESH
-                        case SettingsRow::JOURNAL: uiSettingsOpenPage(SettingsPage::JOURNAL); break;
-                        case SettingsRow::ENCOUNTERS:
-                            Encounters::cycleLevel();
-                            Theme::showToast("ENCOUNTERS", Encounters::level() == 0 ? "No more visitors" :
-                                             Encounters::level() == 1 ? "About one every 1 3/4 h on screen" :
-                                             Encounters::level() == 2 ? "About one an hour and a quarter" : "About one every 50 min",
-                                             Theme::AMBER);
-                            break;
-                        case SettingsRow::FREE_ROLL:
-                            // Back to the main screen, where it is thrown.
-                            if (Settings::boringMode()) Theme::showToast("FREE ROLL", "Not in TERMINAL MODE", Theme::AMBER);
-                            else if (uiClearFreeRoll()) enterClear();
-                            else                        freeRollToast();
-                            break;
-                        case SettingsRow::JOURNAL_0: case SettingsRow::JOURNAL_1: case SettingsRow::JOURNAL_2:
-                        case SettingsRow::JOURNAL_3: case SettingsRow::JOURNAL_4: case SettingsRow::JOURNAL_5:
-                        case SettingsRow::JOURNAL_6: case SettingsRow::JOURNAL_7: case SettingsRow::JOURNAL_8:
-                        case SettingsRow::JOURNAL_9: break;
-#endif
 #if defined(CYD_GPS) || defined(TWATCH_S3)
                         // The WARDRIVE page.
                         case SettingsRow::WARDRIVE_PAGE: uiSettingsOpenPage(SettingsPage::WARDRIVE); break;
@@ -13816,13 +12384,13 @@ void loop() {
                             Theme::showToast("AUTO UPLOAD", WigleUp::autoOn() ? "On the charger, over a saved WiFi" : "Off", Theme::CYAN);
                             break;
                         case SettingsRow::WD_KEY:
-                            Theme::showToast("WIGLE KEY", WigleUp::hasKey() ? "Change it at squachwatch.com" : "Set it at squachwatch.com, over USB",
+                            Theme::showToast("WIGLE KEY", WigleUp::hasKey() ? "Change it over USB serial" : "Set it over USB serial: README",
                                              Theme::CYAN);
                             break;
                         case SettingsRow::WD_LAST: break;
 #else
                         case SettingsRow::WD_WEB:
-                            Theme::showToast("UPLOAD TO WIGLE", "Plug in at squachwatch.com", Theme::CYAN);
+                            Theme::showToast("UPLOAD TO WIGLE", "Copy the CSV off the card", Theme::CYAN);
                             break;
 #endif
 #endif
@@ -13850,38 +12418,13 @@ void loop() {
                         case SettingsRow::CALIBRATE:
                         case SettingsRow::RESET_STATS:
                         case SettingsRow::RESTORE_DEFAULTS:
-                        case SettingsRow::REPLAY_INTRO:
                             uiSettingsSetConfirm(row);
                             break;
-#if SQW_SERIOUS
-                        case SettingsRow::SERIOUS:
                         case SettingsRow::SERIOUS_LOOK:
-                            if (row == SettingsRow::SERIOUS) Settings::setSerious(!Settings::serious()); else Settings::stepSeriousLook();
+                            Settings::stepSeriousLook();
                             FramePush::relook(); FramePush::invalidate();
-                            if (row == SettingsRow::SERIOUS && Settings::serious() && !Settings::seriousToured()) {
-                                s_seriousTour = true; state = AppState::SERIOUS_ASK; transitionStart = millis(); lastTouch = now;
-                            }
                             break;
-#endif
-#if SQW_SERIOUS
                         case SettingsRow::SERIOUS_HOME: Settings::setSeriousLog(!Settings::seriousLog()); break;
-#endif
-                        case SettingsRow::SHOW_ALL: uiSettingsToggleShowAll(); break;
-                        case SettingsRow::BORING_MODE:
-                            // No panel either way. It had one on the way in
-                            // when this was BORING MODE, a blank screen worth
-                            // stopping for; TERMINAL MODE is a dashboard people
-                            // pick on purpose, its row stays where it was, and
-                            // the same tap puts Squachy back.
-                            Settings::toggleBoringMode();
-                            break;
-#if defined(STICKS3)
-                        case SettingsRow::NEWSROOM:
-                            enterSignal();
-                            if (state == AppState::SIGNAL)
-                                Theme::showToast("NEWSROOM", "FRONT: remote   SIDE: leave", Theme::PINK);
-                            break;
-#endif
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
@@ -13893,74 +12436,17 @@ void loop() {
                             s_backToDesk = false;
                             enterDesk();
                             break;
-                        case SettingsRow::DESK_BACKGROUND:
-                            if (gestureStartX < tft.width() / 2) Settings::cyclePrevDeskBackground();
-                            else                                 Settings::cycleDeskBackground();
-                            break;
-                        case SettingsRow::CLOCK_FONT:     Settings::cycleClockFont();     break;
-                        case SettingsRow::CLOCK_SIZE:     Settings::cycleClockSize();     break;
-                        case SettingsRow::CLOCK_BACKDROP: Settings::cycleClockBackdrop(); break;
                         case SettingsRow::CLOCK_FORMAT:  Settings::toggleClock24Hour();   break;
                         case SettingsRow::DESK_ALERT:    Settings::cycleDeskAlert();      break;
-#if SQUACH_MESH
-                        case SettingsRow::DESK_SQUAD:   Settings::toggleDeskSquad();     break;
-                        case SettingsRow::DESK_CROWD:   Settings::cycleDeskCrowd();      break;
-                        case SettingsRow::DESK_VISIT:   Settings::toggleDeskFullVisit(); break;
-#endif
                         case SettingsRow::UPDATE_FIRMWARE: enterUpdate(); break;
-                        case SettingsRow::SHOW_OFF:
-                            Squachy::startShowOff();
-                            enterClear();
-                            break;
-                        case SettingsRow::SHADES_COLOR: Squachy::cycleShadesColor(); break;
-                        case SettingsRow::SQUACHY_SIZE: Settings::cycleSquachySize(); break;
-                        case SettingsRow::OUTFIT:
-                        case SettingsRow::PET:
-                            if (Squachy::jailed()) {
-                                const uint32_t left = (Squachy::jailLeftMs() + 999) / 1000;
-                                char b[24];
-                                snprintf(b, sizeof(b), "%u:%02u left. Behave.", (unsigned)(left / 60), (unsigned)(left % 60));
-                                Theme::showToast("SERVING TIME", b, Theme::AMBER, 2500);
-                            } else if (row == SettingsRow::OUTFIT) enterOutfit();
-                            else Squachy::cyclePet();
-                            break;
-                        case SettingsRow::BANTER:       Settings::cycleBanter(); break;
-                        case SettingsRow::VIEW_DIARY:   enterDiary(); break;
-                        case SettingsRow::BINGO:        enterBingo(); break;
-                        case SettingsRow::DEX:          enterDex(); break;
-                        case SettingsRow::CRYPTID_GUIDE:
-                            state = AppState::CRYPTID_GUIDE;
-                            transitionStart = now;
-                            lastTouch = now;
-                            break;
                         case SettingsRow::APPEARANCE:  uiSettingsOpenAppearance(true); break;
-                        case SettingsRow::AURA:        Settings::toggleAura(); break;
-                        case SettingsRow::STAR_LOOK:   Settings::toggleStarLook(); break;
-                        case SettingsRow::DET_STYLE:   Settings::toggleDetXp(); break;
-                        case SettingsRow::LAVA_LAMP:   Settings::toggleLavaLamp(); break;
-                        case SettingsRow::SEASONAL:    Settings::toggleSeasonal(); break;
                         // FONTS: the page, then a slider per kind of text. The
                         // rows and the preview box redraw at the new size
                         // straight away.
                         case SettingsRow::FONTS:        uiSettingsOpenPage(SettingsPage::FONTS); break;
-                        // ALERT CARD: its page. STYLE opens a live card to step
-                        // through the styles with the arrows, the way OUTFIT does.
-                        case SettingsRow::ALERT_CARD:   uiSettingsOpenPage(SettingsPage::ALERT_CARD); break;
-                        case SettingsRow::ALERT_STYLE: {
-                            Detection sample;
-                            uiAlertMakeSample(sample);
-                            enterAlert(sample);
-                            uiAlertSetPreview(true);
-                            break;
-                        }
-                        case SettingsRow::ALERT_MOTION: Settings::toggleAlertAnimate(); break;
-                        case SettingsRow::ALERT_DESK:   Settings::toggleAlertSunset(); break;
                         case SettingsRow::FONT_MENUS:
                         case SettingsRow::FONT_TEXT:
                         case SettingsRow::FONT_BUTTONS:
-                        case SettingsRow::FONT_BUBBLES:
-                        case SettingsRow::FONT_XP:
-                        case SettingsRow::FONT_PETS:
                         case SettingsRow::FONT_TERMINAL:
                             uiSettingsFontTap(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
                             break;
@@ -13992,10 +12478,6 @@ void loop() {
                 // TYPE -- or EDIT on a typed message -- opens the keyboard,
                 // carrying whatever is typed so far.
                 if (hit == ComposeHit::TYPE) { enterPhoneMessage(uiMeshComposeTyped()); break; }
-                // "?" replays the tutorial, which runs on the main screen.
-#if !defined(SQW_SMALL)   // no walkthrough on the StickS3
-                if (hit == ComposeHit::HELP) { s_mailFromSignal = false; MeshTutor::start(); }
-#endif
                 // BACK without sending returns to SQUAD when that opened it.
                 if (hit == ComposeHit::BACK && s_composeFromSquad) { enterSquad(); break; }
                 if (hit != ComposeHit::NONE) enterClear();
@@ -14037,25 +12519,8 @@ void loop() {
                     case MeshMenuRow::TRANSMIT: Settings::cycleMeshTransmit(); break;
                     case MeshMenuRow::MESSAGES:
                         Settings::toggleMessages();
-                        // The first time they go on, the tutorial runs. It is
-                        // marked seen as it STARTS, so skipping it counts; the
-                        // "?" on the message screen replays it. Not in boring
-                        // mode, which has no Squachy to visit.
-#if defined(SQW_SMALL)
-                        // Nor the walkthrough: its cards and arrows are laid
-                        // out for a screen with room for them.
-                        if (!Settings::meshTutorSeen()) Settings::setMeshTutorSeen();
-#else
-                        if (Settings::messagesOn() && !Settings::meshTutorSeen() &&
-                            !Settings::boringMode()) {
-                            Settings::setMeshTutorSeen();
-                            MeshTutor::start();
-                            enterClear();
-                        }
-#endif
                         break;
                     case MeshMenuRow::HEADSUP:  Settings::toggleMeshHeadsUp(); break;
-                    case MeshMenuRow::CROWD:    Settings::cycleMeshCrowd();    break;
                     case MeshMenuRow::SQUAD:    enterSquad(true);              break;
                     case MeshMenuRow::PHRASE:   enterMeshPhrase();             break;
                     case MeshMenuRow::NAME:     enterPhone();                  break;
@@ -14088,11 +12553,6 @@ void loop() {
                 // rows while they were still being drawn. Through the bands it
                 // is buffered like everything else, and a screen that is not
                 // changing sends no rows at all.
-#if defined(BOOT_SIGNAL)
-                if (updCastTick(now)) {
-                    // the broadcast is in the frame; the loop's push sends it
-                } else
-#endif
                 if (frameBufferOk) {
                     drawTwoBand([&](TFT_eSPI& t, bool) { uiUpdateTick(t, now); });
                 } else {
@@ -14114,15 +12574,9 @@ void loop() {
 #if SQUACH_MESH
             autoUpdateTick(now);
 #endif
-#if SQW_MOVE
-            moveOfferTick(now);
-#endif
             // touchJustDown, not the debounce timer: lastTouch is pinned above.
             // Not over the broadcast: its screen has no buttons to hit.
             if (touchJustDown
-#if defined(BOOT_SIGNAL)
-                && !s_updCast
-#endif
                 ) {
                 int netIndex = -1;
                 switch (uiUpdateHitTest(*canvas, tp.x, tp.y, &netIndex)) {
@@ -14429,6 +12883,7 @@ void loop() {
                     case SquadUpdateHit::SEND: {
                         uint8_t ver[3] = { 0, 0, 0 };
                         MeshMsg::parseVersion(OtaCore::runningVersion(), ver);
+                        if (!UW_UPDATES) ver[2] = 0;      // as in UberMesh's hello
                         char ssid[33] = "", pass[65] = "";
                         const int8_t share = uiSquadUpdateShareIndex();
                         if (uiSquadUpdateShareWifi() && share >= 0) {
@@ -14439,7 +12894,7 @@ void loop() {
                         memset(pass, 0, sizeof pass);
                         uiSquadUpdateSent(r == MeshTalk::Send::OK, now);
                         if (r == MeshTalk::Send::NOT_READY)    Theme::showToast("CAN'T SEND", "Messages need a phrase first", Theme::AMBER);
-                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in UBERMESH", Theme::AMBER);
                         else if (r != MeshTalk::Send::OK)      Theme::showToast("CAN'T SEND", "WiFi password too long to share", Theme::AMBER);
                         break;
                     }
@@ -14471,7 +12926,7 @@ void loop() {
                     case InviteHit::ACCEPT: {
                         const MeshTalk::Send r = MeshTalk::inviteAccept(now);
                         if (r == MeshTalk::Send::TRANSMIT_OFF) {
-                            Theme::showToast("CAN'T ANSWER", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                            Theme::showToast("CAN'T ANSWER", "Turn TRANSMIT on in UBERMESH", Theme::AMBER);
                             MeshTalk::inviteCancel();
                             enterClear();
                         }
@@ -14500,7 +12955,6 @@ void loop() {
                 switch (uiSquadTouch(tp.x, tp.y, now)) {
                     case SquadHit::BACK:    if (uiSquadRosterMode()) enterMeshMenu(); else enterClear(); break;
                     // Back to the main screen to watch the swap happen.
-                    case SquadHit::INVITED: enterClear(); break;
                     case SquadHit::REPLY:   enterMeshCompose(); break;
                     case SquadHit::SEND:    enterMeshCompose(); break;
                     // A fox hunt: their board is the target, the HUNT gauge the
@@ -14517,8 +12971,8 @@ void loop() {
                         if (!mac) break;
                         const MeshTalk::Send r = MeshTalk::inviteStart(mac, uiSquadSelectedName(), now);
                         if (r == MeshTalk::Send::OK)            enterInvite();
-                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast("NO PHRASE TO SHARE", "Set one under SQUACHMESH first", Theme::AMBER);
-                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
+                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast("NO PHRASE TO SHARE", "Set one under UBERMESH first", Theme::AMBER);
+                        else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in UBERMESH", Theme::AMBER);
                         else                                     Theme::showToast("CAN'T START", "Try again in a moment", Theme::AMBER);
                         break;
                     }
@@ -14873,8 +13327,6 @@ void loop() {
                             enterLog();
                         } else if (s_lockedFrom == AppState::DESK) {
                             enterDesk();
-                        } else if (s_lockedFrom == AppState::SIGNAL) {
-                            enterSignal();
                         } else {
                             enterClear();
                         }
@@ -14949,8 +13401,6 @@ void loop() {
                         case PowerRow::WAKE_ON_ALERT: Settings::toggleWakeOnAlert(); break;
 #if defined(TWATCH_S3)
                         case PowerRow::RADIO_DUTY:    Settings::cycleRadioDuty(); break;
-#endif
-#if defined(TWATCH_S3)
 #endif
                         default: break;
                     }
@@ -15127,8 +13577,6 @@ void loop() {
                         case LightRow::ENABLED:    Settings::toggleLight(); break;
                         case LightRow::ALERTS:     Settings::toggleLightAlerts(); break;
                         case LightRow::MESSAGES:   Settings::toggleLightMessages(); break;
-                        case LightRow::IDLE:       Settings::cycleLightIdle(); break;
-                        case LightRow::IDLE_COLOR: Settings::cycleLightColor(); break;
                         case LightRow::BRIGHTNESS: Settings::cycleLightBrightness(); break;
                         case LightRow::TEST:       StatusLight::test(now); break;
                         default: break;
@@ -15144,7 +13592,7 @@ void loop() {
             // already takes the desk over a focus block, so this may too, and
             // LATER comes back here: deskActive stays set through the window.
             if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
-                enterSysProps();
+                enterUpdate();
                 break;
             }
             // The same test CLEAR makes. The answer is DESK ALERT's: a small
@@ -15173,7 +13621,6 @@ void loop() {
                         enterAlert(*latest);
                         break;
                     }
-                    squachyCatch(latest->type, latest->mac, latest->hits, latest->rssi, latest->conf);
                     uiDeskAlert(*latest, now);
                     PoliceCard::note(*latest, now);
                 }
@@ -15212,17 +13659,14 @@ void loop() {
                     lastTouch = now;
                 } else if (uiDeskHitBack(tp.x, tp.y, tft.width(), tft.height())) {
                     // MODE: the menu of modes; without one, the step after the
-                    // desk is the main screen, Squachy and all (not the
-                    // settings it may have come through).
+                    // desk is the main screen.
                     lastTouch = now;
 #if SQW_GRID
                     s_backToDesk = true;
                     enterModes(GridMode::DESK);
 #else
-                    if (!Settings::serious() && Settings::boringMode()) Settings::toggleBoringMode();
                     s_backToDesk = false;
                     enterClear();
-                    if (!Settings::serious()) Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
 #endif
                 } else if (uiDeskHitSettings(tp.x, tp.y, tft.width(), tft.height())) {
                     // The desk's own page in Settings, and back to the desk on
@@ -15234,191 +13678,10 @@ void loop() {
                 } else if (uiDeskHitTimer(tp.x, tp.y, tft.width(), tft.height())) {
                     lastTouch = now;
                     uiDeskTapTimer(now);
-                } else if (touchJustDown && uiDeskHitClockEdge(tp.x, tp.y) != 0) {
-                    // The clock's own background turns over the same way the
-                    // scene's does: right fifth forward, left fifth back.
-                    lastTouch = now;
-                    if (uiDeskHitClockEdge(tp.x, tp.y) > 0) Settings::cycleClockBackdrop();
-                    else                                    Settings::cyclePrevClockBackdrop();
-                    Theme::showToast(Settings::clockBackdropName(), "CLOCK BG", Theme::CYAN);
-                } else if (edge && touchJustDown && !Settings::backgroundLocked()) {
-                    lastTouch = now;
-                    if (tp.x < ez) Settings::cyclePrevDeskBackground();
-                    else           Settings::cycleDeskBackground();
-                    Theme::showToast(Settings::backgroundName(Settings::background()), "DESK BACKGROUND", Theme::CYAN);
                 }
             }
             break;
         }
-#if !defined(SQW_STEPPING_STONE)
-        case AppState::SIGNAL: {
-            // SIGNAL MODE: the broadcast (ui_signal.h). A fresh catch cuts in
-            // as BREAKING, or takes the screen outright when DESK ALERT is
-            // FULL SCREEN, as the desk does.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
-#if defined(BOOT_SIGNAL)
-                showIntroEnd(now, true);
-#endif
-                enterSysProps();
-                break;
-            }
-            if (takeWatch()) {
-                if (Settings::deskAlertFull()) { enterWatchAlert(); s_backToSignal = true; break; }
-                watchPanel();
-            }
-            {
-                const Detection* latest = freshCatch(now);
-                const bool must = latest && MustHear::is(*latest);
-                const bool cops = latest && PoliceCard::is(*latest) && !uiSignalMovieHolds(*latest);   // the whole screen, now
-                if (latest && (cops || !(must && !uiSignalCanBreak())) &&   // one is on the air: still owed, next
-                    latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
-                    alertMayInterrupt(*latest)) {
-                    lastAlertType = latest->type;
-                    if (must) {
-                        if (Settings::wakeOnAlert()) lastTouch = now;   // a dimmed show is nobody's news
-                        s_signalLightUntil = now + ALERT_AUTO_DISMISS_MS;
-                        if (uiSignalMovieHolds(*latest))   // a film off the card: over the picture, and the news after it
-                            Theme::showToast(Plain::shortName(*latest), "Nearby now. It's in the LOG.", Theme::colorFor(latest->type));
-                    }
-                    // FULL SCREEN alerts still wait for the credits on movie night,
-                    // unless it's a tag following you (the show queues the rest).
-#if defined(BOOT_SIGNAL)
-                    showIntroEnd(now, true);   // a catch: the interruption gives way
-#endif
-                    if (cops || (Settings::deskAlertFull() && !uiSignalMovieHolds(*latest))) {
-                        uiAlertSetRedacted(false);
-                        enterAlert(*latest);
-                        break;
-                    }
-                    squachyCatch(latest->type, latest->mac, latest->hits, latest->rssi, latest->conf);
-                    uiSignalBreaking(*latest, now);
-                    PoliceCard::note(*latest, now);
-                }
-            }
-#if defined(BOOT_SIGNAL)
-            // The interruption, when it is the painted Squachy: the intro's
-            // short cut has the screen, then on with the show. A tap skips it.
-            if (!s_showIntro && uiSignalTakeIntro()) {
-                UpdScreen::setShowCut(true);
-                startBootIntro(2);
-                if (s_bootIntro) { s_showIntro = true; s_showIntroAt = now; }
-                else { UpdScreen::setShowCut(false); uiSignalSkip(now); }
-            }
-            if (s_showIntro) {
-                bool over = false;
-                if (!s_introDirect || now - s_bootDrawn >= 33) {
-                    s_bootDrawn = now;
-                    if (!s_introDirect) UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
-                    if (!UpdScreen::drawBoot((int32_t)(now - s_showIntroAt) < 0 ? 0 : now - s_showIntroAt)) over = true;
-                }
-                if (touchJustDown && now - s_showIntroAt > 300) { over = true; lastTouch = now; }
-                if (!over) break;
-                showIntroEnd(now, true);
-            }
-#endif
-            // The tape look works on the pixels: hand it the frame's buffer
-            // when the frame is one full-screen 8-bit buffer.
-#if defined(CYD35)
-            uiSignalSetBuffer(nullptr, 0, 0);
-#else
-            {
-                uint8_t* fb = frameBufferOk && canvas == &frame && frame.created() && frame.getColorDepth() == 8 ? frame.buf() : nullptr;
-                const bool tapeOk = fb && frame.bufW() == tft.width() && frame.bufH() == tft.height();
-                if (tapeOk) uiSignalSetBuffer(fb, tft.width(), tft.height());
-                else uiSignalSetBuffer(nullptr, 0, 0);
-                static uint32_t s_tapeSaid = 0;
-                if (s_tapeSaid != transitionStart) {
-                    s_tapeSaid = transitionStart;
-                    Serial.printf("[signal] tape %s (frame %dx%d %d-bit, screen %dx%d)\n", tapeOk ? "on" : "OFF",
-                                  frame.created() ? frame.bufW() : 0, frame.created() ? frame.bufH() : 0, (int)frame.getColorDepth(), tft.width(), tft.height());
-                }
-            }
-#endif
-            drawTwoBand([&](TFT_eSPI& t, bool advance) {
-                uiSignalTick(t, now, engine, advance);
-                PoliceCard::strip(t, now, true);
-                Notice::draw(t, now, Theme::computeButtonBar(t.width(), t.height()).y - 4);
-                Theme::drawToast(t, now);
-            });
-#if SQUACH_MESH
-            // The mail card's TYPE, and an invite tapped on the news bar. Both
-            // come back to the show (enterClear).
-            if (uiSignalTakeType())   { lastTouch = now; s_composeFromSquad = false; s_mailFromSignal = true; enterPhoneMessage(""); break; }
-            if (uiSignalTakeInvite() && MeshTalk::inviteState() == MeshTalk::InviteState::ASKED && !Security::locked()) {
-                lastTouch = now; s_mailFromSignal = true; enterInvite(); break;
-            }
-#endif
-            if (uiSignalSleepDue()) {
-                // The sleep timer ran out and the show signed off.
-                Settings::signalActive(false);
-                enterClear();
-                Theme::showToast("GOOD NIGHT", "1337 signing off", Theme::CYAN);
-                break;
-            }
-            {   // Held anywhere for 1.5 s: out of the show, whatever is on it. The
-                // sure way back to the main screen, wherever MODE happens to be.
-                static uint32_t holdAt = 0; static bool held = false;
-#if SQW_TRACKBALL
-                const bool ballHold = s_tpFromBall;   // the ball held is POCKET MODE, not a way out
-#else
-                const bool ballHold = false;
-#endif
-                uiSignalTouch(tp.valid && !ballHold);
-                if (!tp.valid || ballHold || uiSignalWantsHold()) { holdAt = 0; held = false; }   // a game's hold to hide isn't a way out
-                else if (touchJustDown) { holdAt = now ? now : 1; held = false; }
-                else if (holdAt && !held && now - holdAt >= 1500) {
-                    held = true; lastTouch = now;
-                    Settings::signalActive(false);
-                    enterClear();
-                    Theme::showToast("NORMAL MODE", "Held to leave the show", Theme::CYAN);
-                    break;
-                }
-            }
-            if (touchJustDown && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                if (noticeTap(tp.x, tp.y, now)) {
-                    lastTouch = now;
-                } else if (uiSignalTap(tp.x, tp.y, now)) {
-                    // The remote, the call-in line, or YAH, I KNOW.
-                    lastTouch = now;
-                    if (uiSignalTakeMenu()) { s_settingsFromSignal = true; enterSettings(); break; }   // the remote's MENU
-                    if (uiSignalTakeMode()) {   // the remote's MODE: the same step as the bottom bar's MODE chip
-                        showToTerminal();
-                        break;
-                    }
-                    uint8_t km[6];
-                    if (uiSignalTakeSnooze(km)) {
-                        if (IgnoreList::snooze(km, IgnoreList::SnoozeDuration::HOUR_1)) Theme::showToast("SNOOZED", "This one, for an hour", Theme::AMBER);
-                        else Theme::showToast("NOT SNOOZED", "The snooze list is full", Theme::RED);
-                    }
-                } else if (uiSignalHitRange(tp.x, tp.y)) {
-                    // IN RANGE: the log of what's here. Its BACK is the show.
-                    lastTouch = now;
-                    s_logFromSignal = true;
-                    enterLog();
-                } else if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
-                    // MODE: the step after the show is TERMINAL MODE, on the main screen.
-                    lastTouch = now;
-                    showToTerminal();
-                } else if (uiSignalHitMonitor(tp.x, tp.y)) {
-                    // The guest's real card. The show keeps a copy of the
-                    // guest; the row is found again by its MAC.
-                    lastTouch = now;
-                    const uint8_t* mac = uiSignalStoryMac();
-                    const Detection* d = nullptr;
-                    for (uint8_t i = 0; mac && i < engine.logCount(); i++) {
-                        const Detection* e = engine.logAt(i);
-                        if (e && !memcmp(e->mac, mac, 6)) { d = e; break; }
-                    }
-                    if (d) { uiAlertSetRedacted(false); enterAlert(*d); }
-                } else {
-                    // Anywhere else: the remote comes up. Its NEXT skips.
-                    lastTouch = now;
-                    uiSignalOpenRemote(now);
-                }
-            }
-            break;
-        }
-#endif
         case AppState::DIAGNOSTICS: {
             DiagnosticsInfo info;
             {
@@ -15479,7 +13742,6 @@ void loop() {
             info.crash   = g_lastCrash;
             info.pushUs  = s_pushUsAvg;
             info.frameUs = s_frameUsAvg;
-            info.bgUs    = Theme::backgroundUs();
             info.lastScreenName = s_lastScreenName;
             info.lastScreenUs   = s_lastScreenUs;
             info.freeHeap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -15644,62 +13906,7 @@ void loop() {
                     lastTouch = now;
                     Settings::markColorChecked();
                     if (s_colorCheckFromSettings) enterSettings();
-#if SQW_SERIOUS
-                    else if (!Settings::seriousAsked()) { state = AppState::SERIOUS_ASK; transitionStart = millis(); }
-#endif
                     else                           enterClear();
-                }
-            }
-            break;
-        }
-#if SQW_SERIOUS
-        case AppState::SERIOUS_ASK: {
-            // The question, then (SERIOUS picked, once ever) the one page that
-            // says where everything is. Squachy's own walkthrough does that job
-            // for everybody else.
-            if (s_seriousTour) {
-                drawTwoBand([&](TFT_eSPI& t, bool) { Serious::tour(t); });
-                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && Serious::tourHit(tp.x, tp.y)) {
-                    lastTouch = now; s_seriousTour = false;
-                    Settings::markSeriousToured();
-                    FramePush::invalidate(); enterClear();
-                }
-                break;
-            }
-            drawTwoBand([&](TFT_eSPI& t, bool) { Serious::ask(t, now); });
-            const int pick = touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS ? Serious::askHit(tp.x, tp.y, tft.width(), tft.height()) : -1;
-            if (pick >= 0) { lastTouch = now; Settings::setSerious(pick == 1); FramePush::relook(); FramePush::invalidate(); if (pick == 1 && !Settings::seriousToured()) s_seriousTour = true; else enterClear(); }
-            break;
-        }
-#endif
-        case AppState::DIARY: {
-            drawTwoBand([&](TFT_eSPI& t, bool) { uiDiaryTick(t, now, engine); });
-            // Simple read-only info panel — any tap takes you back,
-            // no button bar or scroll needed.
-            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                lastTouch = now;
-                if (s_settingsTrip) enterSettings();   // back to the list it was opened from
-                else                goHome();
-            }
-            break;
-        }
-        case AppState::OUTFIT: {
-            drawTwoBand([&](TFT_eSPI& t, bool advance) { uiOutfitTick(t, now, engine, advance); });
-            // Arrow taps cycle the equipped outfit (already persisted
-            // live, no separate "confirm" step needed); a tap anywhere
-            // else jumps straight back to the main screen, same "tap to
-            // dismiss" feel as the Diary screen — the settings icon
-            // (handled by the global back-navigation check above, which
-            // runs before this switch and already changes `state`
-            // itself when it fires) remains the way back to SETTINGS
-            // specifically.
-            // Above the arrows' row, a tap goes back where OUTFIT was opened
-            // from -- the APPEARANCE page -- not out to the home screen.
-            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                lastTouch = now;
-                if (!uiOutfitTapArrow(tp.x, tp.y, tft.width(), tft.height())) {
-                    if (s_settingsTrip) enterSettings();
-                    else                goHome();
                 }
             }
             break;
@@ -15718,7 +13925,7 @@ void loop() {
     // typed): the strip goes over it, and the card follows when it is left.
     if (frameBufferOk && !undrawn && canvas == &frame && !engine.detectionPaused() && !Security::locked()) switch (state) {
         case AppState::BOOT: case AppState::COLOR_CHECK: case AppState::PIN_ENTRY: case AppState::LOCKED: case AppState::ALERT:
-        case AppState::CLEAR: case AppState::DESK: case AppState::SIGNAL: case AppState::UPDATE: case AppState::SENSING: break;
+        case AppState::CLEAR: case AppState::DESK: case AppState::UPDATE: case AppState::SENSING: break;
         default: {
             const Detection* o = engine.owedAlert();
             if (!o || !PoliceCard::is(*o) || ownerSilenced(*o)) break;
@@ -15750,10 +13957,6 @@ void loop() {
 #else
     if (frameBufferOk && !undrawn
 #endif
-#if defined(BOOT_SIGNAL)
-        // the boot intro has the frame buffer on loan and draws itself
-        && !(s_bootIntro && s_introDirect)
-#endif
         ) {
         // Between two menu pages the new one slides in, from the right going
         // deeper and from the left coming back. Everywhere else, the glitch.
@@ -15761,7 +13964,7 @@ void loop() {
         {
             auto page = [](AppState s) {
                 return s == AppState::SETTINGS || s == AppState::POWER_SAVER || s == AppState::SECURITY || s == AppState::DETECTION_FILTER ||
-                       s == AppState::MY_ALERTS || s == AppState::WIFI_NETS || s == AppState::WIFI_ADD || s == AppState::UPDATE || s == AppState::DIARY
+                       s == AppState::MY_ALERTS || s == AppState::WIFI_NETS || s == AppState::WIFI_ADD || s == AppState::UPDATE
 #if SQUACH_MESH
                        || s == AppState::MESH_MENU
 #endif
@@ -15785,7 +13988,6 @@ void loop() {
                 was = state; wasPage = pg; wasDepth = depth;
             }
             if (slideAt && now - slideAt < 170) Theme::drawTransitionSlide(frame, now - slideAt, 170, back);
-            else if (!slideAt && now - transitionStart < TRANSITION_MS) Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }
 #if SQW_KEYCURSOR
         stickDrawCursor(frame, now);
@@ -15832,20 +14034,17 @@ void loop() {
                           (long)SQW_PUSH_ROWS());
 #endif
             const volatile uint32_t* ak = advertKinds();
-            Serial.printf("[frame] avg %lu.%lu ms (%lu fps, loop %lu/s)  push %lu.%lu ms (%ld rows)  screen %u  bg %u  heap %lu/%lu  wifi %lu  ble %lu/s  adv %lu  kinds %lu/%lu/%lu/%lu/%lu  det %lu\n",
+            Serial.printf("[frame] avg %lu.%lu ms (%lu fps, loop %lu/s)  push %lu.%lu ms (%ld rows)  screen %u  heap %lu/%lu  wifi %lu  ble %lu/s  adv %lu  kinds %lu/%lu/%lu/%lu/%lu  det %lu\n",
                           (unsigned long)(s_frameUsAvg / 1000), (unsigned long)((s_frameUsAvg / 100) % 10),
                           (unsigned long)(1000000UL / s_frameUsAvg), (unsigned long)loopsPerS,
                           (unsigned long)(s_pushUsAvg / 1000), (unsigned long)((s_pushUsAvg / 100) % 10), (long)SQW_PUSH_ROWS(),
-                          (unsigned)state, (unsigned)Settings::background(), (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                          (unsigned)state, (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
                           (unsigned long)wifiFramesSeen(), (unsigned long)advertRate(), (unsigned long)advertsSeen(),
                           (unsigned long)ak[0], (unsigned long)ak[1], (unsigned long)ak[2], (unsigned long)ak[3], (unsigned long)ak[4],
                           (unsigned long)engine.lifetimeTotal());
         }
     }
-#if CROWD_BENCH
-    CrowdBench::noteFrame(micros() - frameStartUs, s_pushAccumUs);
-#endif
 
     // ---- power saver ------------------------------------------------------
     // Both timers hang off lastTouch, which every screen already maintains.
@@ -15960,13 +14159,11 @@ void loop() {
         // A fox caught on the HUNT gauge flashes the light green, the same
         // three flashes a detection gets in its own colour.
         if (state == AppState::HUNT && uiHuntCaught()) { lc.alert = true; lc.alertColor = Theme::GREEN; }
-        if (s_signalLightUntil && (int32_t)(s_signalLightUntil - now) <= 0) s_signalLightUntil = 0;
-        if (state == AppState::SIGNAL && s_signalLightUntil) lc.alert = true;   // a serious catch on the show
         if (uiDeskChime(now)) { lc.alert = true; lc.alertColor = Theme::GREEN; }
         if (state == AppState::DESK && uiDeskAlertUp(now)) { lc.alert = true; lc.alertColor = Theme::colorFor(uiDeskAlertDetection()->type); }
 #if SQUACH_MESH
         lc.unread     = MeshTalk::inbox().unread;
-        lc.visiting   = Squachy::visiting();
+        lc.visiting   = Mesh::squadCount(now) > 0;
 #else
         lc.unread     = false;
         lc.visiting   = false;

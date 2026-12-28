@@ -19,12 +19,13 @@ struct Info {
     bool        serious;    // no joke, no lights
 };
 
-// SQUACHWATCH, five columns by six rows a letter, high bit on the left.
+// UBERWATCH, five columns by six rows a letter, high bit on the left.
 inline uint8_t glyphRow(char c, int row) {
-    static const char    L[] = "SQUACHWT";
-    static const uint8_t G[8][6] = {
-        { 15, 24, 14,  3,  3, 30 }, { 14, 27, 27, 27, 14,  3 }, { 27, 27, 27, 27, 27, 14 }, { 14, 27, 27, 31, 27, 27 },
-        { 15, 24, 24, 24, 24, 15 }, { 27, 27, 31, 27, 27, 27 }, { 27, 27, 21, 21, 31, 27 }, { 31,  4,  4,  4,  4,  4 },
+    static const char    L[] = "UBERWATCH";
+    static const uint8_t G[9][6] = {
+        { 27, 27, 27, 27, 27, 14 }, { 30, 27, 30, 27, 27, 30 }, { 31, 24, 30, 24, 24, 31 }, { 30, 27, 27, 30, 27, 27 },
+        { 27, 27, 21, 21, 31, 27 }, { 14, 27, 27, 31, 27, 27 }, { 31,  4,  4,  4,  4,  4 }, { 15, 24, 24, 24, 24, 15 },
+        { 27, 27, 31, 27, 27, 27 },
     };
     const char* p = strchr(L, c);
     return p && c ? G[p - L][row] : 0;
@@ -33,11 +34,11 @@ inline uint8_t glyphRow(char c, int row) {
 // `out` gets one line at a time, without its line ending.
 template <class Out>
 void print(Out out, const Info& in, bool color) {
-    static const char NAME[] = "SQUACHWATCH";
+    static const char NAME[] = "UBERWATCH";
     char b[300];
     const char* const next = in.crashed ? "Crash saved. Type CRASH for how to send it in." : "Type HELP to see what you can ask.";
     if (in.serious) {
-        snprintf(b, sizeof b, "SQUACHWATCH  %.30s", in.version); out(b);
+        snprintf(b, sizeof b, "UBERWATCH  %.30s", in.version); out(b);
         out("----------------------------------------");
         snprintf(b, sizeof b, "BOARD    %.30s", in.board);   out(b);
         snprintf(b, sizeof b, "STARTED  %.30s", in.started); out(b);
@@ -51,11 +52,11 @@ void print(Out out, const Info& in, bool color) {
         snprintf(b + n, sizeof b - n, "%s", off);
         out(b);
     };
-    rule("\x1b[38;5;213m", color ? "\xE2\x95\x90" : "=");
+    rule("\x1b[38;5;160m", color ? "\xE2\x95\x90" : "=");
     out("");
     if (color) {
-        // Two rows of the letters to a line, as half blocks: gold, orange, pink.
-        static const char* const HUE[3] = { "\x1b[38;5;221m", "\x1b[38;5;173m", "\x1b[38;5;213m" };
+        // Two rows of the letters to a line, as half blocks: in reds.
+        static const char* const HUE[3] = { "\x1b[38;5;196m", "\x1b[38;5;160m", "\x1b[38;5;124m" };
         static const char* const CELL[4] = { " ", "\xE2\x96\x84", "\xE2\x96\x80", "\xE2\x96\x88" };
         for (int r = 0; r < 3; r++) {
             int n = snprintf(b, sizeof b, "    %s", HUE[r]);
@@ -80,12 +81,12 @@ void print(Out out, const Info& in, bool color) {
         }
     }
     out("");
-    snprintf(b, sizeof b, "    %s%s%s", color ? "\x1b[38;5;80m" : "",
-             in.crashed ? "WE ARE EXPERIENCING BIGFOOT DIFFICULTIES" : "IT IS NOT PARANOIA IF THE LOG HAS TIMESTAMPS", off);
+    snprintf(b, sizeof b, "    %s%s%s", color ? "\x1b[38;5;196m" : "",
+             "UBERGUIDOZ EDITION", off);
     out(b);
     out("");
-    rule("\x1b[38;5;213m", color ? "\xE2\x94\x80" : "-");
-    const char* const k = color ? "\x1b[38;5;80m" : "";
+    rule("\x1b[38;5;160m", color ? "\xE2\x94\x80" : "-");
+    const char* const k = color ? "\x1b[38;5;196m" : "";
     // A release fits on one line; a bench build's long version takes two.
     const bool two = strlen(in.board) + strlen(in.version) + strlen(in.started) > 44;
     snprintf(b, sizeof b, "    %sBOARD%s %.28s   %sVERSION%s %.24s%s%s%s%s%.20s", k, off, in.board, k, off, in.version,
@@ -94,7 +95,7 @@ void print(Out out, const Info& in, bool color) {
     if (two) { snprintf(b, sizeof b, "    %sSTARTED%s %.30s", k, off, in.started); out(b); }
     snprintf(b, sizeof b, "    %s", next); out(b);
     out("");
-    rule("\x1b[38;5;213m", color ? "\xE2\x95\x90" : "=");
+    rule("\x1b[38;5;160m", color ? "\xE2\x95\x90" : "=");
     if (color) out("    Odd symbols up there? This window doesn't do color. Nothing is broken.");
 }
 

@@ -74,10 +74,6 @@ struct DiagnosticsInfo {
     // Both in microseconds.
     uint32_t    pushUs;
     uint32_t    frameUs;
-    // Cost of the animated backdrop alone, carried over from the last
-    // screen that drew one -- this screen does not. Without it FRAME
-    // here only ever describes the diagnostics screen.
-    uint32_t    bgUs;
     // The whole frame of the last full screen shown (MAIN, LOG, DESK and the
     // like), averaged on that screen alone. nullptr until there has been one.
     const char* lastScreenName;

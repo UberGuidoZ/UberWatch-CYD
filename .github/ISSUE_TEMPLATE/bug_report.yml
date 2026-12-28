@@ -11,15 +11,16 @@ body:
         The 2.8" board ships with either an ST7789 or an ILI9341 panel
         depending on manufacturing batch, with no way to tell from the
         outside. If that is what you are seeing, flash the other variant
-        before filing anything: pick the ILI9341 option in the flasher if
-        you used the default, or the default if you used ILI9341.
+        before filing anything: cyd-ili9341 instead of cyd or cyd-fast, or the
+        other way round.
 
   - type: dropdown
     id: board
     attributes:
       label: Which board and which build?
-      description: Whatever you picked in the web flasher, or the -e name you built with.
+      description: The -e name you built with.
       options:
+        - 3.2" capacitive (cyd32c)
         - 2.8" CYD (default / ST7789)
         - 2.8" CYD, ILI9341 variant
         - 2.8" CYD, 80MHz overclock
@@ -35,9 +36,9 @@ body:
     attributes:
       label: Firmware version
       description: >
-        Settings > SQUACHY'S DIARY shows it, and it is on the boot screen and
+        It is on the boot screen, under Settings > SYSTEM > FIRMWARE, and
         in the serial banner at 2,000,000 baud.
-      placeholder: v1.5.17
+      placeholder: v1.56.26-Uber
     validations:
       required: true
 
@@ -53,12 +54,10 @@ body:
     attributes:
       label: How do we get it to happen?
       description: >
-        Which screen, which background, which outfit, and what you tapped.
-        A lot of this firmware is background-specific, so those details are
-        usually the whole answer.
+        Which screen you were on and what you tapped.
       placeholder: |
-        1. CLEAR screen, SNOWFALL background
-        2. Tapped the lodge five times
+        1. Home screen, upright
+        2. Tapped LOG, then the second row
         3. ...
 
   - type: textarea

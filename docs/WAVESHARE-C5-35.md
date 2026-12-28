@@ -23,7 +23,7 @@ the **native USB** (USB-Serial-JTAG), read at 115200.
 
 ## What works
 
-Display · touch · Wi-Fi (2.4 + 5 GHz) · BLE · SquachMesh · SD · **audio
+Display · touch · Wi-Fi (2.4 + 5 GHz) · BLE · UberMesh · SD · **audio
 (speaker)** · **battery (AXP2101)** — verified on hardware.
 
 ## Pin map
@@ -67,8 +67,7 @@ goes there:
 
 Build `ws-c5-35-gps`. It reads the module over I2C, so the fix, the SD
 rows, the clock and `GPS STATUS` work as on the UART boards. The red GPS
-label in the header shows while there is a fix. Like the other GPS
-builds, it is not in the web flasher, CI or releases.
+label in the header shows while there is a fix. CI does not build it.
 
 Checked on one board, module on the header next to a window: first fix
 38 s after boot, 6 satellites used, 1194 sentences good, 0 bad.

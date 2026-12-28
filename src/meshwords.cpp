@@ -162,11 +162,9 @@ const uint8_t CANNED_N = (uint8_t)(sizeof(CANNED) / sizeof(CANNED[0]));
 // a single board. The layout exists because forty-eight lines paged four at a
 // time is a worse way to find "Turn around." than six labelled tabs.
 //
-// The tabs are the same shape as the emote picker's, deliberately: both halves
-// of the message screen then work the same way, and the one you learn first
-// teaches the other.
+// The lines no tab shows are still read out when a stock SquachWatch sends one.
 const char* const CANNED_TAB_NAME[CANNED_TABS] = {
-    "GOING", "SEEN", "SAFE", "ASK", "REPLY", "SQUACH",
+    "GOING", "SEEN", "SAFE", "ASK", "REPLY",
 };
 
 // Each row is one tab: which CANNED indices it shows, in the order shown.
@@ -182,8 +180,6 @@ static const uint8_t CANNED_TAB[CANNED_TABS][CANNED_PER_TAB] = {
     {  1, 22, 33, 34, 35, 36, 37, 38 },
     // REPLY -- short answers
     {  6,  7,  8, 20, 39, 40, 41, 42 },
-    // SQUACH -- he is still a sasquatch about it
-    { 18, 19, 21, 43, 44, 45, 46, 47 },
 };
 
 uint8_t cannedAtTab(uint8_t tab, uint8_t slot) {

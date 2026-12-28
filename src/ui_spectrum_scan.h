@@ -14,7 +14,7 @@ static ScanState* N = nullptr;
 static bool scanHas() { return N->at >= 0; }
 static uint16_t kc(const Sig::Sig& s) { return KC[(int)s.kind]; }
 static uint16_t glow(int v) {       // softer than heat(): the close-up's own
-    static const uint16_t st[] = { rgb(18, 16, 36), rgb(74, 26, 120), rgb(214, 44, 124), rgb(255, 168, 72), rgb(255, 246, 222) };
+    static const uint16_t st[] = { rgb(20, 8, 10), rgb(96, 10, 20), rgb(220, 26, 46), rgb(255, 150, 90), rgb(255, 246, 236) };
     return ramp(st, 5, v / 78.f);
 }
 static int chip(const char* s, int x, int y, int z, uint16_t c, bool solid = false) {

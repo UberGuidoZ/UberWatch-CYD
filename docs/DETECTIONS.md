@@ -1,6 +1,6 @@
 # Detection signatures — provenance and confidence
 
-This file documents every signature SquachWatch-CYD matches, with
+This file documents every signature UberWatch matches, with
 the source it came from, the confidence level, and any caveats.
 
 Confidence:
@@ -28,8 +28,8 @@ Flock-You's field list and DeFlock, all Low because other kit uses the
 same modules.
 
 Seventeen Espressif blocks used to sit here as well. Espressif makes the
-chip in every ESP32, this board and every other SquachWatch included, so
-they named all of those a Flock camera; two SquachWatches in a room
+chip in every ESP32, this board included, so
+they named all of those a Flock camera; two detectors in a room
 flagged each other as ALPR cameras. They came out in v1.38.0, after the
 projects that test at real Flock sites stopped trusting them. One prefix
 from Flock-You's list was left out on purpose: `48:27:EA` is registered
@@ -44,8 +44,9 @@ of the matched signature rather than of the type:
 | **Medium** | Registered to a parent whose range is far wider than the product — Amazon owns Ring, and also Echo, Fire TV and Kindle. |
 | **Low** | A module or ODM vendor whose parts are in everything, or a block not in the IEEE registry. |
 
-Across all 97 OUI rows in the firmware that comes out at 33 High, 4
-Medium, 60 Low.
+When the audit was done that came out at 33 High, 4 Medium and 60 Low
+across 97 OUI rows. With everything added since, it is 338 rows: 180
+High, 94 Medium, 64 Low.
 
 **This is what makes ALERT FILTER work.** It has always been a minimum-
 confidence filter, and until now confidence was constant per type, so it
@@ -580,7 +581,7 @@ that no locally-administered row is ever graded above Low.
 ### What is deliberately NOT in this bucket
 
 **Bare Espressif and other generic silicon.** An ESP32 Marauder, an M5Stack
-and a SquachWatch are the same chip. The Espressif prefixes
+and this board are the same chip. The Espressif prefixes
 that once sat under `FLOCK` came out for exactly that reason, and they
 are not coming back here. HACKER takes exact signatures only, and that is
 what makes it worth alerting on.
@@ -594,15 +595,13 @@ Packet Squirrel; and the O.MG cable except while its AP is up.
 likely leaks more than the Mark VII, but no signature for it has been
 published and a guess is exactly how the Sonos entry happened.
 
-### On the counter row
+### On the main screen
 
-`EVILTWIN` has no column of its own; its count is folded into `HACK`. A
-rogue AP is not a category of hardware, it is a thing this hardware *does* —
-a Pineapple running PineAP karma is an evil twin, the same box seen by its
-behaviour instead of its signature. Counting them apart would split one
-device across two columns and read as two problems. `DEAUTH` keeps its own
-column for the same reason in reverse: a deauth flood is a burst rate, and
-plenty of things that are not a Pineapple produce one.
+HACKER, `DEAUTH`, `EVILTWIN` and `SKIMMER` are counted together under
+**HACKING GEAR**. A rogue AP and a deauth flood are not hardware, they are
+things this hardware *does*, so counting them apart would split one device
+across several lines and read as several problems. The LOG and WHAT TO DETECT
+keep them apart.
 
 ---
 
@@ -613,7 +612,7 @@ is listening on a LoRaWAN profile: set **LORA** to LORAWAN (WATCH SETTINGS on
 the T-Watch; Settings > TOOLS, or LORA SETTINGS > LISTEN, on the T-Deck
 Plus). The mesh chats go quiet while it listens there. Everything else on
 this page is WiFi or Bluetooth; this one comes from the sniffer in
-`docs/LORA.md`. Its counter tile reads LWAN.
+`docs/LORA.md`. The main screen counts it under MY ALERTS.
 
 Every LoRaWAN data frame starts with the device's address in the clear, and
 the front of that address is the operator's NetID. The LoRa Alliance registry
@@ -656,7 +655,7 @@ pins all of the above.
 
 ## Your own WiFi names — `MINE` (shown as `MY ALERT`) — **High confidence**
 
-Not a signature table: Settings → MY ALERTS lets the owner type up to eight
+Not a signature table: Settings → ALERTS → MY ALERTS lets the owner type up to eight
 network names to alert on, because some of the most useful patterns are
 local. It was asked for by a tester whose city's patrol cars run in-car
 routers named `veh` plus the unit number, and whose county does the same.
@@ -669,18 +668,17 @@ routers named `veh` plus the unit number, and whose county does the same.
   refused; under three is saved with a warning.
 - High confidence because the match is exact. What it means is the owner's
   call: anyone can name a router anything.
-- No DEX card, not on the BINGO card and not in TYPE FILTER: the list is
-  its own switch. While the list has anything in it, MINE takes the main
-  screen's twelfth counter and beacons (if on) fold into TRACKER.
-- Never shared with the squad: the label is the owner's own words.
+- Not in WHAT TO DETECT: the list is its own switch. The main screen counts
+  them under MY ALERTS.
+- Never shared over UberMesh: the label is the owner's own words.
 
 ---
 
-## Smart speakers — `LISTENER` (shown in the CAM column) — **Medium; HomePod High**, off by default
+## Smart speakers — `LISTENER` (counted under CAMERAS, MICS) — **Medium; HomePod High**, off by default
 
 Microphones in the room: the hotel or rental check, beside the hidden
-cameras. Off by default in TYPE FILTER, because a speaker at home is not
-news; on the main screen it counts in the CAM column.
+cameras. Off by default in WHAT TO DETECT, because a speaker at home is not
+news; the main screen counts it under CAMERAS, MICS.
 
 - **Sonos**, Medium. Fifteen MA-L blocks registered to Sonos, Inc. (IEEE
   registry, 2026-11-21): `00:0E:58`, `34:7E:5C`, `38:42:0B`, `48:A6:B8`,
@@ -792,7 +790,7 @@ Bluetooth SIG's lists the same day.
   gimbals and webcams too); PLAUD voice recorders, company ID `0x0FB2` and
   block `9C:06:CF` (`LISTENER`, not yet seen on the air).
 - **Voice recorders get their own switch.** PLAUD rows are `LISTENER`, but
-  a recorder has a RECORDER row of its own in the TYPE FILTER that arrives
+  a recorder has a RECORDER row of its own in WHAT TO DETECT that arrives
   ON (speakers stay off by default), and its alert card says VOICE RECORDER.
 - **Left out, with reasons:** Motorola Solutions' Bluetooth IDs (`0x04EC`,
   `0xFE04`, `0xFD8E`: they fire on MOTOTRBO radios); Ubicquia, Neology,
@@ -872,7 +870,7 @@ which is how most trackers advertise, not only in the UUID list.
 **Fixed**
 
 - The seventeen Espressif blocks filed as "Flock-ESP32" are gone. They named
-  every ESP32 a Flock camera, every SquachWatch included; field-tested projects
+  every ESP32 a Flock camera, this board included; field-tested projects
   no longer trust them.
 - `0xFEAA` on its own was any Eddystone shop beacon. Google trackers are now
   matched on Find Hub's own frame types instead.

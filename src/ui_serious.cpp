@@ -1,14 +1,15 @@
-// SERIOUS MODE's screens. See serious.h.
+// UberWatch -- the instrument's screens. See serious.h.
 #include "ui_cards.h"
 #include "plain_words.h"
 #include "serious.h"
-#if SQW_SERIOUS
 #include "clock.h"
 #include "detection.h"
 #include "detection_info.h"
 #include "privacy.h"
 #include "regulars.h"
-#include "squachy.h"
+#include "brand.h"
+#include "todo.h"
+#include "meshtalk.h"
 #include "theme.h"
 #include "trail.h"
 #include "ui_clear.h"
@@ -17,15 +18,14 @@
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"
 #endif
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-const char* const* uiSignalSteps(DetectionType t, const char* title);   // ui_signal.cpp: WHAT TO DO, three lines
-#endif
 
 namespace {
 // r and g in eighths, b in quarters: what an 8-bit frame can hold.
 constexpr uint16_t q(int r, int g, int b) { return (uint16_t)(((r << 2) | (r >> 1)) << 11 | ((g << 3) | g) << 5 | ((b << 3) | (b << 1) | (b >> 1))); }
-constexpr uint16_t INK = q(0,0,0), PAN = q(1,1,0), KEY = q(2,2,0), LIN = q(3,3,1), DIM = q(4,4,1), MID = q(5,5,2), TXT = q(7,7,2),
-                   AMB = q(7,5,0), RED = q(7,1,0), OKG = q(3,6,1), COOL = q(4,5,1);
+// Black and red, off uberguidoz.com. RED is the name's colour and a danger's;
+// AMB is only ever "mind this", so the two never have to be told apart by shade.
+constexpr uint16_t INK = q(0,0,0), PAN = q(1,0,0), KEY = q(2,0,0), LIN = q(4,0,0), DIM = q(4,3,1), MID = q(6,5,2), TXT = q(7,7,3),
+                   RED = q(7,1,0), AMB = q(7,4,0), OKG = q(7,7,3), COOL = q(5,4,2);
 
 void tx(TFT_eSPI& t, const char* s, int x, int y, int z, uint16_t c) { t.setTextFont(1); t.setTextSize(z); t.setTextWrap(false); t.setTextColor(c); t.setCursor(x, y); t.print(s); }
 int  tw(const char* s, int z) { return (int)strlen(s) * 6 * z - z; }
@@ -105,8 +105,8 @@ void ago(uint32_t ms, char* o, size_t n) {
 
 namespace Serious {
 void palette() {
-    Theme::BG = INK; Theme::TASKBAR = PAN; Theme::PURPLE = LIN; Theme::CYAN = TXT; Theme::PINK = AMB; Theme::VAPOR_PINK = MID;
-    Theme::VAPOR_PURPLE = TXT; Theme::VAPOR_BLUE = COOL; Theme::VAPOR_YELLOW = AMB; Theme::GREEN = OKG; Theme::AMBER = AMB; Theme::RED = RED;
+    Theme::BG = INK; Theme::TASKBAR = PAN; Theme::PURPLE = LIN; Theme::CYAN = TXT; Theme::PINK = RED; Theme::VAPOR_PINK = MID;
+    Theme::VAPOR_PURPLE = TXT; Theme::VAPOR_BLUE = COOL; Theme::VAPOR_YELLOW = RED; Theme::GREEN = OKG; Theme::AMBER = AMB; Theme::RED = RED;
 }
 uint16_t look(uint16_t c) {
     const uint8_t k = Settings::seriousLook(); if (!k) return c;
@@ -122,26 +122,47 @@ void button(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool pre
     char b[24]; const char* s = label; size_t n = strlen(s);
     if (n > 4 && s[0] == '[' && s[n - 1] == ']') { s += 2; n -= 4; }
     if (n > 23) n = 23; memcpy(b, s, n); b[n] = 0;
-    pan(t, x, y, w, h, pressed ? AMB : KEY);
-    if (tw(b, 1) > w - 4) { static const char* const SH[][2] = { { "WATCH", "WTCH" }, { "SNOOZE", "SNZ" }, { "IGNORE", "IGN" }, { "GOT IT", "OK" } }; for (auto& p : SH) if (!strcmp(b, p[0])) strcpy(b, p[1]); }
+    pan(t, x, y, w, h, pressed ? RED : KEY);
+    if (char* sp = strchr(b, ' '); sp && tw(b, 1) > w - 8 && h >= 20) {      // two words, no room beside each other: one over the other
+        *sp = 0; const uint16_t c = pressed ? INK : TXT; const char* two[2] = { b, sp + 1 };
+        for (int i = 0; i < 2; i++) (tw(two[i], 1) + 4 <= w ? bold : tx)(t, two[i], x + (w - tw(two[i], 1)) / 2, y + h / 2 - 9 + i * 10, 1, c);
+        return;
+    }
+    if (tw(b, 1) > w - 4) { static const char* const SH[][2] = { { "WATCH", "WTCH" }, { "SNOOZE", "SNZ" }, { "IGNORE", "IGN" }, { "GOT IT", "OK" }, { "STOP WATCH", "STOP" } }; for (auto& p : SH) if (!strcmp(b, p[0])) strcpy(b, p[1]); }
     const int z = w >= 66 && h >= 22 ? fitZ(strlen(b) > 5 ? b : "CLEAR", w - 6, h >= 60 && w >= 200 ? 4 : h >= 40 && w >= 130 ? 3 : 2) : 1, tx0 = x + (w - tw(b, z)) / 2;   // a row of narrow ones all match
     (tw(b, z) + 4 <= w ? bold : tx)(t, b, tx0, y + (h - 7 * z) / 2, z, pressed ? INK : TXT);
 }
 
 void boot(TFT_eSPI& t, uint32_t now, uint32_t startedAt) {
-    const int W = t.width(), H = t.height(), z = zOf(t), m = 10 * z, rz = H >= 200 && W >= 200 ? 2 * z : z; const uint32_t up = now - startedAt;
+    const int W = t.width(), H = t.height(), z = zOf(t), m = 10 * z; const uint32_t up = now - startedAt; const bool low = H < 200, tall = H > W;
     pan(t, 0, 0, W, H, INK);
-    const int bz = fitZ("SQUACHWATCH", W - 2 * m, 4 * z); int y = H < 200 ? 6 : 12 * z;
-    bold(t, "SQUACHWATCH", m, y, bz, TXT); y += 7 * bz + 5 * z; tx(t, FIRMWARE_VERSION, m, y, z, DIM); y += 11 * z; pan(t, m, y, W - 2 * m, z, LIN); y += 9 * z;
-    char v[28]; int i = 0; const int step = (H - 14 * z - y) / 6 < 22 * z ? (H - 14 * z - y) / 6 : 22 * z;
-    const int kz = rz > 1 && step < 7 * rz + 5 ? rz - 1 : rz;
-    auto row = [&](const char* a, const char* b, uint16_t c) { if (up >= (uint32_t)(i * 350)) { tx(t, a, m, y, kz, MID); bold(t, b, W - m - tw(b, kz) - 1, y, kz, c); } y += step; i++; };
+    // The figure and the name: side by side, or stacked where it is upright.
+    int y;
+    const char* tag = tw(BRAND_TAGLINE, z) <= W - 2 * m ? BRAND_TAGLINE : "SECURITY TO OBSCURITY";
+    if (tall) {
+        const int f = (H * 34 / 100 < W * 62 / 100 ? H * 34 / 100 : W * 62 / 100) & ~1, bz = fitZ(BRAND_NAME, W - 2 * m, 4 * z); y = 8 * z;
+        Brand::figure(t, W / 2, y + f / 2, f); y += f + 7 * z;
+        bold(t, BRAND_NAME, (W - tw(BRAND_NAME, bz)) / 2, y, bz, TXT); y += 7 * bz + 6 * z;
+        txc(t, BRAND_OWNER " EDITION", W / 2, y, z, RED); y += 11 * z; if (W >= 200) { txc(t, tag, W / 2, y, z, DIM); y += 12 * z; }
+    } else {
+        const int f = (low ? H * 40 / 100 : H * 44 / 100) & ~1, x = m + f + (low ? 8 : 12 * z), w = W - x - 6 * z, bz = fitZ(BRAND_NAME, w, 4 * z); y = low ? 5 : 9 * z;
+        Brand::figure(t, m + f / 2, y + f / 2, f);
+        const int bh = 7 * bz + 33 * z; int ny = y + (f - bh) / 2;
+        bold(t, BRAND_NAME, x, ny, bz, TXT); ny += 7 * bz + 6 * z; tx(t, BRAND_OWNER " EDITION", x, ny, z, RED); ny += 11 * z;
+        txw(t, tw(BRAND_TAGLINE, z) <= w ? BRAND_TAGLINE : "SECURITY TO OBSCURITY", x, ny, z, DIM, w); ny += 11 * z; txw(t, FIRMWARE_VERSION, x, ny, z, DIM, w);
+        y += f + (low ? 5 : 8 * z);
+    }
+    pan(t, m, y, W - 2 * m, z, LIN); y += low ? 5 : 8 * z;
+    // What came up, a line at a time; two columns where it is wide.
+    const int cols = tall ? 1 : 2, cw = (W - 2 * m - (cols - 1) * m) / cols, end = H - 18 * z, rows = tall ? 6 : 3, step = (end - y) / rows < 20 * z ? (end - y) / rows : 20 * z;
+    const int kz = step >= 7 * z + 7 * z + 4 && cw >= 17 * 12 * z ? 2 * z : z; int i = 0; char v[28];
+    auto row = [&](const char* a, const char* b, uint16_t c) { if (up >= (uint32_t)(i * 350)) { const int x = m + (i % cols) * (cw + m), yy = y + (i / cols) * step; tx(t, a, x, yy, kz, MID); bold(t, b, x + cw - tw(b, kz) - 1, yy, kz, c); } i++; };
     const bool wifi = wifiFramesSeen() > 0, bt = DetectionEngine::bleUp();
-    row("WIFI", wifi ? "RUNNING" : "STARTING", wifi ? OKG : AMB); row("BLUETOOTH", bt ? "RUNNING" : "OFF", bt ? OKG : AMB);
-    row("SQUAD RADIO", Settings::meshTransmit() ? "ON" : "OFF", Settings::meshTransmit() ? AMB : OKG); row("ALERTS", Settings::minConfidence() == Confidence::LOW_CONF ? "ALL" : "FILTERED", Settings::minConfidence() == Confidence::LOW_CONF ? OKG : AMB);
-    if (Clock::isSet()) snprintf(v, sizeof v, "%02u:%02u", Clock::hour(), Clock::minute()); row("CLOCK", Clock::isSet() ? v : "NOT SET", Clock::isSet() ? OKG : AMB);
-    uint8_t pct = 0; bool chg = false; if (uiClearBatteryNow(pct, chg)) { snprintf(v, sizeof v, "%u%%", pct); row("BATTERY", v, pct > 25 ? OKG : AMB); }
-    const int f = (int)(up * (W - 2 * m) / 3000); pan(t, m, H - 12 * z, W - 2 * m, 4 * z, KEY); pan(t, m, H - 12 * z, f > W - 2 * m ? W - 2 * m : f, 4 * z, AMB);
+    row("WIFI", wifi ? "RUNNING" : "STARTING", wifi ? TXT : AMB); row("BLUETOOTH", bt ? "RUNNING" : "OFF", bt ? TXT : AMB);
+    row("UBERMESH", Settings::meshTransmit() ? "ON" : "OFF", Settings::meshTransmit() ? AMB : TXT); row("ALERTS", Settings::minConfidence() == Confidence::LOW_CONF ? "ALL" : "FILTERED", Settings::minConfidence() == Confidence::LOW_CONF ? TXT : AMB);
+    if (Clock::isSet()) snprintf(v, sizeof v, "%02u:%02u", Clock::hour(), Clock::minute()); row("CLOCK", Clock::isSet() ? v : "NOT SET", Clock::isSet() ? TXT : AMB);
+    uint8_t pct = 0; bool chg = false; if (uiClearBatteryNow(pct, chg)) { snprintf(v, sizeof v, "%u%%", pct); row("BATTERY", v, pct > 25 ? TXT : AMB); } else if (tall) row("VERSION", FIRMWARE_VERSION, DIM);
+    const int f = (int)(up * (uint32_t)(W - 2 * m) / 3000); pan(t, m, H - 10 * z, W - 2 * m, 3 * z, KEY); pan(t, m, H - 10 * z, f > W - 2 * m ? W - 2 * m : f, 3 * z, RED);
 }
 
 // The danger a row's kind is: red to act on, amber to know about, khaki for the rest.
@@ -150,7 +171,7 @@ static uint16_t danger(DetectionType d) {
     return COOL;
 }
 void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* air, uint8_t head, int top, int bottom) {
-    const int W = t.width(), z = zOf(t), m = 4; const bool wide = W / z >= 300;
+    const int W = t.width(), z = zOf(t), m = 4;
     pan(t, 0, 0, W, t.height(), INK);
     uint8_t n[GN] = {}; int best[GN]; int near = 0, follow = 0; const Detection* last = nullptr; const Detection* fol = nullptr; for (int& v : best) v = -127;
     for (uint8_t i = 0; i < eng.logCount(); i++) {
@@ -200,19 +221,25 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
     if (low) return;
     // One line of state: what this board itself is doing.
     y = bottom - hC - 3 - hS; char v[16]; Clock::formatUptime(v, sizeof v); uint8_t pct = 0; bool chg = false; const bool bat = uiClearBatteryNow(pct, chg);
-    snprintf(b, sizeof b, few ? "SQUAD %s" : "SQUAD RADIO %s", Settings::meshTransmit() ? "ON" : "OFF"); tx(t, b, m + 8, y + 3 * z, z, Settings::meshTransmit() ? AMB : MID);
+    // Its left half is a button: the unread message, or who is about.
+    const bool mail = MeshTalk::ready() && MeshTalk::inbox().unread; const uint8_t here = Mesh::squadCount(now);
+    if (mail) snprintf(b, sizeof b, few ? "MSG: %s" : "MESSAGE FROM %s", MeshTalk::inbox().from);
+    else if (here) snprintf(b, sizeof b, few ? "UBERMESH %u" : "UBERMESH: %u NEAR", (unsigned)here);
+    else snprintf(b, sizeof b, few ? "UBERMESH %s" : "UBERMESH %s", Settings::meshTransmit() ? "ON" : "OFF");
+    if (mail) pan(t, m, y, tw(b, z) + 16, 12 * z, RED);
+    tx(t, b, m + 8, y + 3 * z, z, mail ? INK : Settings::meshTransmit() ? AMB : MID); uiClearSquadBox(m, y - 4, tw(b, z) + 24, 12 * z + 8);
     if (bat) snprintf(b, sizeof b, few ? "BAT %u%%" : "BATTERY %u%%", pct); else if (slim) b[0] = 0; else snprintf(b, sizeof b, "UP %s", v); txr(t, b, W - m - 8, y + 3 * z, z, bat && pct <= 25 ? AMB : MID);
     y += hS; pan(t, m, y, W - 2 * m, hC); int mx = 8; for (int i = 0; i < 60; i++) if (air[i] > mx) mx = air[i];
     for (int i = 0; i < 60; i++) { const int v = air[(head + 1 + i) % 60], h = v * (hC - 12 * z) / mx, x0 = m + 6 + i * (W - 2 * m - 12) / 60, x1 = m + 6 + (i + 1) * (W - 2 * m - 12) / 60; t.fillRect(x0, y + hC - 3 - h, x1 - x0 - 1, h + 1, COOL); }
     tx(t, few ? "TRAFFIC, 1 HOUR" : "BLUETOOTH TRAFFIC, LAST HOUR", m + 8, y + 2 * z, z, DIM);
 }
 
-void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box* btn, const Box* chips, Box queue) {
+void alert(TFT_eSPI& t, const AlertCard::Card& c, const Detection& d, const Box* btn, const Box* chips, Box queue) {
     const int W = t.width(), z = zOf(t), m = 4, bottom = btn[0].y - 4; const bool small = t.height() < 200, slim = W < 200;
     pan(t, 0, 0, W, t.height(), INK);
-    const uint16_t vc = c.verdict == AlertSkin::Verdict::FOLLOWING ? RED : c.verdict == AlertSkin::Verdict::SPAM ? AMB : KEY, vt = vc == KEY ? TXT : INK;
+    const uint16_t vc = c.verdict == AlertCard::Verdict::FOLLOWING ? RED : c.verdict == AlertCard::Verdict::SPAM ? AMB : KEY, vt = vc == KEY ? TXT : INK;
     const int hV = z == 1 ? 22 : 18 * z; pan(t, 0, 0, W, hV, vc); char b[48];
-    { const char* vw = c.verdict != AlertSkin::Verdict::FOLLOWING ? c.verdictWord : W / z >= 230 ? "FOLLOWING YOU" : slim ? "WITH YOU" : "FOLLOWING"; const int vz = fitZ(vw, W - 20 - (c.queue ? 60 : 30 * (slim ? 1 : 2 * z)), 2 * z); bold(t, vw, 8, (hV - 7 * vz) / 2, vz, vt); }
+    { const char* vw = c.verdict != AlertCard::Verdict::FOLLOWING ? c.verdictWord : W / z >= 230 ? "FOLLOWING YOU" : slim ? "WITH YOU" : "FOLLOWING"; const int vz = fitZ(vw, W - 20 - (c.queue ? 60 : 30 * (slim ? 1 : 2 * z)), 2 * z); bold(t, vw, 8, (hV - 7 * vz) / 2, vz, vt); }
     if (Clock::isSet()) { snprintf(b, sizeof b, "%02u:%02u", Clock::hour(), Clock::minute()); if (!c.queue) { const int cz = slim ? 1 : 2 * z; bold(t, b, W - 6 - tw(b, cz), (hV - 7 * cz) / 2, cz, vt); } }
     int y = hV + 3; const char* nm = tw(c.typeLabel, 2) <= W - 90 ? c.typeLabel : c.typeShort; const int hA = small ? 34 : z == 1 ? 44 : 36 * z, sh = small ? 16 : z == 1 ? 24 : 22 * z; pan(t, m, y, W - 2 * m, hA);
     tx(t, nm, m + 8, y + 6, fitZ(nm, W - 28 - segW(sh), small ? 2 : 3 * z), TXT); txw(t, c.who, m + 8, y + hA - 11 * z, z, MID, W - 28 - tw(c.trend, z));
@@ -220,16 +247,14 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
     y += hA + 3; if (small) {                             // two lines: how long it has been with you or when, then the first step
         pan(t, m, y, W - 2 * m, bottom - y); if (c.nStops > 1) snprintf(b, sizeof b, "WITH YOU %u MIN, %u PLACES", (unsigned)Trail::spanMin(d), c.nStops); else txw(t, c.seen, m + 8, y + 4, 1, MID, W - 24);
         if (c.nStops > 1) bold(t, b, m + 8, y + 4, 1, AMB);
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-        wrap(t, uiSignalSteps(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name))[0], m + 8, y + 16, 1, TXT, W - 24, 10, (bottom - y - 14) / 10);
-#endif
+        wrap(t, Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step[0], m + 8, y + 16, 1, TXT, W - 24, 10, (bottom - y - 14) / 10);
     }
     else {
         const bool tight = z > 1 && W > t.height(); const int hB = z == 1 ? 60 : tight ? 46 * z : 57 * z; pan(t, m, y, W - 2 * m, hB);
         if (c.nStops > 1) {                       // the places it has been with you, oldest first
             const int most = slim ? 2 : 3, k = c.nStops > most ? most : c.nStops, first = c.nStops - k, cw = (W - 2 * m - 16) / k; int cy = y + 7 * z;
             for (int i = 0; i < k; i++) {
-                const AlertSkin::Stop& s = c.stops[first + i]; const int x = m + 8 + i * cw; const bool here = i == k - 1;
+                const AlertCard::Stop& s = c.stops[first + i]; const int x = m + 8 + i * cw; const bool here = i == k - 1;
                 pan(t, x, cy, i < k - 1 ? cw : 7 * z, 2 * z, here ? RED : MID); pan(t, x, cy - 3 * z, 7 * z, 8 * z, here ? RED : MID);
                 bold(t, s.time, x, cy + 9 * z, z, TXT); txw(t, s.place, x, cy + 19 * z, z, here ? TXT : MID, cw - 4); if (!tight) txw(t, s.dwell, x, cy + 28 * z, z, DIM, cw - 4);
             }
@@ -237,14 +262,12 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
         } else { int yy = y + 6 * z; auto row = [&](const char* a, const char* v, uint16_t col) { tx(t, a, m + 8, yy, z, DIM); { const int lx = slim ? 54 : 66 * z; txw(t, v, m + 8 + lx, yy, z, col, W - 2 * m - 12 - lx); } yy += 13 * z; };
         snprintf(b, sizeof b, "%u MIN", (unsigned)Trail::spanMin(d)); row("WITH YOU", b, TXT); snprintf(b, sizeof b, "%u", c.nStops); row("PLACES", b, TXT); row("SEEN", c.seen, TXT); if (!tight) row("MATCH", c.conf, c.confLevel == 2 ? OKG : AMB);
         }
-        y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY); bold(t, "WHAT TO DO", m + 8, y + 5 * z, z, AMB);
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-        const char* const* s = uiSignalSteps(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)); int ly = y + 16 * z;
+        y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY); bold(t, "WHAT TO DO", m + 8, y + 5 * z, z, RED);
+        const char* const* s = Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step; int ly = y + 16 * z;
         for (int i = 0; i < 3; i++) {                 // a step that would be cut short is left for INFO
             const int need = wrap(t, s[i], 0, 0, z, TXT, W - 2 * m - 16, 0, -1); if (ly + need * 11 * z - 2 * z > bottom) break;
             wrap(t, s[i], m + 8, ly, z, TXT, W - 2 * m - 16, 11 * z, need); ly += need * 11 * z + z;
         }
-#endif
     }
     for (int i = 0; i < 5; i++) button(t, btn[i].x, btn[i].y, btn[i].w, btn[i].h, c.btn[i], c.sunk[i] || i == 0);
     if (c.queue) { snprintf(b, sizeof b, "SKIP +%u", c.queue); pan(t, queue.x, queue.y, queue.w, queue.h, AMB); txc(t, b, queue.x + queue.w / 2, queue.y + (queue.h - 7) / 2, 1, INK); }
@@ -301,7 +324,7 @@ void logTop(TFT_eSPI& t, const DetectionEngine& eng, int top) {
     const int k = fitZ(b, room, 2); if (follow) pan(t, 36, 0, W - 72, top - 2, RED);
     bold(t, b, (W - tw(b, k)) / 2, (top - 2 - 7 * k) / 2, k, follow ? INK : near ? TXT : MID);
 }
-void logColors(uint16_t o[9]) { const uint16_t c[9] = { LIN, LIN, DIM, KEY, PAN, PAN, TXT, MID, DIM }; memcpy(o, c, sizeof c); }
+void logColors(uint16_t o[9]) { const uint16_t c[9] = { RED, q(5,0,0), DIM, KEY, PAN, PAN, TXT, MID, DIM }; memcpy(o, c, sizeof c); }
 void logEmpty(TFT_eSPI& t, int top, int bottom) { txc(t, "NO DETECTIONS YET", t.width() / 2, (top + bottom) / 2 - 8, fitZ("NO DETECTIONS YET", t.width() - 20, 2), MID); }
 
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {
@@ -319,53 +342,4 @@ uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {
     for (int i = 0; i < 3; i++) { if (i == 1 && pages < 2) { out[1] = { 0, 0, 0, 0 }; continue; } static const char* const N[] = { "BACK", "MORE", "GOT IT" }; button(t, x, by, bw, bh, N[i], false); out[i] = { x, by, bw, bh }; x += bw + 3; }
     return pages ? pages : 1;
 }
-static Box half(int w, int h, int i) {
-    const int z = (w < h ? w : h) >= 460 ? 3 : (w < h ? w : h) >= 300 ? 2 : 1, a = 26 * z, b = h - (w < 200 ? 6 : 30 * z);
-    return w > h ? Box{ i ? w / 2 + 2 : 4, a, w / 2 - 6, b - a } : Box{ 4, a + i * ((b - a) / 2), w - 8, (b - a) / 2 - 4 };
-}
-static Box s_start = { 0, 0, 0, 0 };         // empty while the question is up
-bool tourHit(int x, int y) { return x >= s_start.x && x < s_start.x + s_start.w && y >= s_start.y && y < s_start.y + s_start.h; }
-void tour(TFT_eSPI& t) {
-    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W / z < 235, low = H < 200;
-    pan(t, 0, 0, W, H, INK);
-    const int m = 5 * z; int y = m;
-    { const char* s = "SERIOUS MODE"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
-    if (!low) { tx(t, slim ? "Four things to know" : "Four things and you know it all", m, y + 2 * z, z, MID); y += 12 * z; }
-    static const char* const K[][3] = {
-        { "SCAN", "Look at everything near you right now", "All that is near you" },
-        { "LOG",  "What it caught, newest first",          "What it caught" },
-#if defined(STICKS3)
-        { "HOLD THE SIDE BUTTON", "Back to this home screen, from anywhere", "Home, from anywhere" },
-#elif SQW_GRID
-        { "MODE", "Live log, desk clock, radio tools",     "Every other screen" },
-#else
-        { "MODE", "Summary, live log or desk clock",       "Changes the screen" },
-#endif
-        { "THE THREE LINES", "Top left: settings and help", "Top left: settings" },
-    };
-    const int bh = low ? 18 : 24 * z, by = H - bh - 4, step = (by - y - 4) / 4;
-    for (int i = 0; i < 4; i++) {
-        const int yy = y + 3 + i * step, rh = 19 * z < step - 1 ? 19 * z : step - 1;
-        // The names a size up where there is height for it.
-        const int k = step >= 34 * z ? fitZ(K[i][0], W - 2 * m - 6 * z, 2 * z) : z, bar = k > z ? rh + 8 * k - 8 * z : rh;
-        t.fillRect(m, yy, 2 * z, bar, AMB);
-        tx(t, K[i][0], m + 6 * z, yy, k, AMB);
-        tx(t, K[i][slim ? 2 : 1], m + 6 * z, yy + 8 * k + 2 * z + (k > z ? z : 0), z, TXT);
-    }
-    button(t, m, by, W - 2 * m, bh, "START", false);
-    s_start = { m, by, W - 2 * m, bh };
-}
-void ask(TFT_eSPI& t, uint32_t now) {
-    s_start = { 0, 0, 0, 0 };
-    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W < 200; pan(t, 0, 0, W, H, INK);
-    { const char* s = slim ? "PICK A LOOK" : "HOW SHOULD IT LOOK?"; const int k = fitZ(s, W - 8, 2 * z); bold(t, s, (W - tw(s, k)) / 2, (26 * z - 7 * k) / 2, k, q(7,7,3)); }
-    const Box a = half(W, H, 0), s = half(W, H, 1); const int room = a.h - 40 * z;
-    pan(t, a.x, a.y, a.w, a.h, q(3,0,2)); Squachy::drawWaving(t, a.x + a.w / 2, a.y + a.h - 18 * z, now, (float)room / 80.0f, nullptr);
-    txc(t, "SQUACHY", a.x + a.w / 2, a.y + 5 * z, 2 * z, q(7,7,3)); txc(t, "JOKES AND ALL", a.x + a.w / 2, a.y + a.h - 11 * z, z, q(7,7,3));
-    pan(t, s.x, s.y, s.w, s.h, KEY); txc(t, "SERIOUS", s.x + s.w / 2, s.y + 5 * z, 2 * z, TXT); { const int sh = room < 60 * z ? room - 6 : 60 * z; segs(t, -58, s.x + (s.w - segW(sh)) / 2, s.y + 22 * z + (s.h - 36 * z - sh) / 2, sh, AMB); }
-    txc(t, "JUST THE TOOL", s.x + s.w / 2, s.y + s.h - 11 * z, z, TXT);
-    if (!slim) { const bool few = W / z < 200; txc(t, few ? "Same alerts either way." : "Same detection. Same alerts.", W / 2, H - 25 * z, z, MID); txc(t, few ? "Change it in Settings." : "Change it any time in Settings.", W / 2, H - 12 * z, z, MID); }
-}
-int askHit(int x, int y, int w, int h) { for (int i = 0; i < 2; i++) { const Box b = half(w, h, i); if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return i; } return -1; }
 }  // namespace Serious
-#endif

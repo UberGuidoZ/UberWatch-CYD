@@ -17,7 +17,7 @@ C6.
 | Flash / PSRAM | 4 MB / none | **16 MB / 32 MB** |
 | USB | CH340 | the P4's own USB-serial-JTAG (USB-C) |
 
-**Status: on the web flasher** from v1.47.0 (BETA until v1.53.0). It runs the whole UI with
+**Status: build it yourself.** It runs the whole UI with
 WiFi and Bluetooth detection. The C6 radio needs our firmware, and the app
 carries it: on the first boot of a Tab5 whose C6 still runs M5Stack's (or any
 other) firmware, a **RADIO UPDATE** screen offers to write it. Tap UPDATE and
@@ -29,19 +29,17 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 
 | | State |
 |---|---|
-| Screen, landscape 1280×720 | Works. 60 fps on a still background, about 19 fps on an animated one |
+| Screen, landscape 1280×720 | Works |
 | Touch | Works. Capacitive, no calibration |
 | WiFi detection | Works, through the C6 |
 | Bluetooth detection | Works, through the C6 |
-| SquachMesh | Built in. The Tab5 hears peers and advertises; a visit on its screen has not been checked yet |
+| UberMesh | Built in. The Tab5 hears peers and advertises; a visit on its screen has not been checked yet |
 | Portrait | Not yet. The picture is locked landscape |
-| SD card | Works, from v1.56.0: SquachWatch Theater films and games from the HD movie pack. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
-| Alley Cat | Built in, no card needed: her alley stretched to fill the screen |
-| Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > SOUND**. Movie and bumper sound is built in but has not been heard on this board yet |
+| SD card | Works. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
+| Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > ALERTS > SOUND**. |
 | Battery, power button | Not driven yet |
-| HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All four pages (SENSING, plus SCOPE, SNEAK and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
+| HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All three pages (SENSING, plus SCOPE and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
 | Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
-| Web flasher | Yes, from v1.47.0 |
 | Radio update | The app updates the C6 itself on first boot (proven on the bench from Espressif's stock 2.12.13; not yet from M5Stack's factory 1.4.1) |
 
 ## Build and flash
@@ -55,8 +53,8 @@ or its installer can break `pio` for every other board:
 PLATFORMIO_CORE_DIR=~/.pioarduino ~/.pioarduino/penv/Scripts/pio.exe run -e tab5
 ```
 
-Flash with `tools/flash_known.py <PORT>`, which reads the board's MAC first and
-refuses anything it does not know. Plug into a **motherboard USB port on the
+Flash with `pio run -e tab5 -t upload --upload-port <PORT>`, from that same
+PlatformIO home. Plug into a **motherboard USB port on the
 back of the PC**: on a front-panel port the Tab5 browned out after about 70
 seconds with the radio sniffing.
 
@@ -94,25 +92,10 @@ and four times the drawing for the same layouts.
 - **TFT_eSPI is kept as a type, not a driver.** Every UI function takes a
   `TFT_eSPI&`, so the class stays; `include/tab5_display.h` makes its bus calls
   inert and `extra_script.py` lets it compile for a chip it has never heard of.
-- **Backgrounds fill the whole 640×360.** Four of them were drawn into
-  buffers sized for the 3.5"'s 480 or the 2.8"'s 320, and left part of the
-  Tab5 bare: the glyph rain and the fire covered the left half, the terminal
-  left its right third and lower half empty, and the toasters were thin on the
-  ground. `src/theme.cpp` now sizes those buffers from `SQW_BG_MAX_W` (640
-  here) and draws twice the toasters, stars and flames (`SQW_BG_DENSITY`).
-  Every other board's backgrounds render pixel-for-pixel the same as before
-  (`sim/bg_before_after.sh`). On the board: terminal 31–44 fps, toasters 24,
-  glyph rain 15, fire 11.
 - **Its own starting sizes.** On a fresh Tab5 the FONTS page starts with
   button labels one step bigger and the counter tiles one step smaller,
   picked by comparing every step on the real screens
-  (`sim/render_tab5_scale.sh`, which renders them with `squachsim-tab5` from
-  `sim/build_tab5_sim.sh`). The owl, the wolf and the snow riders speak in
-  the pets' text size on every board now, so FONTS > PETS moves them too.
-- **Why animated backgrounds are slower:** the cost is the CPU writing into
-  PSRAM while the DSI engine is reading the same memory, about 30 ms for a
-  full 1.8 MB frame. The P4's 2D hardware (the PPA, which scales and rotates)
-  is the next thing to try.
+  (`sim/build_tab5_sim.sh` builds an emulator that draws them).
 
 ## The radio: an ESP32-C6 over SDIO
 
@@ -297,14 +280,13 @@ Evil Twin depends on which channel the Tab5 is on during the emitter's few
 seconds; it was missed once and caught on a rerun.
 
 ### Still to confirm
-- [ ] **A SquachMesh visit** shows on the Tab5's screen (peers never count as
+- [ ] **An UberMesh visit** shows on the Tab5's screen (peers never count as
       catches, so the walk cannot show it)
-- [ ] **Two-board messages** with another SquachWatch
+- [ ] **Two-board messages** with another board
 - [ ] **Soak:** an hour or more with both radios, heap flat, no resets
 - [ ] **A boot with the link down** skips Bluetooth cleanly instead of hanging
 - [ ] **Settings persist** across a power cycle
 
 ## Not done yet
 
-Battery and power button, portrait, the PPA for faster animated
-backgrounds, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)
+Battery and power button, portrait, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)

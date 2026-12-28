@@ -148,7 +148,7 @@ void uiWifiAddMore()  { s_addTop += s_fitAdd; }
 int  uiWifiNetsSelected()      { return s_selected; }
 
 void uiWifiNetsTick(TFT_eSPI& t, uint32_t now) {
-    Theme::pageBackdrop(t, now);
+    Theme::pageGround(t);
     Theme::drawTitleBar(t, ">> WIFI NETWORKS <<");
     Theme::titleStrip(t, "WIFI NETWORKS");
     Theme::bodyFontOn(t);
@@ -239,7 +239,7 @@ void uiWifiAddInit(TFT_eSPI& t) {
 }
 
 void uiWifiAddTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
-    Theme::pageBackdrop(t, now);
+    Theme::pageGround(t);
     Theme::drawTitleBar(t, ">> ADD A NETWORK <<");
     Theme::titleStrip(t, "ADD A NETWORK");
     Theme::bodyFontOn(t);

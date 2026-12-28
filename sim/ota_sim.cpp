@@ -47,7 +47,7 @@ void        boot()                             {}
 void        tick(uint32_t now)                 { if (s_restart && now >= s_restartAt) s_restart = false; }
 const char* takeBootNote(const char**, bool*)  { return nullptr; }
 const char* runningSlot()                      { return "app0"; }
-const char* runningVersion()                   { return "v1.7.1"; }   // reads naturally in the release clip
+const char* runningVersion()                   { return FIRMWARE_VERSION; }
 static char s_avail[16] = "", s_availFrom[13] = "";
 static bool s_availSaid = true;
 void noteAvailable(const char* v, const char* who) {
@@ -193,7 +193,7 @@ static SimSaved s_list[SAVED_MAX] = {
 static uint8_t s_n = 3, s_use = 0;
 bool        hasSaved()  { return s_saved && s_n > 0; }
 bool        bootCheck(uint32_t) { return false; }
-void        setBootWants(bool, bool) {}
+void        setBootWants(bool) {}
 bool        savedPassAt(uint8_t i, char* out, size_t cap) { if (i >= savedCount() || !cap) return false; snprintf(out, cap, "hunter2"); return true; }
 void        forget()    { s_saved = false; s_n = 0; }
 uint8_t     savedCount() {

@@ -6,7 +6,7 @@
 import serial, threading, time, sys, re, json, os
 # The timeline lands beside the repo's ignored bench output.
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'sim', 'out', 'tab5', 'emit_walk.json')
-# Ports: confirm both with tools/flash_known.py --check first (COM15 = Tab5
+# Ports: confirm both first (COM15 = Tab5
 # 30:ed:a0:e3:24:83, COM26 = SquachEmit 88:57:21:2e:e6:e0 on 2026-10-19).
 CATS = ["FLOCK", "AXON", "META", "SKIMMER", "RAVEN", "AIRTAG", "DRONE", "ALPR", "CAMERA",
         "SAMSUNG_TAG", "GOOGLE_TAG", "TILE", "RING", "IBEACON", "EVILTWIN", "HACKER", "SQUACHMESH"]

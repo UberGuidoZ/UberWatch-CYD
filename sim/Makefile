@@ -61,29 +61,19 @@ GPS_FLAG ?= -DCYD_GPS=1
 # CYD_GPS: both binaries are a cyd-gps build. squachsim-live reads its GPS
 # from the NMEA file named by SQUACHSIM_NMEA (sim/gps_sample.nmea is one).
 CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
-            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 $(GPS_FLAG)
+            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 $(GPS_FLAG) \
+            -DFIRMWARE_VERSION='"$(strip $(shell tr -d '\r\n' < $(SIM_DIR)/../version.txt))"'
 
 UI_SRCS  := $(SRC)/theme.cpp \
-            $(SRC)/art_shelf.cpp \
-            $(SRC)/theater.cpp \
-            $(SRC)/alley_bg.cpp \
-            $(SRC)/outfit_pack.cpp \
-            $(SRC)/art_packs.cpp \
-            $(SRC)/alley/alley_cat.cpp \
-            $(SRC)/alley/alley_mode.cpp \
             $(SRC)/gnss.cpp \
-            $(SRC)/squachy.cpp \
+            $(SRC)/board_name.cpp \
+            $(SRC)/brand.cpp \
+            $(SRC)/todo.cpp \
             $(SRC)/squachmesh.cpp \
             $(SRC)/mesh.cpp \
-            $(SRC)/goblin.cpp \
-            $(SRC)/december.cpp \
-            $(SRC)/encounters.cpp \
             $(SRC)/meshmsg.cpp \
-            $(SRC)/emote_script.cpp \
-            $(SRC)/crowd_bench.cpp \
             $(SRC)/meshwords.cpp \
             $(SRC)/meshtalk.cpp \
-            $(SRC)/meshtutor.cpp \
             $(SIM_DIR)/meshcrypto_sim.cpp \
             $(SIM_DIR)/meshsim.cpp \
             $(SRC)/ui_phone.cpp \
@@ -105,48 +95,32 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/clock.cpp \
             $(SRC)/blackbox.cpp \
             $(SRC)/log_index.cpp \
-            $(SRC)/bingo.cpp \
-            $(SRC)/ui_bingo.cpp \
-            $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
             $(SRC)/watch_list.cpp \
             $(SRC)/detection_watch.cpp \
-            $(SRC)/show_memory.cpp \
             $(SRC)/places.cpp \
-            $(SRC)/notices.cpp \
-            $(SRC)/ui_dex.cpp \
-            $(SRC)/ui_cryptid_guide.cpp \
             $(SRC)/detection_info.cpp \
             $(SRC)/info_card.cpp \
             $(SRC)/device_info.cpp \
-            $(SRC)/idle_events.cpp \
             $(SRC)/ui_clear.cpp \
             $(SRC)/ui_power.cpp \
             $(SRC)/ui_light.cpp \
             $(SRC)/status_light.cpp \
-            $(SRC)/pet.cpp \
             $(SRC)/ui_log.cpp \
             $(SRC)/ui_alert.cpp \
-            $(SRC)/alert_skin.cpp \
-            $(SRC)/alert_skin_roles.cpp \
             $(SRC)/tag_ring.cpp \
             $(SRC)/ui_settings.cpp \
             $(SRC)/ui_boot.cpp \
             $(SRC)/ui_colorcheck.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
-            $(SRC)/ui_signal.cpp \
-            $(SRC)/news_feed.cpp \
             $(SRC)/ui_zone.cpp \
-            $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \
             $(SRC)/ui_serious.cpp \
             $(SRC)/ui_spectrum.cpp \
             $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
-            $(SRC)/ui_outfit.cpp \
-            $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/say_hi.cpp $(SRC)/ui_sayhi.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \
@@ -155,7 +129,6 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_squadupdate.cpp \
             $(SRC)/ui_invite.cpp \
             $(SRC)/ui_wifipass.cpp \
-            $(SRC)/ui_sysprops.cpp \
             $(SRC)/ui_wifinets.cpp \
             $(SRC)/ui_myalerts.cpp \
             $(SRC)/my_alerts.cpp \
@@ -213,75 +186,18 @@ LIVE_SRCS := $(SRC)/main.cpp \
              $(SRC)/touch_cal.cpp \
              $(SIM_DIR)/main_live.cpp \
              $(SIM_DIR)/detection_sim.cpp \
-             $(SIM_DIR)/updater_screen_sim.cpp \
+             \
              $(SRC)/clock.cpp
 # -include Arduino.h mirrors what the Arduino build system does for
 # every translation unit: cap_touch.cpp and friends call pinMode/delay
 # without including it themselves and rely on that being implicit.
 LIVE_FLAGS := -include $(SIM_DIR)/Arduino.h -include $(INC)/cyd_user_setup.h \
-              -DSQUACHSIM_SERIAL_IN=1 -DBOOT_SIGNAL=1
+              -DSQUACHSIM_SERIAL_IN=1
 # clock.cpp is compiled again for the live build, the one place Serial reads
 # console lines (SQUACHSIM_SERIAL_IN, sim/Arduino.h). Its console commands
 # name globals that only main.cpp defines, so the one-shot renderer keeps the
 # shared copy, where Serial never has input.
 LIVE_UI_OBJS = $(filter-out $(OBJ_DIR)/ui/clock.o,$(UI_OBJS))
-
-# ---- WebAssembly ----------------------------------------------------
-# The same sources as squachsim-live, compiled for the browser. The port
-# is small only because every platform dependency already lives behind a
-# shim header here: no threads, no sockets, no filesystem, and the
-# framebuffer was already a plain array. main_wasm.cpp swaps the native
-# harness's stdin/stdout protocol for exported functions.
-#
-# Needs emsdk on PATH:  source ~/emsdk/emsdk_env.sh
-WASM_SRCS := $(UI_SRCS) \
-             $(SRC)/main.cpp \
-             $(SRC)/cap_touch.cpp \
-             $(SRC)/touch_cal.cpp \
-             $(SIM_DIR)/main_wasm.cpp \
-             $(SIM_DIR)/detection_sim.cpp \
-             $(SIM_DIR)/updater_screen_sim.cpp \
-             $(SENSE_SRCS)
-WASM_DIR  := web
-WASM_OUT  := $(WASM_DIR)/squachsim.js
-# -Os over -O2: this ships over the wire, and the emulator spends its
-# time waiting on requestAnimationFrame rather than on compute.
-# ALLOW_MEMORY_GROWTH because the frame sprite is allocated at runtime.
-#
-# NOTE: no -sEXPORT_ES6 here, so the output is a CLASSIC script that
-# assigns a global (var SquachSim = ...) and has no ES exports. web/
-# index.html must therefore load it with a plain <script src>, not an
-# `import` -- an import of a file with no exports fails at module link
-# time, so nothing in the page runs and it silently sits on its
-# "booting" placeholder with a black canvas. If you add -sEXPORT_ES6=1,
-# change index.html back to an import in the same commit.
-# -DSQUACH_MESH=1 as the native build has it. It was missing, so the web
-# emulator compiled every SquachMesh screen out and never showed the feature
-# that every shipping board has had since v1.5.23.
-# -DSQUACHSIM_BOOT=1 compiles POCKET MODE in and gives the page sw_boot, so
-# the BOOT button drawn on the board does what the real one does.
-# -DSENSE_CYD_APP=1: HUMAN SENSING, in every board's build since v1.42.0, so
-# here too, on the fake engine in sim/sense_cyd_sim.cpp (DEMO). It was left out
-# while sensing was lab-only and v1.42.0's emulator shipped without it: the
-# web build has to carry every feature the release does.
-# -Os keeps the website's download small; the phone app builds with -O3 for speed.
-WASM_OPT ?= -Os
-WASM_FLAGS := -std=c++17 $(WASM_OPT) -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DSQUACHSIM_BOOT=1 -DSENSE_CYD_APP=1 -DBOOT_SIGNAL=1 \
-              -Wno-unused-parameter \
-              -include $(SIM_DIR)/Arduino.h \
-              -include $(INC)/cyd_user_setup.h \
-              -sALLOW_MEMORY_GROWTH=1 \
-              -sMODULARIZE=1 -sEXPORT_NAME=SquachSim \
-              -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,UTF8ToString,stringToUTF8,lengthBytesUTF8 \
-              -sENVIRONMENT=web,node \
-              --closure 0
-
-# The version the browser emulator's boot screen and console print. A board
-# gets it from extra_script.py (git describe); without it here the emulator
-# said "unknown" and read as a stale build. The release workflow passes the
-# tag it is building.
-WASM_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
-WASM_FLAGS   += -DFIRMWARE_VERSION='"$(WASM_VERSION)"'
 
 BIN      := squachsim
 LIVE_BIN := squachsim-live
@@ -303,7 +219,7 @@ DEPS      := $(UI_OBJS:.o=.d) $(SIM_OBJS:.o=.d) $(LIVE_OBJS:.o=.d) $(SENSE_OBJS:
 # cwd always wins over vpath), then the firmware tree -- so a file here
 # that shared a name with one in src/ would silently shadow it. None do
 # today; the guard keeps it that way.
-vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd $(SRC)/alley
+vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd
 CLASH := $(filter $(notdir $(wildcard $(SIM_DIR)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp)))
 ifneq ($(CLASH),)
 $(error same basename in $(SRC) and $(SIM_DIR), vpath would pick the wrong one: $(CLASH))
@@ -311,75 +227,6 @@ endif
 
 all: $(BIN) $(LIVE_BIN)
 live: $(LIVE_BIN)
-wasm: $(WASM_OUT)
-
-# The T-Deck Plus, for the web page's T-Deck: the same firmware built as the
-# board is (-DTDECK_PLUS, -DSQUACH_LORA), so its LORA page, chats, DMs and
-# keyboard are the real ones. sim/lora_sim.cpp is the radio (a made-up band
-# around Bluff Creek) and sim/gt911_sim.cpp the touch chip. SQUACHSIM leaves
-# out what a browser cannot do: the speaker and POWER OFF (include/sound.h).
-# No BOOT button: the T-Deck's POCKET MODE is not wired on the board either.
-# Its wardrive log is the flash store (wardrive.cpp, WD_FLASH), 16 sectors of
-# RAM here, as on the watch.
-WASM_TDECK_OUT  := $(WASM_DIR)/squachsim-tdeck.js
-WASM_TDECK_SRCS := $(UI_SRCS) $(SRC)/main.cpp $(SRC)/cap_touch.cpp $(SRC)/touch_cal.cpp \
-             $(SRC)/ui_lorahome.cpp $(SRC)/ui_lorasettings.cpp $(SRC)/ui_lorachat.cpp \
-             $(SRC)/lora_profiles.cpp $(SRC)/lora_crypto.cpp $(SRC)/lora_meshtastic.cpp \
-             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp $(SRC)/wardrive.cpp \
-             $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/gt911_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp $(SIM_DIR)/updater_screen_sim.cpp \
-             $(SENSE_SRCS)
-WASM_TDECK_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DTDECK_PLUS=1 -DSQUACH_LORA=1 -DCYD_GPS=1 -DSQW_RING=1 -DSQUACHSIM=1
-
-wasm-tdeck: $(WASM_TDECK_OUT)
-
-$(WASM_TDECK_OUT): $(WASM_TDECK_SRCS) $(wildcard $(SIM_DIR)/*.h) $(wildcard $(INC)/*.h)
-	@command -v em++ >/dev/null || { echo "em++ not found -- run: source ~/emsdk/emsdk_env.sh"; exit 1; }
-	@mkdir -p $(WASM_DIR)
-	em++ $(WASM_TDECK_FLAGS) -sEXPORT_NAME=SquachSimTDeck -o $@ $(WASM_TDECK_SRCS)
-
-# The T-Watch S3 and the Cardputer ADV, built as the boards are, for the
-# page's watch and Cardputer. The watch has its own screens, the crown
-# (sim/XPowersLib.h stands in for its power chip, which reads it) and LoRa
-# listening on the same made-up band as the T-Deck; its touch falls back to
-# the CYD's path here, as its FT6336 does not answer. The Cardputer has no
-# touch at all: its keyboard drives a cursor (sw_cardkey).
-WASM_TWATCH_OUT  := $(WASM_DIR)/squachsim-twatch.js
-WASM_TWATCH_SRCS := $(UI_SRCS) $(SRC)/main.cpp $(SRC)/cap_touch.cpp $(SRC)/touch_cal.cpp \
-             $(SRC)/ui_lorahome.cpp $(SRC)/ui_lorasettings.cpp $(SRC)/ui_lorachat.cpp \
-             $(SRC)/lora_profiles.cpp $(SRC)/lora_crypto.cpp $(SRC)/lora_meshtastic.cpp \
-             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp \
-             $(SRC)/wardrive.cpp $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp $(SIM_DIR)/updater_screen_sim.cpp \
-             $(SENSE_SRCS)
-WASM_TWATCH_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DTWATCH_S3=1 -DSQUACH_LORA=1 -DSQW_RING=1 -DSQUACHSIM=1
-
-wasm-twatch: $(WASM_TWATCH_OUT)
-
-$(WASM_TWATCH_OUT): $(WASM_TWATCH_SRCS) $(wildcard $(SIM_DIR)/*.h) $(wildcard $(INC)/*.h)
-	@command -v em++ >/dev/null || { echo "em++ not found -- run: source ~/emsdk/emsdk_env.sh"; exit 1; }
-	@mkdir -p $(WASM_DIR)
-	em++ $(WASM_TWATCH_FLAGS) -sEXPORT_NAME=SquachSimTWatch -o $@ $(WASM_TWATCH_SRCS)
-
-WASM_CARD_OUT  := $(WASM_DIR)/squachsim-cardputer.js
-WASM_CARD_SRCS := $(WASM_SRCS)
-WASM_CARD_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DCARDPUTER_ADV=1 -DSQW_SMALL=1 -DSQW_RING=1 -DSQUACHSIM=1
-
-wasm-cardputer: $(WASM_CARD_OUT)
-
-$(WASM_CARD_OUT): $(WASM_CARD_SRCS) $(wildcard $(SIM_DIR)/*.h) $(wildcard $(INC)/*.h)
-	@command -v em++ >/dev/null || { echo "em++ not found -- run: source ~/emsdk/emsdk_env.sh"; exit 1; }
-	@mkdir -p $(WASM_DIR)
-	em++ $(WASM_CARD_FLAGS) -sEXPORT_NAME=SquachSimCardputer -o $@ $(WASM_CARD_SRCS)
-
-# Every browser build the web page loads.
-wasm-all: wasm wasm-tdeck wasm-twatch wasm-cardputer
-
-$(WASM_OUT): $(WASM_SRCS) $(wildcard $(SIM_DIR)/*.h) $(wildcard $(INC)/*.h)
-	@command -v em++ >/dev/null || { echo "em++ not found -- run: source ~/emsdk/emsdk_env.sh"; exit 1; }
-	@mkdir -p $(WASM_DIR)
-	em++ $(WASM_FLAGS) -o $@ $(WASM_SRCS)
 
 $(OBJ_DIR)/ui/%.o: %.cpp Makefile
 	@mkdir -p $(dir $@)
@@ -418,6 +265,6 @@ clean:
 	# Leftovers from the old single-shot build, which Apple clang gave
 	# debug bundles; the object build never makes them.
 	rm -rf $(BIN).dSYM $(LIVE_BIN).dSYM
-	rm -rf out .nvs $(WASM_DIR)/squachsim.js $(WASM_DIR)/squachsim.wasm $(WASM_DIR)/squachsim-*.js $(WASM_DIR)/squachsim-*.wasm
+	rm -rf out .nvs
 
-.PHONY: all live wasm shots clean
+.PHONY: all live shots clean

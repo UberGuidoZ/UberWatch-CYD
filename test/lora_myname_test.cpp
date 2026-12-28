@@ -1,6 +1,6 @@
 // The name this board goes by on LoRa -- src/lora_myname.cpp -- on its own:
-// which name goes on the air, the Meshtastic short name rule (SQWT while he is
-// still SQUACHY), and what a typed name is allowed to keep.
+// which name goes on the air, the Meshtastic short name rule (UBER while it is
+// still UBERWATCH), and what a typed name is allowed to keep.
 #include "lora_myname.h"
 #include "lora_profiles.h"
 #include "test_util.h"
@@ -11,37 +11,37 @@ using namespace Lora;
 int main() {
     char s[8];
 
-    suite("The long name: typed, else the nickname, else SQUACHY");
+    suite("The long name: typed, else the nickname, else UBERWATCH");
     {
-        ck("nothing typed, default nickname", !strcmp(MyName::longName("", "SQUACHY"), "SQUACHY"));
-        ck("nothing typed, a named Squachy", !strcmp(MyName::longName("", "BIGFOOT"), "BIGFOOT"));
-        ck("a typed name wins", !strcmp(MyName::longName("RIDGE RUNNER", "BIGFOOT"), "RIDGE RUNNER"));
-        ck("spaces only count as nothing typed", !strcmp(MyName::longName("   ", "BIGFOOT"), "BIGFOOT"));
-        ck("null everywhere is SQUACHY", !strcmp(MyName::longName(nullptr, nullptr), "SQUACHY"));
-        ck("an empty nickname is SQUACHY", !strcmp(MyName::longName("", ""), "SQUACHY"));
+        ck("nothing typed, default nickname", !strcmp(MyName::longName("", "UBERWATCH"), "UBERWATCH"));
+        ck("nothing typed, a named board", !strcmp(MyName::longName("", "NIGHTOWL"), "NIGHTOWL"));
+        ck("a typed name wins", !strcmp(MyName::longName("RIDGE RUNNER", "NIGHTOWL"), "RIDGE RUNNER"));
+        ck("spaces only count as nothing typed", !strcmp(MyName::longName("   ", "NIGHTOWL"), "NIGHTOWL"));
+        ck("null everywhere is UBERWATCH", !strcmp(MyName::longName(nullptr, nullptr), "UBERWATCH"));
+        ck("an empty nickname is UBERWATCH", !strcmp(MyName::longName("", ""), "UBERWATCH"));
     }
 
     suite("The short name: the rule announceIfDue always used");
     {
-        MyName::shortName("", "SQUACHY", s, sizeof s);
-        ck("SQUACHY goes as SQWT", !strcmp(s, "SQWT"));
-        MyName::shortName(nullptr, "BIGFOOT", s, sizeof s);
-        ck("any other name: its first four", !strcmp(s, "BIGF"));
+        MyName::shortName("", "UBERWATCH", s, sizeof s);
+        ck("UBERWATCH goes as UBER", !strcmp(s, "UBER"));
+        MyName::shortName(nullptr, "NIGHTOWL", s, sizeof s);
+        ck("any other name: its first four", !strcmp(s, "NIGH"));
         MyName::shortName("", "YO", s, sizeof s);
         ck("a short name is kept whole", !strcmp(s, "YO"));
         MyName::shortName("", "ABC DEF", s, sizeof s);
         ck("a cut that ends on a space drops it", !strcmp(s, "ABC"));
-        MyName::shortName("YETI", "SQUACHY", s, sizeof s);
-        ck("a typed short name wins over SQWT", !strcmp(s, "YETI"));
-        MyName::shortName("SASQUATCH", "BIGFOOT", s, sizeof s);
-        ck("a typed short name is cut to four", !strcmp(s, "SASQ"));
-        MyName::shortName("  ", "BIGFOOT", s, sizeof s);
-        ck("spaces only is nothing typed", !strcmp(s, "BIGF"));
+        MyName::shortName("RAVN", "UBERWATCH", s, sizeof s);
+        ck("a typed short name wins over UBER", !strcmp(s, "RAVN"));
+        MyName::shortName("SENTINEL", "NIGHTOWL", s, sizeof s);
+        ck("a typed short name is cut to four", !strcmp(s, "SENT"));
+        MyName::shortName("  ", "NIGHTOWL", s, sizeof s);
+        ck("spaces only is nothing typed", !strcmp(s, "NIGH"));
         MyName::shortName("", nullptr, s, sizeof s);
-        ck("no long name at all is SQWT", !strcmp(s, "SQWT"));
+        ck("no long name at all is UBER", !strcmp(s, "UBER"));
         char tiny[3];
-        MyName::shortName("", "BIGFOOT", tiny, sizeof tiny);
-        ck("a small buffer is never overrun", !strcmp(tiny, "BI"));
+        MyName::shortName("", "NIGHTOWL", tiny, sizeof tiny);
+        ck("a small buffer is never overrun", !strcmp(tiny, "NI"));
     }
 
     suite("What a typed name keeps");
@@ -49,16 +49,16 @@ int main() {
         char n[40];
         strcpy(n, "  Ridge Runner  ");
         ck("spaces trimmed both ends", MyName::clean(n, MyName::NAME_LEN) == 12 && !strcmp(n, "Ridge Runner"));
-        strcpy(n, "YETI: HQ");
-        ck("no colon (MeshCore splits on it)", MyName::clean(n, MyName::NAME_LEN) == 7 && !strcmp(n, "YETI HQ"));
+        strcpy(n, "RAVN: HQ");
+        ck("no colon (MeshCore splits on it)", MyName::clean(n, MyName::NAME_LEN) == 7 && !strcmp(n, "RAVN HQ"));
         strcpy(n, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123");
         ck("cut to twenty-four", MyName::clean(n, MyName::NAME_LEN) == 24 && strlen(n) == 24);
         strcpy(n, "   ");
         ck("spaces only is empty (the default)", MyName::clean(n, MyName::NAME_LEN) == 0 && n[0] == '\0');
         strcpy(n, "A\tB\x7f" "C");
         ck("control characters dropped", MyName::clean(n, MyName::NAME_LEN) == 3 && !strcmp(n, "ABC"));
-        strcpy(n, "SASQUATCH");
-        ck("a short name is cut to four", MyName::clean(n, MyName::SHORT_LEN) == 4 && !strcmp(n, "SASQ"));
+        strcpy(n, "SENTINEL");
+        ck("a short name is cut to four", MyName::clean(n, MyName::SHORT_LEN) == 4 && !strcmp(n, "SENT"));
     }
 
     suite("MESHTASTIC PRESET: found by name in either band plan");

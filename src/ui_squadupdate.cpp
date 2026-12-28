@@ -118,9 +118,9 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     if (s_shareIdx < 0)        s_share = false;   // nothing to share: the row cannot be on
     else if (!s_shareSet)      s_share = true;    // the scan found one: on, until said otherwise
     const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
+    Theme::pageGround(t);
     { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, geom(t).sendY - (Theme::compact() ? 3 : 6) - top); }
-    Theme::titleStrip(t, "UPDATE SQUAD");
+    Theme::titleStrip(t, "UPDATE UBERMESH");
     const Geom g = geom(t);
     Theme::bodyFontOn(t);
     int y = Theme::compact() ? 23 : Theme::LIST_TOP + Theme::listHeadingH() + 4;
@@ -128,9 +128,9 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     char buf[48];
 
     if (!s_sent) {
-        line(t, y, Theme::WHITE, "Tells every SquachWatch in range with");
+        line(t, y, Theme::WHITE, "Tells every board in range with");
         y += step;
-        snprintf(buf, sizeof buf, "your phrase to update to %s,", OtaCore::runningVersion());
+        snprintf(buf, sizeof buf, "your phrase to get %s,", OtaCore::runningVersion());
         line(t, y, Theme::WHITE, buf);
         y += step;
         line(t, y, Theme::WHITE, "the version this one runs.");

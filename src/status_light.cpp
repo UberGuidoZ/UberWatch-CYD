@@ -234,42 +234,8 @@ static Want fromRgb565(uint16_t c, uint16_t level) {
 
 static Want white(uint16_t level) { Want w = { 255, 255, 255, level }; return w; }
 
-// Boring mode keeps the patterns and drops the colour, same spirit as the
-// rest of it.
-static Want tinted(uint16_t c, uint16_t level) {
-    return Settings::boringMode() ? white(level) : fromRgb565(c, level);
-}
+static Want tinted(uint16_t c, uint16_t level) { return fromRgb565(c, level); }
 
-static Want idleColour(uint16_t level) {
-#if defined(ZLX_ESP32_2)
-    // On the ZLX, the old colour selector represents idle LED intensity.
-    // Index 0 = 100%, index 10 = 0%.
-    static const uint8_t IDLE_LEVEL_PERCENT[11] = {
-        100, 90, 80, 70, 60, 50,
-         40, 30, 20, 10,  0
-    };
-    const uint8_t ix = Settings::lightColor() < 11
-        ? Settings::lightColor()
-        : 0;
-    const uint16_t adjusted =
-        (uint16_t)(((uint32_t)level * IDLE_LEVEL_PERCENT[ix] + 50u) / 100u);
-    return white(adjusted);
-#else
-    // Original RGB-board behaviour: select a theme, fixed or background colour.
-    if (Settings::boringMode()) return white(level);
-    const uint8_t ix = Settings::lightColor();
-    if (ix == 10) {
-        const uint8_t bg = (uint8_t)Settings::background();
-        if (bg < 12) { Want w = { BG_COLOR[bg][0], BG_COLOR[bg][1], BG_COLOR[bg][2], level }; return w; }
-    }
-    // BLACKLIGHT: the blue chip alone, the shortest light this LED has, for
-    // fluorescent plastic. BLUE's touch of green looks nicer and glows less.
-    if (ix == 11) { Want w = { 0, 0, 255, level }; return w; }
-    if (ix == 0 || ix >= 10) return fromRgb565(Theme::PURPLE, level);
-    Want w = { FIXED[ix][0], FIXED[ix][1], FIXED[ix][2], level };
-    return w;
-#endif
-}
 
 // Rungs 4 to 6 of the ladder: what shows once nothing louder is happening.
 static Want lower(uint32_t now, const Context& c) {
@@ -282,33 +248,15 @@ static Want lower(uint32_t now, const Context& c) {
         if (now - s_visitAt < VISIT_MS) return tinted(Theme::GREEN, 255);
         s_visitOn = false;
     }
-    if (Settings::boringMode() || c.screenDark) return idleColour(0);
-    uint16_t level = 0;
-    switch (Settings::lightIdle()) {
-        case 1: {
-            // Half the cap at the peak and a third of that in the trough:
-            // it breathes, it never goes out. Cosine so the turn-arounds are
-            // soft, gamma below so the low end does not step. Six seconds a
-            // breath; four read as panting.
-            const float ph = (float)(now % BREATHE_MS) / (float)BREATHE_MS;
-            const float b  = 0.5f - 0.5f * cosf(ph * 6.2831853f);
-            level = (uint16_t)(128.0f * (0.35f + 0.65f * b));
-            break;
-        }
-        case 2: level = 128; break;
-        default: level = 0; break;
-    }
-    if (c.screenDimmed) level /= 2;
-    return idleColour(level);
+    (void)c;
+    return white(0);      // dark while nothing is happening
 }
 
-// 1 red, 2 blue, 0 dark. Without colour (TERMINAL MODE, a one-colour light)
-// it is on and off.
+// 1 red, 2 blue, 0 dark. A one-colour light is on and off.
 static Want cop(uint8_t side) {
 #if STATUS_LIGHT_HW == 3
     return white(side == 1 ? 255 : 0);
 #else
-    if (Settings::boringMode()) return white(side == 1 ? 255 : 0);
     Want w = { (uint8_t)(side == 1 ? 255 : 0), 0, (uint8_t)(side == 2 ? 255 : 0), 255 };
     return w;
 #endif

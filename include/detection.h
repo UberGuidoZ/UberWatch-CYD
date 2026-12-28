@@ -2,7 +2,6 @@
 #pragma once
 #if SQUACH_MESH
 #include "squachmesh.h"
-#include "goblin.h"
 #endif
 #include "state.h"
 #include "sd_log.h"
@@ -147,9 +146,6 @@ namespace Mesh {
     // The visitor, or nullptr. Goes stale on its own if the peer walks away.
     const SquachMesh::Peer* peer();
     const uint8_t*          peerMac();
-    // A goblin from Network Goblin Scout in range (goblin.h), or nullptr. One
-    // at a time, the first heard; stale like a peer. Never a detection.
-    const Goblin::Visitor*  goblin();
     // How many SquachWatches have been heard in the last twenty seconds (PEER_STALE_MS) --
     // the visitor and everybody else. For the small "+2" beside him.
     uint8_t                 squadCount(uint32_t now);
@@ -339,7 +335,7 @@ public:
     // itself doesn't match anything (e.g. an Axon/Flock unit in pairing
     // mode, running on a WiFi module OUI we don't otherwise recognize).
     // `pwnagotchi` says the SSID field is carrying a pwnagotchi's own name
-    // rather than a network name -- see pwnagotchiName(). It travels as a
+    // rather than a network name -- see pwnagotchiRead(). It travels as a
     // flag instead of being re-derived in processWiFiQ() because the JSON
     // it came from is in the frame, and the frame is gone by then.
     void IRAM_ATTR postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,

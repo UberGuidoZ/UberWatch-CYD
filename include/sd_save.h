@@ -8,9 +8,9 @@
 //
 // One file per board, named for a hash of its chip, so a card can go round
 // several of them:
-//   /squachwatch-save-XXXXXX.sav    the newest
-//   /squachwatch-save-XXXXXX.old    the one before it
-//   /squachwatch-save-XXXXXX.keep   START FRESH was the answer: put aside
+//   /uberwatch-save-XXXXXX.sav    the newest
+//   /uberwatch-save-XXXXXX.old    the one before it
+//   /uberwatch-save-XXXXXX.keep   START FRESH was the answer: put aside
 // The PIN's wipe takes every one of them (SdLog::wipe).
 #pragma once
 #include <stdint.h>
@@ -18,7 +18,7 @@
 
 // A board with a card slot. The old two-slot CYD build is only a stepping
 // stone and gets nothing new.
-#if !defined(SQW_STEPPING_STONE) && !defined(SQW_UPDATER) && !defined(TWATCH_S3) && !defined(CROWPANEL7) && !defined(CROWPANEL_P4) && \
+#if !defined(TWATCH_S3) && !defined(CROWPANEL7) && !defined(CROWPANEL_P4) && \
     (!defined(SQW_SMALL) || defined(CARDPUTER_ADV))
 #define SQW_SD_SAVE 1
 #else

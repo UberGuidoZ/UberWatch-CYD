@@ -37,8 +37,8 @@ serial console, and getting this wrong costs an hour.
 
 This build sets `ARDUINO_USB_CDC_ON_BOOT=0`, so `Serial` is UART0 on GPIO
 11/12, which is the **CH340** port. That is the port most people plug into (it
-is the one that enumerates as a COM port with the CH340 driver) and the one the
-web flasher talks to. Plugged into the *native* port instead, the board runs
+is the one that enumerates as a COM port with the CH340 driver) and the one
+to flash through. Plugged into the *native* port instead, the board runs
 perfectly and prints nothing at all, which is indistinguishable from a board
 that failed to boot.
 
@@ -59,8 +59,7 @@ esptool --port COM5 --baud 460800 --chip esp32c5 write-flash \
 
 `firmware.factory.bin` is those same four padded into one contiguous image
 from 0x0, so it also covers **0x9000–0xe000, which is NVS**. Flashing it wipes
-settings, the touch calibration, the PIN and its duress twin, mesh pairings and
-Squachy's stats. The symptom is the board running the five-target calibration
+settings, the touch calibration, the PIN and its duress twin, and mesh pairings. The symptom is the board running the five-target calibration
 again as though it were brand new, which reads as "the calibration did not
 save" rather than as "the flash erased it". The four-part write leaves the gap
 alone and settings survive.
@@ -82,7 +81,7 @@ for the raw shared-bus touch path rather than the classic CYD's.
 
 Speaker: the **SPEAK** socket is driven by an amplifier on GPIO26. A small
 8 ohm speaker (0.5 to 2 W) plugs straight in. Sound is off until you turn it on
-in Settings, under **SOUND**.
+in Settings > ALERTS > **SOUND**.
 
 RGB LED: one WS2812 on GPIO27 (GRB). I²C is on 8/9. The GPS header is a
 low-power UART on 4/5.
@@ -114,7 +113,7 @@ that has been busy lately, plus two quiet ones in turn, so a new access point
 turns up within a few sweeps. A slice never runs past 1.5 s, so 2.4 GHz keeps
 about three quarters of the radio's time. Which 5 GHz channels it may tune is
 up to the radio's country setting, and the boot log says how many it accepted.
-5 GHz channels are shown on screen, and **WIFI BANDS** in Settings switches
+5 GHz channels are shown on screen, and Settings > WIFI > **WIFI BANDS** switches
 between `2.4+5` (the default) and `2.4`.
 
 **Still unused: 802.15.4.** The chip can hear Zigbee/Thread traffic; nothing in
@@ -123,7 +122,7 @@ the firmware listens for it yet.
 ## Validation
 
 A box under "Confirmed on the board" is only ticked from the board itself.
-It is on the web flasher. HUMAN SENSING is not on the ESP32-C5
+HUMAN SENSING is not on the ESP32-C5
 boards yet.
 
 ### Built, not yet run on hardware
@@ -138,7 +137,7 @@ Flashed and captured over the CH340 port on 2026-09-28.
 
 - [x] **esptool identifies it**: `ESP32-C5 (revision v1.0)`, 16MB flash,
       "Wi-Fi 6 (dual-band), BT 5 (LE), IEEE802.15.4, Single Core + LP Core"
-- [x] **Boots**, and prints the SquachWatch banner on the CH340 port
+- [x] **Boots**, and prints its banner on the CH340 port
 - [x] **PSRAM works**: `PSRAM found: yes (8388608 bytes)`. Worth stating
       explicitly because the bootloader prints
       `E MSPI Timing: Failed to allocate dummy cacheline for PSRAM memory barrier!`
@@ -210,11 +209,11 @@ Ordered so that a failure early explains the failures after it.
 - [ ] **A real detection fires.** Per [BUILD.md](BUILD.md): any BLE device
       named `HC-05`/`HC-06` trips `SKIMMER`; walking past a Ring/Wyze/Nest/Eufy
       camera trips `CAMERA`; an AirTag trips `AIRTAG`.
-- [ ] **SD card**: a FAT32 card gets `squachwatch-<day>.log` written to it
+- [ ] **SD card**: a FAT32 card gets `uberwatch-<day>.log` written to it
       (proves SD on the shared display bus)
 - [ ] **Settings persist** across a power cycle (proves the 16 MB partition
       table kept NVS where the bootloader expects it)
-- [ ] **SquachMesh**: two boards see each other. Needs a second device.
+- [ ] **UberMesh**: two boards see each other. Needs a second device.
 - [ ] **OTA**: an update applies and the board still boots (proves both 6 MB
       app slots and the ported ECDSA signature check)
 - [ ] **Soak**: left running for an hour without a reset or a heap collapse

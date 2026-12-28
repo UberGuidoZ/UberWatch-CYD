@@ -5,14 +5,14 @@
 // 240x240, 240x135 and 640x360 are the other boards'. On the 320x240 panel:
 //
 //   title bar     the gear (back to Settings), LIVE, channel and readings a second
-//   SPECTRUM.EXE  how fast the channel's shape changes, 0-2.5 Hz across: the
+//   SPECTRUM      how fast the channel's shape changes, 0-2.5 Hz across: the
 //                 newest spectrum on top and the last ~11 s sliding down below it
 //   tiles         NOW / FLOOR / PEAK / MARGIN over the last 80 s
-//   MOTION.EXE    the last 30 s: glyph rain from the traffic, the score fill and
+//   MOVEMENT      the last 30 s: glyph rain from the traffic, the score fill and
 //                 trace, the marching MOTION line, peaks, the value now
-//   banner        CLEAR / PRESENCE / PLEASE STAND BY in Bangers, the presence
-//                 hold ring, Squachy reacting; ADD WIFI (tap) with none saved
-//   buttons       [ BACK ] Settings, [ RECAL ], [ OFF ] back to the detector
+//   banner        ALL QUIET / MOVEMENT! / JUST MOVED / SITTING STILL, and who
+//                 came by last and when under it; ADD WIFI (tap) with none saved
+//   buttons       [ BACK ] Settings, [ CALIBRATE ], [ SLEEP ]
 //
 // One radio path, the router answering the CYD's pings, so there is no list of
 // paths: the room goes to the two windows.
@@ -22,8 +22,9 @@
 #include "sense_store.h"
 #include "sense_cyd.h"
 #include "settings.h"
+#include "clock.h"
 #include "theme.h"
-#include "squachy.h"
+#include "row_pen.h"
 #if SENSE_RICH
 #include "sense_vitals.h"
 #if defined(TAB5)
@@ -43,10 +44,17 @@ const int      STRIP_SPAN  = 300;     // 30 s at 10 statuses a second
 
 uint32_t s_enterMs = 0, s_lastMs = 0;
 #if SENSE_RICH
-uint8_t s_page = 0;   // 0 SENSING, 1 SCOPE, 2 SNEAK, 3 VITALS
+uint8_t s_page = 0;   // 0 SENSING, 1 SCOPE, 2 VITALS
 #endif
 const char* s_lastWord = nullptr;
 uint32_t s_wordAt = 0;
+
+// The SPECTRUM screen's reds, in whole steps of the frame's own 8-bit colour.
+// Colours only: what this screen draws, and how long it takes, is as it was,
+// because the pings the sensing lives on go out between its frames.
+constexpr uint16_t lvl(int r, int g, int b) { return (uint16_t)(((r * 31 / 7) << 11) | ((g * 63 / 7) << 5) | (b * 31 / 3)); }
+constexpr uint16_t H_PAN = lvl(1, 0, 0), H_KEY = lvl(2, 0, 0), H_LINE = lvl(3, 0, 0), H_MID = lvl(5, 0, 0), H_PURE = lvl(7, 0, 0),
+                   H_RED = lvl(7, 1, 0), H_GLOW = lvl(7, 3, 1), H_MUTE = lvl(6, 2, 1), H_TXT = lvl(7, 7, 3);
 
 inline uint16_t mixc(uint16_t a, uint16_t b, int t256) { if (t256 < 0) t256 = 0; if (t256 > 256) t256 = 256; return Theme::blend(a, b, (uint16_t)t256); }
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -69,7 +77,7 @@ void textT(TFT_eSPI& t, int x, int y, const char* s, uint16_t fg, uint8_t size, 
 }
 // The banner's line beside the headline, in the 16 px body font (font 2): the
 // 6x8 system font looked wrong there next to Bangers. A line too long to clear
-// Squachy at `right` falls back to the small font.
+// `right` falls back to the small font.
 void subLine(TFT_eSPI& t, int x, int midY, const char* s, uint16_t fg, int right) {
     t.setTextWrap(false); t.setTextSize(1); t.setTextColor(fg);
     t.setTextFont(2);
@@ -77,19 +85,20 @@ void subLine(TFT_eSPI& t, int x, int midY, const char* s, uint16_t fg, int right
     t.setTextFont(1);
     t.setCursor(x, midY - 4); t.print(s);
 }
+#if SENSE_RICH
 // size: 0 Bangers LG, 1 Bangers MD, 2 the built-in font at double size,
 // outlined, for a banner too short for Bangers.
 void headline(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, int glitch, uint8_t size = 1) {
     if (size >= 2) {
-        if (glitch > 0) { textT(t, x - glitch, y, s, Theme::CYAN, 2); textT(t, x + glitch, y + 1, s, Theme::PINK, 2); }
+        if (glitch > 0) { textT(t, x - glitch, y, s, H_MID, 2); textT(t, x + glitch, y + 1, s, H_KEY, 2); }
         for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (dx || dy) textT(t, x + dx, y + dy, s, Theme::BLACK, 2);
         textT(t, x, y, s, col, 2);
         return;
     }
     const Theme::BangersSize bs = size == 0 ? Theme::BangersSize::LG : Theme::BangersSize::MD;
     if (glitch > 0) {
-        Theme::drawBangersText(t, x - glitch, y, s, Theme::CYAN, bs);
-        Theme::drawBangersText(t, x + glitch, y + 1, s, Theme::PINK, bs);
+        Theme::drawBangersText(t, x - glitch, y, s, H_MID, bs);
+        Theme::drawBangersText(t, x + glitch, y + 1, s, H_KEY, bs);
     }
     Theme::drawBangersOutline(t, x, y, s, Theme::BLACK, bs, 2);
     Theme::drawBangersText(t, x, y, s, col, bs);
@@ -98,6 +107,7 @@ int headlineWidth(const char* s, uint8_t size) {
     if (size >= 2) return (int)strlen(s) * 12;
     return Theme::bangersTextWidth(s, size == 0 ? Theme::BangersSize::LG : Theme::BangersSize::MD);
 }
+#endif
 void arc(TFT_eSPI& t, int cx, int cy, int r, float a0, float a1, uint16_t col, int thick = 1) {
     if (a1 < a0) return;
     const int steps = 8 + (int)((a1 - a0) * r / 5);
@@ -115,44 +125,33 @@ void osWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* name, uint16_
     t.fillRect(x, y, w, h, body);
     for (int i = 0; i < w; i++) {
         const int f = i * 512 / w;
-        const uint16_t c = f < 256 ? mixc(Theme::PURPLE, Theme::CYAN, f) : mixc(Theme::CYAN, Theme::PINK, f - 256);
-        t.drawFastVLine(x + i, y, 9, mixc(Theme::BG, c, 150));
+        const uint16_t c = f < 256 ? mixc(H_PAN, H_MID, f) : mixc(H_MID, H_PAN, f - 256);
+        t.drawFastVLine(x + i, y, 9, c);
     }
     textT(t, x + 3, y + 1, name, Theme::WHITE, 1);
-    t.drawRect(x, y, w, h, Theme::PURPLE);
-    t.fillRect(x + w - 8, y + 2, 5, 5, Theme::BG); t.drawRect(x + w - 8, y + 2, 5, 5, Theme::WHITE);
+    t.drawRect(x, y, w, h, H_LINE);
+    t.fillRect(x + w - 8, y + 2, 5, 5, Theme::BG); t.drawRect(x + w - 8, y + 2, 5, 5, H_GLOW);
 }
 
-struct Startle {   // a startle is a moment, not a state
-    uint32_t lastMotion = 0, until = 0, lastFire = 0; bool was = false, fired = false;
-    bool operator()(uint32_t now, bool motion) {
-        if (motion && !was && (!lastMotion || now - lastMotion > 20000) && (!fired || now - lastFire > 30000)) {
-            until = now + 1200; lastFire = now; fired = true;
-        }
-        if (motion) lastMotion = now;
-        was = motion;
-        return (int32_t)(until - now) > 0;
-    }
-};
-
 // The router keeps one name, picked from its address.
-const char* const CRYPTIDS[16] = { "HEFFER", "ROCKO", "KRUMM", "GROMBLE", "ICKIS", "OBLINA", "STIMPY", "HELGA",
-                                   "ARTIE", "DOUG", "DOGMEAT", "CODSWORTH", "VAULT BOY", "DEATHCLAW", "MR HANDY", "BRAHMIN" };
+const char* const CRYPTIDS[16] = { "ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT", "GOLF", "HOTEL",
+                                   "INDIA", "JULIETT", "KILO", "LIMA", "MIKE", "OSCAR", "ROMEO", "TANGO" };
 inline bool routerHot(const SenseStore::Router& p) { return p.live && p.score >= MOTION_LINE && p.cal >= 100; }
 
 struct Word { const char* w; uint16_t c; char sub[44]; };
+void span(char* o, size_t n, uint32_t ms) { const unsigned long s = ms / 1000; snprintf(o, n, s < 100 ? "%lu s" : s < 5940 ? "%lu min" : "%lu h", s < 100 ? (s ? s : 1) : s < 5940 ? s / 60 : s / 3600); }
 Word stateWord(uint32_t now) {
     Word r; r.sub[0] = 0;
     const SenseReport& s = SenseStore::last();
     const char* net = senseCydNetwork();
 #if defined(TAB5)
-    if (!Tab5Radio::senseCapable()) { r.w = "UPDATE RADIO"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "reopen HUMAN SENSING to update"); return r; }
+    if (!Tab5Radio::senseCapable()) { r.w = "UPDATE RADIO"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "reopen HUMAN SENSING to update"); return r; }
 #endif
-    if (!net[0]) { r.w = "ADD WIFI"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "tap here to save a network"); }
-    else if (!SenseStore::heard()) { r.w = "STARTING"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "waking the radio"); }
-    else if (!SenseStore::fresh(now)) { r.w = "RADIO LOST"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "nothing for %lu s", (unsigned long)((now - SenseStore::lastAt()) / 1000)); }
+    if (!net[0]) { r.w = "ADD WIFI"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "tap here to save a network"); }
+    else if (!SenseStore::heard()) { r.w = "STARTING"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "waking the radio"); }
+    else if (!SenseStore::fresh(now)) { r.w = "RADIO LOST"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "nothing for %lu s", (unsigned long)((now - SenseStore::lastAt()) / 1000)); }
     else if (!senseModeLive(s.mode)) {
-        r.w = "JOINING"; r.c = Theme::AMBER;
+        r.w = "JOINING"; r.c = H_GLOW;
         const char* shown = Settings::privacyMode() ? "a saved network" : net;   // Privacy Mode: no name
         // The driver's reason in words. A refused board waits, longer each
         // time, so the screen says so instead of looking stuck.
@@ -167,22 +166,43 @@ Word stateWord(uint32_t now) {
         else if (why) snprintf(r.sub, sizeof r.sub, "%.24s (code %u)", shown, (unsigned)why);
         else snprintf(r.sub, sizeof r.sub, "%.32s", shown);
     }
-    else if (s.state == SENSE_STATE_CAL) { r.w = "PLEASE STAND BY"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "calibrating %u%%", (unsigned)s.cal); }
-    else if (s.state == SENSE_STATE_LOWDATA) { r.w = "LOW SIGNAL"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "too little from the router"); }
-    else if (s.presence) {
-        r.w = "PRESENCE"; r.c = Theme::VAPOR_PINK;
+    else if (s.state == SENSE_STATE_CAL) { r.w = "PLEASE STAND BY"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "learning the room, %u%%", (unsigned)s.cal); }
+    else if (s.state == SENSE_STATE_LOWDATA) { r.w = "LOW SIGNAL"; r.c = H_GLOW; snprintf(r.sub, sizeof r.sub, "too little from the router"); }
+    else {
         const uint32_t since = SenseStore::sinceMotion(now);
-        if (s.state == SENSE_STATE_MOTION || since < 1500) snprintf(r.sub, sizeof r.sub, "something is moving");
-        else if (since != UINT32_MAX) snprintf(r.sub, sizeof r.sub, "last movement %lu s ago", (unsigned long)(since / 1000));
-        else snprintf(r.sub, sizeof r.sub, "holding after movement");
-    } else { r.w = "CLEAR"; r.c = Theme::GREEN; snprintf(r.sub, sizeof r.sub, "the room is still"); }
+        SenseStore::Event e; const bool any = SenseStore::events(&e, 1) != 0;
+        char a[14], b[14];
+        if (s.state == SENSE_STATE_MOTION || since < 1500) {
+            r.w = "MOVEMENT!"; r.c = H_RED;
+            span(a, sizeof a, any ? e.ms : 0); snprintf(r.sub, sizeof r.sub, "for %s so far", a);
+        } else if (s.presence) {
+            const bool sat = since >= HOLD_MS;
+            r.w = sat ? "SITTING STILL" : "JUST MOVED"; r.c = sat ? H_GLOW : H_RED;
+            if (since == UINT32_MAX) snprintf(r.sub, sizeof r.sub, "somebody is here");
+            else { span(a, sizeof a, since); snprintf(r.sub, sizeof r.sub, sat ? "last moved %s ago" : "%s ago", a); }
+        } else {
+            r.w = "ALL QUIET"; r.c = H_TXT;
+            if (!any) snprintf(r.sub, sizeof r.sub, "nobody yet");
+            else {   // walk back in, and see who came by
+                if (Clock::trusted()) Clock::formatStamp(e.at, b, sizeof b); else { span(a, sizeof a, now - e.at); snprintf(b, sizeof b, "%s ago", a); }
+                span(a, sizeof a, e.ms); snprintf(r.sub, sizeof r.sub, "last seen %s, for %s", b, a);
+            }
+        }
+    }
     return r;
 }
+const Word& wordNow(uint32_t now) {   // the tiles and the banner both ask, every frame
+    static Word w; static uint32_t at = 0;
+    if (!at || at != now) { w = stateWord(now); at = now; }
+    return w;
+}
+#if SENSE_RICH
 int glitchFor(const Word& w, uint32_t now) {
     if (w.w != s_lastWord) { s_lastWord = w.w; s_wordAt = now; }
     const uint32_t age = now - s_wordAt;
     return age < 420 ? (int)(4 - age / 105) : 0;
 }
+#endif
 
 struct Tiles { int now, floor, peak, margin; };
 Tiles tiles() {
@@ -212,31 +232,31 @@ enum : uint8_t { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN };
 enum : uint8_t { HEAD_LG, HEAD_MD, HEAD_SM };
 struct Lay {
     int16_t w, h;                                        // the panel it is for
-    int16_t spX, spY, spW, spH; uint8_t spTop, spRowH;   // SPECTRUM.EXE: newest bars' height, waterfall row height
+    int16_t spX, spY, spW, spH; uint8_t spTop, spRowH;   // SPECTRUM: newest bars' height, waterfall row height
     int16_t tlX, tlY, tlW, tlH; uint8_t tlCols, tlRows, tlGap, tlKey, tlVal, tlN, tlWhich[4];
-    int16_t stX, stY, stW, stH; bool stRain;             // MOTION.EXE
-    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSquachy, bnSub; float bnSq;
+    int16_t stX, stY, stW, stH; bool stRain;             // MOVEMENT
+    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSub;
     bool btOn; uint8_t btH, btLabel;                     // the button bar
 };
 const Lay LAYS[] = {
-    { 320, 240,   2, 22,  98, 153, 22, 1,  103, 22, 213, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      103, 59, 215, 116, true,   2, 178, 316, 34, HEAD_MD, true,  true,  0.42f,  true,  20, 1 },
-    { 400, 240,   2, 22, 130, 153, 22, 1,  135, 22, 263, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 59, 263, 116, true,   2, 178, 396, 34, HEAD_MD, true,  true,  0.42f,  true,  20, 1 },
-    { 480, 320,   2, 22, 130, 224, 30, 2,  135, 22, 343, 42, 4, 1, 4, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 68, 343, 178, true,   2, 250, 476, 40, HEAD_LG, true,  true,  0.55f,  true,  22, 2 },
-    { 240, 240,   2, 22,  66, 154, 18, 1,   71, 22, 167, 30, 2, 1, 3, 1, 2, 2, { TL_NOW, TL_MARGIN },
-       71, 55, 167, 121, true,   2, 178, 236, 32, HEAD_MD, true,  false, 0.36f,  true,  20, 1 },
+    { 320, 240,   2, 22,  98, 137, 22, 1,  103, 22, 213, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      103, 59, 215, 100, true,   2, 162, 316, 50, HEAD_MD, true,  true,  20, 1 },
+    { 400, 240,   2, 22, 130, 137, 22, 1,  135, 22, 263, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      135, 59, 263, 100, true,   2, 162, 396, 50, HEAD_MD, true,  true,  20, 1 },
+    { 480, 320,   2, 22, 130, 208, 30, 2,  135, 22, 343, 42, 4, 1, 4, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      135, 68, 343, 162, true,   2, 234, 476, 56, HEAD_LG, true,  true,  22, 2 },
+    { 240, 240,   2, 22,  66, 135, 18, 1,   71, 22, 167, 30, 2, 1, 3, 1, 2, 2, { TL_NOW, TL_MARGIN },
+       71, 55, 167, 102, true,   2, 159, 236, 51, HEAD_MD, true,   true,  20, 1 },
     { 240, 135,   2, 22,  66,  87, 14, 1,   71, 22, 167, 20, 2, 1, 3, 1, 1, 2, { TL_NOW, TL_MARGIN },
-       71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false, false, 0.30f,  false, 16, 1 },
-    { 640, 360,   2, 22, 196, 264, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      202, 76, 436, 210, true,   2, 290, 636, 40, HEAD_LG, true,  true,  0.60f,  true,  22, 2 },
+       71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false,  false, 16, 1 },
+    { 640, 360,   2, 22, 196, 248, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      202, 76, 436, 194, true,   2, 274, 636, 56, HEAD_LG, true,  true,  22, 2 },
     // Upright 2.4/2.8in (#133). The AWOK has no rotate button and its touch is
     // calibrated upright only, so "turn the board sideways" left it stuck. The
     // 240x240 row with the extra 80 px given to the spectrum, all four tiles
     // and a taller banner.
     { 240, 320,   2, 22,  66, 204, 22, 1,   71, 22, 167, 62, 2, 2, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,  false, 0.42f,  true,  28, 1 },
+       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,   true,  28, 1 },
 };
 // A panel with its own row is drawn as it is, upright or not.
 bool hasRow(int w, int h) {
@@ -267,7 +287,7 @@ Bar barGeom(int W, int H) {
 
 void backdrop(TFT_eSPI& t, uint32_t now) {
     const int W = t.width(), H = t.height();
-    const uint16_t g = mixc(Theme::BG, Theme::PURPLE, 26);
+    const uint16_t g = H_PAN;
     for (int x = (int)((now / 120) % 32); x < W; x += 32) t.drawFastVLine(x, 20, H - 48, g);
     for (int y = 36; y < H - 28; y += 32) t.drawFastHLine(0, y, W, g);
     const int stars = 24 * W * H / 76800;
@@ -282,51 +302,52 @@ void statusLine(TFT_eSPI& t, uint32_t now) {
     const SenseReport& s = SenseStore::last();
     const bool fresh = SenseStore::fresh(now) && senseModeLive(s.mode);
     char b[40];
-    if (fresh && (now % 1000) < 600) t.fillCircle(36, 9, 3, Theme::GREEN);
+    if (fresh && (now % 1000) < 600) t.fillCircle(36, 9, 3, H_RED);
 #if defined(__EMSCRIPTEN__)
     // The web emulator plays a made-up room (sim/sense_cyd_sim.cpp): it says
     // so where a board says LIVE, so nobody takes it for their own room.
-    textT(t, 42, 6, "DEMO", Theme::AMBER, 1);
+    textT(t, 42, 6, "DEMO", H_GLOW, 1);
 #else
     // NO MEMORY: the board could not spare the room for its readings, so it
     // would otherwise sit on WAIT for good with nothing to say why (#175).
     textT(t, 42, 6, fresh ? "LIVE" : senseCydNoMemory() ? "NO MEMORY - RESTART" : (senseCydNetwork()[0] ? "WAIT" : "NO WIFI"),
-          fresh ? Theme::GREEN : senseCydNoMemory() ? Theme::RED : Theme::AMBER, 1);
+          fresh ? H_TXT : senseCydNoMemory() ? H_RED : H_GLOW, 1);
 #endif
     int cx = 84;
 #if SENSE_RICH
-    // SCOPE, SNEAK and VITALS are EXPERIMENTAL (more than "something moved"
+    // SCOPE and VITALS are EXPERIMENTAL (more than "something moved"
     // asks a lot of one router's signal): the tag sits where the channel
     // reading does, which follows it only where the bar has room.
     if (s_page) {
-        t.drawRect(cx - 3, 3, 12 * 6 + 5, 12, Theme::AMBER);
-        textT(t, cx, 6, "EXPERIMENTAL", Theme::AMBER, 1);
+        t.drawRect(cx - 3, 3, 12 * 6 + 5, 12, H_GLOW);
+        textT(t, cx, 6, "EXPERIMENTAL", H_GLOW, 1);
         cx += 12 * 6 + 8;
     }
 #endif
     if (SenseStore::heard() && s.chan) {
         const int W = t.width();
         // With the tag it has to clear the page dots, not just the dBm.
-        const int lim = cx == 84 ? W - 52 : (192 + (W - 74)) / 2 - 15 - 8;
+        const int lim = cx == 84 ? W - 52 : (192 + (W - 74)) / 2 - 10 - 8;
         snprintf(b, sizeof b, "2.4 GHz ch %u  %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 > lim) snprintf(b, sizeof b, "ch %u %u/s", (unsigned)s.chan, (unsigned)s.rate);
-        if (cx + (int)strlen(b) * 6 <= lim || cx == 84) textT(t, cx, 6, b, Theme::CYAN, 1);
-        if (s.rssi > -127) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, W - 32, 6, b, Theme::VAPOR_PURPLE, 1, 2); }
+        if (cx + (int)strlen(b) * 6 <= lim || cx == 84) textT(t, cx, 6, b, H_MUTE, 1);
+        // The page dots have this corner to themselves on a 240 px screen.
+        if (s.rssi > -127 && (W >= 300 || !SENSE_RICH)) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, W - 32, 6, b, H_TXT, 1, 2); }
     }
 }
 
-// The waterfall's colours: BG -> purple -> pink -> pale yellow -> white.
+// The waterfall's colours: black -> dark red -> red -> pale red -> white.
 uint16_t ramp(uint8_t v) {
-    if (v < 64)  return mixc(Theme::BG, mixc(Theme::BG, Theme::PURPLE, 170), v * 4);
-    if (v < 128) return mixc(mixc(Theme::BG, Theme::PURPLE, 170), Theme::PINK, (v - 64) * 4);
-    if (v < 192) return mixc(Theme::PINK, Theme::VAPOR_YELLOW, (v - 128) * 4);
-    return mixc(Theme::VAPOR_YELLOW, Theme::WHITE, (v - 192) * 4);
+    if (v < 64)  return mixc(Theme::BG, H_LINE, v * 4);
+    if (v < 128) return mixc(H_LINE, H_PURE, (v - 64) * 4);
+    if (v < 192) return mixc(H_PURE, H_GLOW, (v - 128) * 4);
+    return mixc(H_GLOW, Theme::WHITE, (v - 192) * 4);
 }
 
 void spectrum(TFT_eSPI& t) {
     const Lay& L = *s_L;
     const int SP_X = L.spX, SP_Y = L.spY, SP_W = L.spW, SP_H = L.spH;
-    osWindow(t, SP_X, SP_Y, SP_W, SP_H, SP_W >= 84 ? "SPECTRUM.EXE" : "SPECTRUM", Theme::BG);
+    osWindow(t, SP_X, SP_Y, SP_W, SP_H, "SPECTRUM", Theme::BG);
     const int bins = 32, bw = (SP_W - 2) / bins < 1 ? 1 : (SP_W - 2) / bins;   // 3 px a bin on the 2.8"
     const int x0 = SP_X + 1;
     const int cy0 = SP_Y + 11, ch = L.spTop;                               // the newest spectrum
@@ -340,8 +361,8 @@ void spectrum(TFT_eSPI& t) {
         for (int b = 1; b < bins; b++) {
             const int hgt = top[b] * ch / 255;
             if (hgt <= 0) continue;
-            t.fillRect(x0 + b * bw, cy0 + ch - hgt, bw, hgt, mixc(Theme::BG, Theme::VAPOR_PINK, 80));
-            t.drawFastHLine(x0 + b * bw, cy0 + ch - hgt, bw, Theme::VAPOR_PINK);
+            t.fillRect(x0 + b * bw, cy0 + ch - hgt, bw, hgt, H_LINE);
+            t.drawFastHLine(x0 + b * bw, cy0 + ch - hgt, bw, H_GLOW);
         }
         const int pk = senseCydSpecPeak();
         if (pk > 0 && bw >= 2) {   // the peak in Hz: a rhythm in the room, not a measurement of anyone
@@ -354,24 +375,38 @@ void spectrum(TFT_eSPI& t) {
             textT(t, lx, py - 4 < cy0 ? cy0 : py - 4, lb, Theme::WHITE, 1);
         }
     }
-    t.drawFastHLine(SP_X + 1, cy0 + ch + 1, SP_W - 2, mixc(Theme::BG, Theme::PURPLE, 120));
+    t.drawFastHLine(SP_X + 1, cy0 + ch + 1, SP_W - 2, H_KEY);
+    // Three thousand cells when somebody is about: each colour worked out once, and
+    // neighbours of one colour drawn as one run.
     const int n = senseCydSpecRows();
+    uint16_t heat[256];
+    for (int v = 6; n && v < 256; v++) heat[v] = ramp((uint8_t)v);
+    RowPen pen(t);
     for (int r = 0; r < rows && r < n; r++) {
         const uint8_t* row = senseCydSpecRow(r);
         if (!row) break;
-        for (int b = 1; b < bins; b++) if (row[b] > 5) t.fillRect(x0 + b * bw, wy0 + r * rowH, bw, rowH, ramp(row[b]));
+        for (int k = 0; k < rowH; k++) {
+            if (!pen.row(wy0 + r * rowH + k)) continue;
+            for (int b = 1, e; b < bins; b = e) {
+                e = b + 1;
+                if (row[b] <= 5) continue;
+                const uint16_t c = heat[row[b]];
+                while (e < bins && row[e] > 5 && heat[row[e]] == c) e++;
+                pen.run(x0 + b * bw, (e - b) * bw, c);
+            }
+        }
     }
     if (!n) {   // nothing yet: the first spectrum needs 12.8 s of readings
         const SenseReport& s = SenseStore::last();
         const int my = wy0 + (rows * rowH) * 10 / 27;   // 40 px down the 2.8"'s 108
-        textT(t, SP_X + SP_W / 2, my, senseModeLive(s.mode) ? "LISTENING" : "WAITING", mixc(Theme::BG, Theme::WHITE, 140), 1, 1);
-        textT(t, SP_X + SP_W / 2, my + 12, SP_W >= 72 ? "to the room" : "...", mixc(Theme::BG, Theme::WHITE, 110), 1, 1);
+        textT(t, SP_X + SP_W / 2, my, senseModeLive(s.mode) ? "LISTENING" : "WAITING", H_TXT, 1, 1);
+        textT(t, SP_X + SP_W / 2, my + 12, SP_W >= 72 ? "to the room" : "...", H_MUTE, 1, 1);
     }
     for (int f = 0; f <= 2; f++) {
         const int ax = x0 + (int)lroundf(f / binHz) * bw;
         if (ax > SP_X + SP_W - 4) continue;
-        t.drawFastVLine(ax, ay - 2, 2, Theme::VAPOR_PURPLE);
-        textT(t, f == 2 ? ax - 6 : ax, ay, f == 2 ? "2Hz" : (f ? "1" : "0"), Theme::VAPOR_PURPLE, 1);
+        t.drawFastVLine(ax, ay - 2, 2, H_MUTE);
+        textT(t, f == 2 ? ax - 6 : ax, ay, f == 2 ? "2Hz" : (f ? "1" : "0"), H_MUTE, 1);
     }
 }
 
@@ -380,12 +415,12 @@ void tileRow(TFT_eSPI& t, uint32_t now) {
     const Lay& L = *s_L;
     static const char* const KEYS[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
     const int vals[4] = { n.now, n.floor, n.peak, n.margin };
-    const uint16_t dimW = mixc(Theme::BG, Theme::WHITE, 150);
-    const uint16_t mcol = n.margin < 0 ? dimW : (n.margin >= 30 ? Theme::GREEN : (n.margin >= 12 ? Theme::AMBER : Theme::RED));
-    const Word w = stateWord(now);
-    const uint16_t nowc = SenseStore::fresh(now) ? (w.c == Theme::GREEN ? Theme::WHITE : w.c) : Theme::WHITE;
-    const uint16_t colz[4] = { nowc, dimW, Theme::AMBER, mcol };
-    const uint16_t fill = mixc(Theme::BG, Theme::VAPOR_BLUE, 26), edge = mixc(Theme::BG, Theme::VAPOR_BLUE, 70);
+    const uint16_t dimW = H_MUTE;
+    const uint16_t mcol = n.margin < 0 ? dimW : (n.margin >= 30 ? H_TXT : (n.margin >= 12 ? H_GLOW : H_RED));
+    const Word& w = wordNow(now);
+    const uint16_t nowc = SenseStore::fresh(now) ? (w.c) : Theme::WHITE;
+    const uint16_t colz[4] = { nowc, dimW, H_GLOW, mcol };
+    const uint16_t fill = H_PAN, edge = H_LINE;
     const int cols = L.tlCols ? L.tlCols : 1, rws = L.tlRows ? L.tlRows : 1;
     const int TW = (L.tlW - (cols - 1) * L.tlGap) / cols, TH = (L.tlH - (rws - 1) * L.tlGap) / rws;
     const bool inl = TH < 3 + 8 * L.tlKey + 3 + 8 * L.tlVal;   // too short to stack: side by side
@@ -393,24 +428,24 @@ void tileRow(TFT_eSPI& t, uint32_t now) {
         const int k = L.tlWhich[i];
         const int x = L.tlX + (i % cols) * (TW + L.tlGap), y = L.tlY + (i / cols) * (TH + L.tlGap), wd = TW, h = TH;
         t.fillRect(x, y, wd, h, fill); t.drawRect(x, y, wd, h, edge);
-        const uint16_t cc = k == 0 ? mixc(Theme::BG, w.c, 140 + (int)(100 * sinf(now / 260.0f))) : Theme::PURPLE;
+        const uint16_t cc = k == 0 ? mixc(H_KEY, w.c, 140 + (int)(100 * sinf(now / 260.0f))) : H_MID;
         t.drawFastHLine(x, y, 6, cc); t.drawFastVLine(x, y, 6, cc);
         t.drawFastHLine(x + wd - 6, y + h - 1, 6, cc); t.drawFastVLine(x + wd - 1, y + h - 6, 6, cc);
         if (k == 0) t.drawRect(x + 1, y + 1, wd - 2, h - 2, cc);
         char v[8];
         if (vals[k] < 0) snprintf(v, sizeof v, "--"); else if (k == 3) snprintf(v, sizeof v, "%+d", vals[k]); else snprintf(v, sizeof v, "%d", vals[k]);
         if (inl) {
-            text(t, x + 4, y + (h - 8 * L.tlKey) / 2, KEYS[k], mixc(Theme::BG, Theme::WHITE, 200), fill, L.tlKey, 0);
+            text(t, x + 4, y + (h - 8 * L.tlKey) / 2, KEYS[k], H_MUTE, fill, L.tlKey, 0);
             text(t, x + wd - 4, y + (h - 8 * L.tlVal) / 2, v, colz[k], fill, L.tlVal, 2);
         } else {
-            text(t, x + wd / 2, y + 3, KEYS[k], mixc(Theme::BG, Theme::WHITE, 200), fill, L.tlKey, 1);
+            text(t, x + wd / 2, y + 3, KEYS[k], H_MUTE, fill, L.tlKey, 1);
             text(t, x + wd / 2, y + 3 + 8 * L.tlKey + 3, v, colz[k], fill, L.tlVal, 1);
         }
     }
 }
 
 void stripRain(TFT_eSPI& t, uint32_t now, int x0, int y0, int w, int h, int score, int rate, bool surge, const char* word) {
-    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~SASQUACH";
+    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~UBERGUIDOZ";
     const int GLN = sizeof(GLYPHS) - 1, cw = 7, ch = 9;
     const int cols = w / cw, rows = h / ch;
     const float speed = 0.004f + score / 9000.0f;
@@ -428,14 +463,14 @@ void stripRain(TFT_eSPI& t, uint32_t now, int x0, int y0, int w, int h, int scor
             if (d < 0 || d > trail) continue;
             const int g = (int)(hash32(c * 131u + r * 17u + (uint32_t)(now / (90 + (int)(h0 * 200)))) % GLN);
             const bool hot = r >= rows - score * rows / 100;
-            const uint16_t hue = hot ? Theme::PINK : (h0 > 0.55f ? Theme::GREEN : Theme::CYAN);
+            const uint16_t hue = hot ? H_RED : H_PURE;
             uint16_t col;
             if (d < 1) col = mixc(Theme::BG, hue, 120);
             else { const int a = 80 - (int)(d * 64 / trail); col = mixc(Theme::BG, hue, a < 14 ? 14 : a); }
             char gch = GLYPHS[(size_t)g];
             if (c == wordCol) {   // the router's name, drifting down one column while it is hot
                 const int wl = (int)strlen(word), li = r - (int)(head - trail);
-                if (li >= 0 && li < wl && word[li] != ' ') { gch = word[li]; col = mixc(Theme::BG, Theme::VAPOR_PINK, d < 1 ? 220 : 150); }
+                if (li >= 0 && li < wl && word[li] != ' ') { gch = word[li]; col = mixc(Theme::BG, H_GLOW, d < 1 ? 220 : 150); }
             }
             t.setTextColor(col);
             t.setCursor(x0 + c * cw, y0 + r * ch);
@@ -454,9 +489,9 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     auto yAt = [&](int sc) { return iy + ih - 3 - sc * (ih - 6) / 100; };
     const int scoreNow = n && SenseStore::stateAt(n - 1) >= SENSE_STATE_STILL ? SenseStore::scoreAt(n - 1) : 0;
     const int rateNow = SenseStore::fresh(now) ? SenseStore::last().rate : 0;
-    char ttl[40]; snprintf(ttl, sizeof ttl, "MOTION.EXE  30 s  TRAFFIC %d/s", rateNow);
-    if ((int)strlen(ttl) * 6 > sw - 14) snprintf(ttl, sizeof ttl, "MOTION.EXE  30 s");
-    if ((int)strlen(ttl) * 6 > sw - 14) snprintf(ttl, sizeof ttl, "MOTION");
+    char ttl[40]; snprintf(ttl, sizeof ttl, "MOVEMENT  30 s  TRAFFIC %d/s", rateNow);
+    if ((int)strlen(ttl) * 6 > sw - 14) snprintf(ttl, sizeof ttl, "MOVEMENT  30 s");
+    if ((int)strlen(ttl) * 6 > sw - 14) snprintf(ttl, sizeof ttl, "MOVEMENT");
     osWindow(t, sx, sy, sw, sh, ttl, Theme::BG);
     const uint32_t sm = SenseStore::sinceMotion(now);
     const SenseStore::Router& rt = SenseStore::router();
@@ -467,14 +502,14 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
         const int i = idxAt(c); if (i < 0) continue;
         const int y = yAt(SenseStore::scoreAt((uint16_t)i));
         const bool pres = SenseStore::presenceAt((uint16_t)i);
-        const uint16_t base = pres ? Theme::VAPOR_PINK : Theme::VAPOR_BLUE;
-        t.drawFastVLine(sx + 1 + c, y + 1, iy + ih - 2 - y, mixc(Theme::BG, base, pres ? 70 : 45));
+        const uint16_t base = H_PURE;
+        t.drawFastVLine(sx + 1 + c, y + 1, iy + ih - 2 - y, mixc(Theme::BG, base, pres ? 112 : 78));
         const int phase = (int)((now / 45 + c / 3) % 9);
-        for (int yy = iy + ih - 3 - phase; yy > y + 1; yy -= 9) t.drawPixel(sx + 1 + c, yy, mixc(Theme::BG, base, pres ? 120 : 80));
+        for (int yy = iy + ih - 3 - phase; yy > y + 1; yy -= 9) t.drawPixel(sx + 1 + c, yy, mixc(Theme::BG, base, pres ? 190 : 150));
     }
     {   // the MOTION line marches, so the threshold reads as live
         const int off = (int)((now / 70) % 7);
-        for (int x = sx + 1 + off; x < sx + sw - 1; x += 7) t.drawFastHLine(x, ty, 3, Theme::AMBER);
+        for (int x = sx + 1 + off; x < sx + sw - 1; x += 7) t.drawFastHLine(x, ty, 3, H_GLOW);
     }
     int lastPk = -100;
     for (int c = 2; c < gw - 2; c++) {   // peaks over the line: the moments that counted
@@ -484,18 +519,18 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
         if (v1 < MOTION_LINE || v1 < v0 || v1 < v2 || c - lastPk < 16) continue;
         lastPk = c;
         const int px = sx + 1 + c, py = yAt(v1) - 5, r = 2 + (int)((now / 120 + c) % 3);
-        t.drawLine(px, py - r, px + r, py, Theme::VAPOR_PINK); t.drawLine(px + r, py, px, py + r, Theme::VAPOR_PINK);
-        t.drawLine(px, py + r, px - r, py, Theme::VAPOR_PINK); t.drawLine(px - r, py, px, py - r, Theme::VAPOR_PINK);
+        t.drawLine(px, py - r, px + r, py, H_TXT); t.drawLine(px + r, py, px, py + r, H_TXT);
+        t.drawLine(px, py + r, px - r, py, H_TXT); t.drawLine(px - r, py, px, py - r, H_TXT);
     }
     int lpx = -1, lpy = 0;
     for (int c = 0; c < gw; c += 2) {
         const int i = idxAt(c); if (i < 0) continue;
         const int y = yAt(SenseStore::scoreAt((uint16_t)i));
-        if (lpx >= 0) { t.drawLine(lpx, lpy, sx + 1 + c, y, Theme::CYAN); t.drawLine(lpx, lpy + 1, sx + 1 + c, y + 1, mixc(Theme::BG, Theme::CYAN, 170)); }
+        if (lpx >= 0) { t.drawLine(lpx, lpy, sx + 1 + c, y, H_GLOW); t.drawLine(lpx, lpy + 1, sx + 1 + c, y + 1, H_RED); }
         lpx = sx + 1 + c; lpy = y;
     }
     if (lpx >= 0) {
-        t.fillCircle(lpx, lpy, 3, mixc(Theme::BG, Theme::CYAN, 90)); t.fillRect(lpx - 1, lpy - 1, 2, 2, Theme::WHITE);
+        t.fillCircle(lpx, lpy, 3, H_MID); t.fillRect(lpx - 1, lpy - 1, 2, 2, Theme::WHITE);
         static float shown = 0; static bool wasOver = false; static uint32_t crossAt = 0;
         shown += (scoreNow - shown) * clampf(dt / 180.0f, 0.05f, 1.0f);
         const bool over = scoreNow >= MOTION_LINE;
@@ -504,78 +539,65 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
         const int bw = (int)strlen(v) * 12 + 6, by = lpy - 9 < iy ? iy : (lpy - 9 > iy + ih - 18 ? iy + ih - 18 : lpy - 9);
         const bool flash = now - crossAt < 300;
         t.fillRect(sx + sw - bw - 3, by, bw, 18, flash ? Theme::WHITE : Theme::BG);
-        t.drawRect(sx + sw - bw - 3, by, bw, 18, over ? Theme::PINK : Theme::CYAN);
+        t.drawRect(sx + sw - bw - 3, by, bw, 18, over ? H_RED : H_MID);
         text(t, sx + sw - 6, by + 2, v, flash ? Theme::BLACK : Theme::WHITE, flash ? Theme::WHITE : Theme::BG, 2, 2);
     }
-    text(t, sx + 5, ty - 9, "MOTION", Theme::AMBER, Theme::BG, 1);
+    text(t, sx + 5, ty - 9, "MOTION", H_GLOW, Theme::BG, 1);
 }
 
 void banner(TFT_eSPI& t, uint32_t now) {
     const Lay& L = *s_L;
-    const Word w = stateWord(now);
+    const Word& w = wordNow(now);
     const int bx = L.bnX, bw = L.bnW, by = L.bnY, bh = L.bnH;
-    const uint16_t base = mixc(Theme::BG, w.c, 30);
+    const uint16_t base = H_PAN;
     t.fillRect(bx, by, bw, bh, base);
     const int sxp = (int)((now / 6) % (uint32_t)(bw + 164)) - 80;   // a light sweeping across, scanlines through it
-    for (int k = 0; k < 40; k++) { const int x = bx - 2 + sxp + k; if (x > bx + 1 && x < bx + bw - 1) t.drawFastVLine(x, by + 2, bh - 4, mixc(base, w.c, 60 - abs(k - 20) * 3)); }
-    for (int y = by + 3; y < by + bh - 3; y += 3) t.drawFastHLine(bx + 2, y, bw - 4, mixc(Theme::BG, w.c, 18));
-    t.drawRect(bx, by, bw, bh, w.c); t.drawRect(bx + 1, by + 1, bw - 2, bh - 2, w.c);
-    // The 2.8"'s MD headline sits 3 px down, as it shipped; the others are centred.
-    const int asc = L.bnHead == HEAD_LG ? 31 : L.bnHead == HEAD_MD ? 27 : 16;
-    const int hy = L.bnHead == HEAD_MD ? by + 3 : by + ((bh - asc) / 2 > 1 ? (bh - asc) / 2 : 1);
-    headline(t, bx + 7, hy, w.w, w.c, glitchFor(w, now), L.bnHead);
+    for (int k = 0; k < 40; k++) { const int x = bx - 2 + sxp + k; if (x > bx + 1 && x < bx + bw - 1) t.drawFastVLine(x, by + 2, bh - 4, mixc(base, H_PURE, 100 - abs(k - 20) * 5)); }
+    for (int y = by + 3; y < by + bh - 3; y += 3) t.drawFastHLine(bx + 2, y, bw - 4, Theme::BG);
+    t.drawRect(bx, by, bw, bh, H_MID); t.drawRect(bx + 1, by + 1, bw - 2, bh - 2, H_LINE);
+    // The word in the plain font, as big as fits over the line under it.
     const SenseReport& s = SenseStore::last();
     const uint32_t since = SenseStore::sinceMotion(now);
-    const int right = L.bnSquachy ? bx + bw - 40 : bx + bw - 6;   // 278 on the 2.8": clear of Squachy
-    const int rx = bx + 7 + headlineWidth(w.w, L.bnHead) + 14, ry = by + bh / 2;
-    if (!L.bnSub) {
-        // no line beside the headline
-    } else if (SenseStore::fresh(now) && s.presence && s.state != SENSE_STATE_MOTION && since != UINT32_MAX) {
-        const float left = 1.0f - clampf(since / (float)HOLD_MS, 0, 1);
-        arc(t, rx, ry, 9, 0, 6.2832f, mixc(Theme::BG, Theme::PURPLE, 90), 3);
-        arc(t, rx, ry, 9, -1.5708f, -1.5708f + 6.2832f * left, Theme::VAPOR_PINK, 3);
-        subLine(t, rx + 14, ry, w.sub, Theme::VAPOR_PINK, right);
-    } else {
-        subLine(t, rx - 8, ry, w.sub, Theme::CYAN, right);
+    const int len = (int)strlen(w.w), tall = L.bnSub ? bh - 20 : bh - 6;
+    int z = 4; while (z > 1 && (len * 6 * z > bw - 14 || 8 * z > tall)) z--;
+    const int hx = bx + 8, hy = L.bnSub ? by + (bh - 8 * z - 12) / 2 : by + (bh - 7 * z) / 2;
+    textT(t, hx, hy, w.w, w.c, (uint8_t)z);
+    if (z > 1) textT(t, hx + 1, hy, w.w, w.c, (uint8_t)z);      // bold
+    if (!L.bnSub) return;
+    textT(t, hx, hy + 8 * z + 5, w.sub, H_TXT, 1);
+    if (SenseStore::fresh(now) && s.presence && s.state != SENSE_STATE_MOTION && since >= 1500 && since < HOLD_MS) {   // how long until it lets go
+        const int rx = hx + len * 6 * z + 18, ry = hy + 4 * z;
+        arc(t, rx, ry, 9, 0, 6.2832f, H_LINE, 3);
+        arc(t, rx, ry, 9, -1.5708f, -1.5708f + 6.2832f * (1.0f - since / (float)HOLD_MS), H_RED, 3);
     }
-    if (!L.bnSquachy) return;
-    using VP = Squachy::VisitPose;
-    static Startle startle;
-    const bool moving = SenseStore::fresh(now) && s.state == SENSE_STATE_MOTION;
-    const VP pose = startle(now, moving) ? VP::STARTLED
-                  : moving ? VP::POINT
-                  : s.presence ? VP::CROUCH
-                  : (since == UINT32_MAX || since > 120000) ? VP::SLEEPY : VP::NONE;
-    // He pops up out of the band at the right.
-    Squachy::drawWaving(t, bx + bw - 22, by + bh - 2, now, L.bnSq, nullptr, false, 0, false, 34, false, false, false, pose);
 }
 
 void buttons(TFT_eSPI& t) {
 #if SENSE_RICH
-    static const char* const PAGES[4][3] = {
-        { "[ BACK ]", "[ RECAL ]", "[ SLEEP ]" }, { "[ BACK ]", "[ RECAL ]", "[ SLEEP ]" },
-        { "[ BACK ]", "[ START RUN ]", "[ LEVEL ]" }, { "[ BACK ]", "[ NEW SESSION ]", "[ SLEEP ]" } };
-    const char* const* LB = PAGES[s_page & 3];
+    static const char* const PAGES[3][3] = {
+        { "[ BACK ]", "[ CALIBRATE ]", "[ SLEEP ]" }, { "[ BACK ]", "[ CALIBRATE ]", "[ SLEEP ]" },
+        { "[ BACK ]", "[ NEW SESSION ]", "[ SLEEP ]" } };
+    const char* const* LB = PAGES[s_page % 3];
 #else
-    static const char* const LB[3] = { "[ BACK ]", "[ RECAL ]", "[ SLEEP ]" };
+    static const char* const LB[3] = { "[ BACK ]", "[ CALIBRATE ]", "[ SLEEP ]" };
 #endif
     if (!s_L->btOn) {   // no touch screen: what the keys do, under the banner
         const int y = s_L->bnY + s_L->bnH + 1;
-        if (y + 8 <= t.height()) textT(t, t.width() / 2, y, "PRESS: RECAL   HOME: LEAVE", mixc(Theme::BG, Theme::WHITE, 120), 1, 1);
+        if (y + 8 <= t.height()) textT(t, t.width() / 2, y, "PRESS: CALIBRATE   HOME: LEAVE", mixc(Theme::BG, Theme::WHITE, 120), 1, 1);
         return;
     }
     const Bar g = barGeom(t.width(), t.height());
-    for (int k = 0; k < 3; k++) Theme::drawButton(t, g.x[k], g.y, g.w, g.h, LB[k], false, s_L->btLabel);
+    for (int k = 0; k < 3; k++) Theme::drawButton(t, g.x[k], g.y, g.w, g.h, k == 1 && !strcmp(LB[k], "[ CALIBRATE ]") && g.h >= 22 && g.w < 114 ? "[ CALIB ]" : LB[k], false, s_L->btLabel);
 }
 
 #if SENSE_RICH
 #include "ui_sensing_more.inc"
 
-// The four page dots, in the title bar between the readings and the dBm.
-int dotsX(int W) { return (192 + (W - 74)) / 2 - 15; }
+// The three page dots, in the title bar between the readings and the dBm.
+int dotsX(int W) { return (192 + (W - 74)) / 2 - 10; }
 void pageDots(TFT_eSPI& t) {
     const int x0 = dotsX(t.width());
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 3; k++) {
         if (k == s_page) t.fillCircle(x0 + k * 10, 9, 3, Theme::VAPOR_PINK);
         else t.fillCircle(x0 + k * 10, 9, 2, mixc(Theme::BG, Theme::VAPOR_PURPLE, 150));
     }
@@ -587,7 +609,7 @@ void uiSensingInit(TFT_eSPI& t) {
     s_L = &layFor(t.width(), t.height());
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 #if SENSE_RICH
-    s_page = (uint8_t)(Settings::sensePage() & 3);   // the last page, across a restart too
+    s_page = (uint8_t)(Settings::sensePage() % 3);   // the last page, across a restart too
 #endif
     s_enterMs = s_lastMs = millis();
     s_lastWord = nullptr;
@@ -608,10 +630,9 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
     }
 #if SENSE_RICH
     // The chest signal runs only while VITALS is showing (~116 KB of PSRAM).
-    senseCydVitals(s_page == 3);
+    senseCydVitals(s_page == 2);
     if (s_page) {
         if (s_page == 1) scopeScreen(t, now);
-        else if (s_page == 2) sneakScreen(t, now);
         else vitalsScreen(t, now);
         Theme::drawTitleBar(t, ">> HUMAN SENSING <<");
         statusLine(t, now);
@@ -643,9 +664,8 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
         if (y < 20 && x >= x0 - 10 && x <= x0 + 40) { uiSensingSwipe(x < x0 + 15 ? -1 : 1); return SensingTap::NONE; }
     }
     if (s_L->btOn && y >= g.y - 2 && y <= g.y + g.h + 4 && s_page >= 2) {
-        // SNEAK's START RUN and LEVEL, VITALS' NEW SESSION: this screen's own.
+        // VITALS' NEW SESSION: this screen's own.
         for (int i = 1; i < 3; i++) if (x >= g.x[i] && x <= g.x[i] + g.w) {
-            if (s_page == 2) { if (i == 1) sneakStart(now); else sneakLevel(); return SensingTap::NONE; }
             if (i == 1) { Vitals::newSession(now); return SensingTap::NONE; }
         }
     }
@@ -668,7 +688,7 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
 }
 #if SENSE_RICH
 void uiSensingSwipe(int dir) {
-    s_page = (uint8_t)((s_page + 4 + (dir < 0 ? -1 : 1)) % 4);
+    s_page = (uint8_t)((s_page + 3 + (dir < 0 ? -1 : 1)) % 3);
     Settings::setSensePage(s_page);
     s_lastWord = nullptr;
 }
@@ -676,9 +696,7 @@ uint8_t uiSensingPage() { return s_page; }
 bool uiSensingKey(char c, uint32_t now) {
     if (c == ',' || c == '<') { uiSensingSwipe(-1); return true; }
     if (c == '.' || c == '>') { uiSensingSwipe(1); return true; }
-    if (s_page == 2 && (c == '\n' || c == '\r' || c == ' ')) { sneakStart(now); return true; }
-    if (s_page == 2 && (c == 'l' || c == 'L')) { sneakLevel(); return true; }
-    if (s_page == 3 && (c == 'n' || c == 'N')) { Vitals::newSession(now); return true; }
+    if (s_page == 2 && (c == 'n' || c == 'N')) { Vitals::newSession(now); return true; }
     return false;
 }
 uint8_t uiSensingStops(int screenW, int screenH, int16_t* xs, int16_t* ys, uint8_t cap) {

@@ -1,5 +1,6 @@
 // SquachWatch-CYD — firmware updates over Bluetooth. See include/ota_ble.h.
 #include "ota_ble.h"
+#include "updates.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <string.h>
@@ -59,7 +60,7 @@ NimBLECharacteristic* s_info   = nullptr;
 NimBLECharacteristic* s_ctrl   = nullptr;
 NimBLECharacteristic* s_data   = nullptr;
 
-char s_name[20]     = "SquachWatch";
+char s_name[20]     = "UberWatch";
 char s_infoBuf[128] = "";
 
 uint32_t get32(const uint8_t* p) {
@@ -271,6 +272,7 @@ void doEnd() {
 bool available() { return OtaCore::available(); }
 
 bool begin() {
+    if (!UW_UPDATES) return false;
     if (s_state != State::OFF) return true;
     s_fail = Fail::NONE;
     if (!available())       { s_fail = Fail::WRITE_ERROR; return false; }
@@ -301,7 +303,7 @@ bool begin() {
 
         const NimBLEAddress a = NimBLEDevice::getAddress();
         const uint8_t* m = a.getBase()->val;
-        snprintf(s_name, sizeof s_name, "SquachWatch-%02X%02X", m[1], m[0]);
+        snprintf(s_name, sizeof s_name, "UberWatch-%02X%02X", m[1], m[0]);
     }
 
     snprintf(s_infoBuf, sizeof s_infoBuf, "env=%s;ver=%s;slot=%s;max=%lu;proto=1",

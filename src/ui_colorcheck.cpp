@@ -1,8 +1,8 @@
 // SquachWatch-CYD — first-boot color-order sanity check implementation
 #include "ui_colorcheck.h"
+#include "brand.h"
 #include "theme.h"
 #include "settings.h"
-#include "squachy.h"
 #include <Arduino.h>
 
 // Pure RGB565 primaries, deliberately NOT Theme::RED/GREEN (those are
@@ -21,7 +21,7 @@ static const uint8_t CAPTION_MAX_LINES = 3;
 // helpers) since every row uses a fixed text size rather than metrics
 // read back from the font, so there's nothing to query.
 static void computeGeom(int w, int h,
-                         int& squachyBaseY, float& squachyScale,
+                         int& logoY, float& logoScale,
                          int& captionTop, int& captionMaxW,
                          int& wordsTop, int& wordRowH,
                          int& invX, int& invY, int& invW, int& invH,
@@ -31,9 +31,9 @@ static void computeGeom(int w, int h,
 #if defined(SQW_SMALL)
     // 135 rows: the stacked layout below put BLUE and every button off the
     // bottom. One caption line, the three words on one line, the buttons
-    // under them. No Squachy (squachyScale 0 tells the draw).
-    squachyScale = 0.0f;
-    squachyBaseY = 0;
+    // under them. No figure (logoScale 0 tells the draw).
+    logoScale = 0.0f;
+    logoY = 0;
     captionTop  = 4;
     captionMaxW = w - 8;
     wordsTop    = 20;
@@ -47,12 +47,12 @@ static void computeGeom(int w, int h,
     }
     return;
 #endif
-    // Everything a step up on the large panels: Squachy, the 16-row body
+    // Everything a step up on the large panels: the figure, the 16-row body
     // font for the caption, size-4 colour words and taller buttons.
     const bool big = Theme::large();
-    squachyScale = big ? 1.0f : 0.6f;
-    squachyBaseY = big ? 80 : 50;
-    captionTop = squachyBaseY + 14;
+    logoScale = big ? 1.0f : 0.6f;
+    logoY = big ? 80 : 50;
+    captionTop = logoY + 14;
     captionMaxW = w - 24;
     wordsTop  = captionTop + CAPTION_MAX_LINES * (big ? 18 : 10) + 4;
     wordRowH  = big ? 32 : 24;
@@ -78,20 +78,13 @@ void uiColorCheckTick(TFT_eSPI& t, uint32_t now) {
     int w = t.width(), h = t.height();
     t.fillRect(0, 0, w, h, Theme::BG);
 
-    int squachyBaseY, captionTop, captionMaxW, wordsTop, wordRowH;
-    float squachyScale;
+    int logoY, captionTop, captionMaxW, wordsTop, wordRowH;
+    float logoScale;
     int invX, invY, invW, invH, ordX, ordY, ordW, ordH, doneX, doneY, doneW, doneH;
-    computeGeom(w, h, squachyBaseY, squachyScale, captionTop, captionMaxW, wordsTop, wordRowH,
+    computeGeom(w, h, logoY, logoScale, captionTop, captionMaxW, wordsTop, wordRowH,
                 invX, invY, invW, invH, ordX, ordY, ordW, ordH, doneX, doneY, doneW, doneH);
 
-    // Lightweight cameo (same one the boot splash itself uses just
-    // before this screen appears) rather than the full tick()
-    // idle/quip state machine -- this is a one-shot explanation, not
-    // an idle screen he should be chattering on. No bubble here (line
-    // left null) -- his normal speech bubble caps at 2 short lines,
-    // too little room for this caption, so it's drawn as its own
-    // wrapped block below him instead, with a real line budget.
-    if (squachyScale > 0.0f) Squachy::drawWaving(t, w / 2, squachyBaseY, now, squachyScale, nullptr);
+    if (logoScale > 0.0f) Brand::figure(t, w / 2, logoY - (Theme::large() ? 32 : 18), Theme::large() ? 72 : 48);
 
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
@@ -149,10 +142,10 @@ void uiColorCheckTick(TFT_eSPI& t, uint32_t now) {
 }
 
 ColorCheckTap uiColorCheckHitTest(int x, int y, int screenW, int screenH) {
-    int squachyBaseY, captionTop, captionMaxW, wordsTop, wordRowH;
-    float squachyScale;
+    int logoY, captionTop, captionMaxW, wordsTop, wordRowH;
+    float logoScale;
     int invX, invY, invW, invH, ordX, ordY, ordW, ordH, doneX, doneY, doneW, doneH;
-    computeGeom(screenW, screenH, squachyBaseY, squachyScale, captionTop, captionMaxW, wordsTop, wordRowH,
+    computeGeom(screenW, screenH, logoY, logoScale, captionTop, captionMaxW, wordsTop, wordRowH,
                 invX, invY, invW, invH, ordX, ordY, ordW, ordH, doneX, doneY, doneW, doneH);
 
     if (x >= invX && x <= invX + invW && y >= invY && y <= invY + invH) return ColorCheckTap::INVERT;

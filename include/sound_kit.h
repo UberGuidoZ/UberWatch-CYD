@@ -77,4 +77,18 @@ float  soft(float v);
 float  along(const uint16_t* p, float u);
 float  envelope(const Part& st, int n, int N);
 
+// A sound made a block at a time, for a board with no room for a whole one and
+// a chip that is slow at sines: bells, strings and air are the real ones, voices
+// are a plain triangle, and the echo is left out. A few hundred bytes a string.
+struct Stream {
+    int total = 0;                                // samples in all
+    bool begin(const Recipe& s, float mul, void* (*alloc)(size_t));
+    void block(float* out, int n);                // the next n, gain included
+    void end(void (*release)(void*));
+private:
+    struct Voice { Part st; int at, len; uint32_t seed; float ph, ph2, c[4], z[4], f, df, e, de, m, dm, ix, dix; float* ring; int16_t L, i; };
+    Voice* v_ = nullptr; float* pool_ = nullptr;
+    int nv_ = 0, pos_ = 0; float gain_ = 1; 
+};
+
 }  // namespace SoundKit

@@ -6,7 +6,6 @@
 #include <string.h>
 #include "spectrum_model.h"
 #include "spectrum_sigs.h"
-#include "squachy.h"
 #include "strip_canvas.h"
 #if defined(ESP32)
 #include <esp_heap_caps.h>
@@ -20,8 +19,8 @@ using SK = SpectrumSigs::Kind;
 constexpr uint16_t WH = rgb(255, 255, 255), BLK = 0, CY = rgb(0, 255, 255), PK = rgb(255, 113, 206), VP = rgb(255, 45, 123), VY = rgb(255, 250, 148),
                    GR = rgb(0, 255, 0), AM = rgb(255, 166, 0), RD = rgb(255, 0, 0), SH = rgb(130, 130, 140), DK = rgb(38, 34, 50), PU = rgb(173, 130, 255),
                    VB = rgb(0, 206, 255), TB = rgb(8, 0, 24);
-constexpr uint16_t U_BG = rgb(9, 8, 20), U_S1 = rgb(22, 20, 42), U_S2 = rgb(38, 35, 68), U_LN = rgb(58, 54, 96), U_MU = rgb(160, 155, 192),
-                   U_TX = rgb(246, 244, 255), U_ID = rgb(92, 96, 156), U_OK = rgb(98, 222, 130), U_NO = rgb(255, 180, 60);
+constexpr uint16_t U_BG = rgb(8, 6, 8), U_S1 = rgb(24, 12, 14), U_S2 = rgb(45, 20, 24), U_LN = rgb(92, 34, 42), U_MU = rgb(172, 146, 150),
+                   U_TX = rgb(250, 242, 243), U_ID = rgb(140, 60, 70), U_OK = rgb(98, 222, 130), U_NO = rgb(255, 180, 60);
 static const uint16_t KC[] = { rgb(255, 84, 84), rgb(255, 180, 60), rgb(255, 122, 190), rgb(72, 214, 232), rgb(112, 160, 255), rgb(98, 222, 130) };   // by Sig::Kind
 static const uint16_t ICON[][9] = {
     { 0x3FC, 0x7FE, 0x4F2, 0x4F2, 0x79E, 0x3FC, 0x168, 0x168, 0x000 }, { 0x000, 0x7F8, 0xFFD, 0xE1F, 0xCCF, 0xE1F, 0xFFD, 0x7F8, 0x180 },
@@ -34,22 +33,14 @@ static uint16_t ramp(const uint16_t* st, int n, float f) {
     if (f >= .999f) return st[n - 1];
     f *= n - 1; const int k = (int)f; return mixc(st[k], st[k + 1], (int)((f - k) * 32));
 }
-static uint16_t heat(int v) {                  // v: 0..100
-    static const uint16_t st[] = { 0, rgb(90, 0, 123), rgb(255, 0, 123), rgb(255, 194, 0), rgb(255, 255, 255) };
-    return ramp(st, 5, v / 75.f);
-}
-static uint32_t hashi(int a, int b, int c = 0) { return ((uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ (uint32_t)c * 83492791u) * 2654435761u; }
-static float hashf(int a, int b, int c = 0) { return (hashi(a, b, c) >> 8) / 16777216.f; }
 template <class T> static T clampv(T v, T a, T b) { return v < a ? a : v > b ? b : v; }
 
 // ---- what the reader has set ----
-enum { CITY, SCAN, SWEEP, WAVE, PAGES };
+enum { SCAN, SWEEP, PAGES };
 static struct {
     float   lo = 2402, span = 80, mark = -1;   // MHz; mark < 0: none
-    uint8_t look = 0, page = CITY, tab = 0;
-    bool    hold = false, watch = true, peak = true, sheet = false;
-    int     back = 0, slice = -1;              // rows ago; which wave
-    float   yaw = 0; bool swing = true;
+    uint8_t page = SCAN, tab = 0;
+    bool    hold = false, sheet = false;
     int8_t  press = -1;                        // the key under the finger
     uint16_t pick = 0; uint32_t pickAt = 0;    // the scanner's own choice
 } V;
@@ -85,17 +76,14 @@ struct Work {
     uint8_t  smv[BINS], top[BINS], usual[RC];
     uint8_t  a[COLS], b[COLS], c[COLS];
     int16_t  y[COLS], y2[COLS];           // (all the above: worked out once a frame)
-    uint16_t known[Sig::MAX * 2];         // WATCH: who was here when it began
-    struct { float x, y, v, best; int air; uint32_t score; } surf;
     Named    name[NAMED];
     uint16_t lut[64];
     Place    place;
     Say      say;
 };
 static Work* K = nullptr;
-static uint32_t s_n = 0, s_now = 0, s_watchAt = 0;
+static uint32_t s_n = 0, s_now = 0;
 static float    s_t = 0;
-static int      s_knownN = 0;
 
 static const uint8_t* histRow(int ago) { return s_hist + (size_t)HC / 2 * ((s_histHead + ago) % s_histN); }
 static inline int cell(const uint8_t* row, int c) { return c & 1 ? row[c >> 1] & 15 : row[c >> 1] >> 4; }   // 0..15, seven half-dB each
@@ -139,8 +127,8 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
 #else
     const bool roomy = true;
 #endif
-    s_histN = roomy ? 192 : 96; s_ridgeN = roomy ? 26 : 20;
-    s_histHead = s_histHave = s_ridgeHead = s_ridgeHave = 0; s_n = s_watchAt = 0; s_knownN = 0;
+    s_histN = roomy ? 192 : 96; s_ridgeN = 2;
+    s_histHead = s_histHave = s_ridgeHead = s_ridgeHave = 0; s_n = 0;
     // The strip first: it is the one big piece.
     // Tall strips where there is room: the picture is painted once for each.
     if (!(w >= 640 && S.begin(panel, w, h, 40)) && !S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
@@ -149,21 +137,18 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
     pagesBegin();
     if (!K || !s_hist || !s_ridge || !pagesReady()) { uiSpectrumEnd(); return false; }
-    memset(K, 0, sizeof *K); K->surf.x = .5f; s_lutLook = 255;
+    memset(K, 0, sizeof *K); s_lutLook = 255;
     memset(K->name, 0, sizeof K->name);
     placeLoad();
     Preferences p;
     if (p.begin(NVS_NS, true)) {
         p.getBytes("names", K->name, sizeof K->name);
-        V.look = p.getUChar("look", 0) % 5; V.page = p.getUChar("page", 0) % PAGES; if (Settings::serious()) V.page = SWEEP;
+        V.page = SCAN;                              // always opens on the heatmap
         p.end();
     }
     return true;
 }
 static void keep(const char* k, uint8_t v) { Preferences p; if (p.begin(NVS_NS, false)) { p.putUChar(k, v); p.end(); } }
-
-static bool known(uint16_t key) { for (int i = 0; i < s_knownN; i++) if (Sig::same(K->known[i], key)) return true; return false; }
-static void watchFrom(uint32_t now) { s_watchAt = now | 1; s_knownN = 0; }
 
 void uiSpectrumPushRow(uint32_t now) {
     s_now = now;
@@ -194,20 +179,6 @@ void uiSpectrumPushRow(uint32_t now) {
         }
     }
     sweepRow(now);
-    if (!s_watchAt) watchFrom(now);
-    // Everyone heard in the first fifteen seconds of a watch was here already.
-    if (now - s_watchAt < 15000) for (int i = 0; i < Sig::count(); i++) {
-        const uint16_t k = Sig::key(Sig::at(i));
-        if (!known(k) && s_knownN < Sig::MAX * 2) K->known[s_knownN++] = k;
-    }
-    // The surfer: he rides the busiest channel, and bursts under him score.
-    auto& u = K->surf;
-    const uint8_t* q = ridgeRow(0);
-    const float g = q[clampv((int)(u.x * RC), 0, RC - 1)], want = (2407 + 5 * verdict().busyCh - 2402 + 6 * sinf(s_t * .9f)) / 80;
-    for (int i = 0; i < Sig::bursts(); i++) if (fabsf((Sig::burstMhz(i) - 2402) / 80.f - u.x) < .03f) u.score += u.air > 2 ? 25 : 10;
-    u.x += (want - u.x) * .05f;
-    if (u.y <= g + .5f) { if (g - u.y > 5 || s_n % 70 == 0) u.v = 5 + hashf(s_n, 3) * 4; u.y = g; if (u.v > 0) u.y += u.v; u.air = 0; }
-    else { u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g; if (u.y < g) { u.y = g; u.v = 0; } }
 }
 
 // ---- the band under each column ----
@@ -230,11 +201,6 @@ static void soften(uint8_t* v, uint8_t* tmp, int n, int r) {
     for (int i = 0; i < n; i++) { tmp[i] = (uint8_t)(s / (2 * r + 1)); s += v[i + r + 1 < n ? i + r + 1 : n - 1] - v[i - r > 0 ? i - r : 0]; }
     memcpy(v, tmp, n);
 }
-static int busyAt(float mhz, int half) {       // the busiest slice round a spot, %
-    const int m = mhzBin((int)(mhz + .5f)); int u = 0;
-    for (int b = m - half; b <= m + half; b++) if (busyPct(b) > u) u = busyPct(b);
-    return u;
-}
 
 // ---- the keys along the bottom ----
 static int zOf(int w) { return w >= 480 ? 2 : 1; }
@@ -252,15 +218,13 @@ static void bar() {
     static const uint16_t GLY[][7] = {
         { 0x030, 0x060, 0x0C0, 0x1FF, 0x0C0, 0x060, 0x030 }, { 0 }, { 0x010, 0x038, 0x07C, 0x0FE, 0x0F6, 0x0EE, 0x07C },
         { 0x07C, 0x082, 0x139, 0x129, 0x139, 0x082, 0x07C }, { 0x1F0, 0x108, 0x144, 0x102, 0x084, 0x048, 0x030 }, { 0x038, 0x07C, 0x06C, 0x07C, 0x038, 0x010, 0x010 }, { 0x01E, 0x01C, 0x010, 0x038, 0x07C, 0x0FE, 0x1FF } };
-    static const char* const TOOL[] = { "WATCH", "NAME", "LOG", "PEAK" };
-    const int W = S.W, z = zOf(W), bh = barH(), y1 = S.H - bh, pg = V.page, r = (pg == CITY ? 3 : pg == SCAN ? 6 : pg == SWEEP ? 4 : 10) * z;
+    static const char* const TOOL[] = { "NAME", "LOG" };
+    const int W = S.W, z = zOf(W), bh = barH(), y1 = S.H - bh, pg = V.page, r = (pg == SCAN ? 6 : 4) * z;
     if (S.off(y1, bh)) return;
-    const uint16_t base = pg == CITY ? rgb(20, 10, 42) : pg == SCAN ? U_BG : pg == SWEEP ? rgb(6, 12, 18) : rgb(8, 10, 48), face = pg == CITY ? rgb(44, 22, 82) : pg == SCAN ? U_S2 : pg == SWEEP ? rgb(28, 38, 48) : rgb(20, 44, 96);
-    const bool on = pg == CITY ? V.watch : pg == WAVE ? V.peak : V.sheet;
+    const uint16_t base = U_BG, face = U_S2;
+    const bool on = V.sheet;
     S.r(0, y1, W, bh, base);
-    if (pg == CITY) for (int q = 0; q < W; q += 2) S.a(q, y1, 2, bh, hashf(q >> 3, 7) < .5f ? PK : CY, 2 + (int)(3 * hashf(q >> 2, 3, s_n >> 4)));
-    if (pg == WAVE) for (int q = 0; q < W; q++) { const int h = (int)((2.2f + 1.5f * sinf(q * 22.f / W + s_t * 2.4f) + .8f * sinf(q * 51.f / W - s_t * 3)) * z); S.a(q, y1, 1, h, rgb(0, 200, 220), 18); S.a(q, y1 + h, 1, z, WH, 22); }
-    const int Y = y1 + 2 + (pg == WAVE ? z : 0), h = bh - (z == 2 ? 4 : 5) - (pg == WAVE ? z : 0), kh = h - z;
+    const int Y = y1 + 2, h = bh - (z == 2 ? 4 : 5), kh = h - z;
     Key k[6]; barKeys(k);
     auto key = [&](int x, int e, bool dn, uint16_t c0, bool lit, bool pink) {
         const int yy = Y + (dn ? z : 0), w = e - x;
@@ -268,7 +232,6 @@ static void bar() {
         if (lit) S.rr(x - z, yy - z, w + 2 * z, h + z, r + z, mixc(base, s_acc, 11));
         S.rr(x, yy, w, kh, r, dn ? mixc(c0, WH, 7) : c0);
         for (int j = 0; j < h / 2; j++) { const int a = (int)ceilf(Strip::inset(j, kh, r)); S.a(x + a, yy + j, w - 2 * a, 1, WH, 3 - j * 6 / h); }
-        if (pg == CITY) { const uint16_t q = lit ? WH : pink ? PK : CY; S.a(x + r, yy, w - 2 * r, z, q, 24); S.a(x + r, yy + h - 2 * z, w - 2 * r, z, q, 24); S.a(x, yy + r, z, kh - 2 * r, q, 24); S.a(e - z, yy + r, z, kh - 2 * r, q, 24); }
         return yy;
     };
     for (int i = 0; i < 4; i++) {
@@ -280,7 +243,7 @@ static void bar() {
             const int X = gx + (q % 2) * 5 * z, yq = yt + (q >> 1) * 4 * z;
             S.r(X, yq, 4 * z, 3 * z, q >= PAGES ? base : q == pg ? s_acc : mixc(base, tx, 14));
             if (q < PAGES && q != pg) S.r(X + z, yq + z, 2 * z, z, base);
-        } else S.bits(GLY[tool ? 3 + pg : i], 7, 9, gx, yt, z, tx);
+        } else S.bits(GLY[tool ? 4 + pg : i], 7, 9, gx, yt, z, tx);
         S.tc(i == 0 ? "BACK" : i == 1 ? "MODE" : i == 2 ? "LOOK" : TOOL[pg], cx, yt + (z == 2 ? 8 : 9) * z, z, tx);
     }
     const int a = k[4].x, e = k[5].e, mid = (a + e) / 2, yy = key(a, e, false, face, false, false);
@@ -294,16 +257,6 @@ static void bar() {
     const uint16_t pc = V.span <= 10 ? U_LN : U_TX; S.r(e - s - q, cy - z, 2 * q, 2 * z, pc); S.r(e - s - z, cy - q, 2 * z, 2 * q, pc);
 }
 
-// The top line of the two show pages.
-static int headH() { return S.W >= 480 ? 26 : 16; }
-static void head(const char* name) {
-    const int z = zOf(S.W), th = headH(), y = (th - 8 * z) / 2;
-    if (S.off(0, th)) return;
-    S.r(0, 0, S.W, th, TB); S.t(name, 4, y, z, CY);
-    const char* q = V.hold ? "HOLDING" : "ALERTS PAUSED";       // nothing is being detected while this is open
-    S.tr(q, S.W - 4, y, z, AM);
-    if (V.span < 80) { char r[12]; snprintf(r, sizeof r, "%d-%d", (int)V.lo, (int)(V.lo + V.span)); const int l = 4 + Strip::tw(name, z), e = S.W - 4 - Strip::tw(q, z), w = Strip::tw(r, z); if (e - l > w + 8) S.t(r, (l + e - w) / 2, y, z, WH); }
-}
 // Channel numbers under a picture, or MHz once zoomed right in.
 static void axis(int y, int z) {
     if (S.off(y, 8 * z)) return;
@@ -316,55 +269,53 @@ static void axis(int y, int z) {
     const int every = S.W / 16 >= 14 * z || V.span < 80 ? 1 : 5;
     for (int c = 1; c <= 13; c += every) if (seen(2407 + 5 * c)) { snprintf(n, sizeof n, "%d", c); S.tc(n, (int)bx(2407 + 5 * c, S.W), y, z, c % 5 == 1 && c < 12 ? CY : rgb(185, 103, 255)); }
 }
-static void markLine(int y, int h) { if (V.mark >= 0 && seen(V.mark)) for (int j = 0; j < h; j += 4) S.r((int)bx(V.mark, S.W), y + j, 1, 3, WH); }
-
-// Squachy into the strip in hand, his feet at (cx, y).
-static void squach(int cx, int y, float scale, Squachy::VisitPose pose = Squachy::VisitPose::NONE) {
-    const int tall = (int)(84 * scale);
-    if (S.off(y - tall, tall + 12)) return;
-    Squachy::setBobDamp(.15f);
-    Squachy::drawWaving(*S.spr, cx, y - S.y0, s_now, scale, nullptr, false, 0, false, 34, false, false, false, pose);
-    Squachy::setBobDamp(1);
-}
 
 static void markAt(int x);
 #include "ui_spectrum_scan.h"
-#include "ui_spectrum_show.h"
 #include "ui_spectrum_sweep.h"
 static void pagesBegin() {
-    N = (ScanState*)calloc(1, sizeof *N); T = (CityState*)calloc(1, sizeof *T); O = (WaveState*)calloc(1, sizeof *O); if (O) { O->h = (uint8_t*)grab((size_t)s_ridgeN * (S.W / 2)); O->c = (uint16_t*)grab((size_t)s_ridgeN * (S.W / 2) * 2); } W3 = (SweepState*)calloc(1, sizeof *W3);
+    N = (ScanState*)calloc(1, sizeof *N); W3 = (SweepState*)calloc(1, sizeof *W3);
     if (W3) W3->tab = -1;
 }
-static bool pagesReady() { return N && T && O && W3 && O->h && O->c; }
-static void pagesEnd() { if (O) { free(O->h); free(O->c); } if (T) free(T->col1); free(N); free(T); free(O); free(W3); N = nullptr; T = nullptr; O = nullptr; W3 = nullptr; }
+static bool pagesReady() { return N && W3; }
+static void pagesEnd() { free(N); free(W3); N = nullptr; W3 = nullptr; }
 
 // ---- LOOK: every colour through one ramp, by how bright it is ----
+// The three of the device's COLORS setting, as HUMAN SENSING shows them (H_* in
+// ui_sensing_cyd.cpp, then Serious::look()). A table each, always getting
+// brighter (or, in daylight, darker): this page is full of gradients, and
+// look()'s own steps would cut them in half.
+static const uint8_t AT[] = { 0, 3, 7, 14, 22, 30, 37, 42, 44, 49, 58, 63 };
+static const uint16_t LOOKS[3][sizeof AT] = {   // ground, panel, key, line, edge, red, label, headline x2, glow, text x2
+    { rgb(0, 0, 0), rgb(36, 0, 0), rgb(73, 0, 0), rgb(109, 0, 0), rgb(182, 0, 0), rgb(255, 0, 0), rgb(219, 73, 85), rgb(255, 36, 0), rgb(255, 36, 0), rgb(255, 109, 85), WH, WH },                      // UBERGUIDOZ
+    { rgb(0, 0, 0), rgb(8, 0, 0), rgb(16, 0, 0), rgb(32, 0, 0), rgb(64, 0, 0), rgb(112, 0, 0), rgb(144, 0, 0), rgb(192, 0, 0), rgb(192, 0, 0), rgb(208, 0, 0), rgb(255, 0, 0), rgb(255, 0, 0) },            // NIGHT RED
+    { WH, rgb(255, 238, 238), rgb(255, 220, 220), rgb(255, 200, 200), rgb(246, 160, 160), rgb(224, 108, 108), rgb(176, 62, 68), rgb(159, 22, 0), rgb(159, 22, 0), rgb(130, 24, 14), BLK, BLK } };              // DAYLIGHT
 static void dress() {
-    if (!V.look) return;
-    if (s_lutLook != V.look) {
-        static const uint16_t ST[][5] = {
-            { rgb(0, 8, 2), rgb(0, 70, 24), rgb(20, 190, 70), rgb(170, 255, 170), 0 }, { rgb(10, 4, 0), rgb(96, 40, 0), rgb(255, 150, 0), rgb(255, 236, 170), 0 },
-            { rgb(4, 2, 30), rgb(70, 0, 140), rgb(230, 30, 60), rgb(255, 190, 0), rgb(255, 255, 235) }, { rgb(0, 4, 16), rgb(0, 50, 110), rgb(0, 170, 230), rgb(235, 252, 255), 0 } };
-        for (int i = 0; i < 64; i++) K->lut[i] = ramp(ST[V.look - 1], V.look == 3 ? 5 : 4, i / 63.f);
-        s_lutLook = V.look;
+    const uint8_t look = Settings::seriousLook();
+    if (s_lutLook != look) {
+        const uint16_t* c = LOOKS[look % 3];
+        for (int i = 0, k = 0; i < 64; i++) {
+            while (i > AT[k + 1]) k++;
+            K->lut[i] = mixc(c[k], c[k + 1], (i - AT[k]) * 32 / (AT[k + 1] - AT[k]));
+        }
+        s_lutLook = look;
     }
     for (int y = S.y0; y < S.y1; y++) {
         uint16_t* q = S.p + (y - S.y0) * S.W;
-        const bool dim = V.look < 3 && (y & 1);                     // the two old tubes have scan lines
         for (int x = 0; x < S.W; x++) {
             const uint16_t c = wireOrder(q[x]); const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
             int v = (r * 77 * 2 + g * 140 + b * 60 * 2) >> 8;
             int m = r * 2 > g ? r * 2 : g; if (b * 2 > m) m = b * 2;
             m = m * 5 / 8; if (m > v) v = m;
             if (v > 63) v = 63;
-            q[x] = wireOrder(K->lut[dim ? v * 23 / 32 : v]);
+            q[x] = wireOrder(K->lut[v]);
         }
     }
 }
 void uiSpectrumDraw(SpectrumOut out, uint32_t now) {
     if (!K) return;
     s_now = now;
-    static void (*const PREP[])() = { cityPrep, scanPrep, sweepPrep, wavePrep }; static void (*const PAINT[])() = { cityPaint, scanPaint, sweepPaint, wavePaint };
+    static void (*const PREP[])() = { scanPrep, sweepPrep }; static void (*const PAINT[])() = { scanPaint, sweepPaint };
     PREP[V.page]();
     for (int y = 0; y < S.H; y += S.rows) {
         S.at(y);
@@ -377,17 +328,15 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now) {
 
 // ---- hands ----
 static void tool() {
-    if (V.page == CITY) { V.watch = !V.watch; if (V.watch) watchFrom(s_now); }
-    else if (V.page == SCAN) V.sheet = !V.sheet && scanHas();
-    else if (V.page == SWEEP) sweepLog();
-    else V.peak = !V.peak;
+    if (V.page == SCAN) V.sheet = !V.sheet && scanHas();
+    else sweepLog();
 }
 static float about() { return V.page == SWEEP && W3->live ? W3->mhz : -1; }
 static bool act(int k) {
     switch (k) {
         case 0: return true;
         case 1: V.page = (uint8_t)((V.page + 1) % PAGES); V.sheet = false; keep("page", V.page); break;
-        case 2: V.look = (uint8_t)((V.look + 1) % 5); keep("look", V.look); break;
+        case 2: Settings::stepSeriousLook(); break;      // the same three as Settings > SCREEN > COLORS
         case 3: tool(); break;
         case 4: if (V.span < 80) zoom(-1, about()); break;
         case 5: if (V.span > 10) zoom(1, about()); break;
@@ -404,11 +353,10 @@ static int barKeyAt(int x) {
     return best;
 }
 bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
-    static bool was = false, moved, used, scrub; static int x0, y0, lx, ly; static uint32_t t0; static float lo0, yaw0;
+    static bool was = false, moved, used; static int x0, y0, lx, ly; static uint32_t t0; static float lo0;
     if (down && !was) {
-        x0 = lx = x; y0 = ly = y; t0 = now; moved = used = false; lo0 = V.lo; yaw0 = V.yaw;
+        x0 = lx = x; y0 = ly = y; t0 = now; moved = used = false; lo0 = V.lo;
         V.press = y >= S.H - barH() ? (int8_t)barKeyAt(x) : -1;
-        scrub = V.page == CITY && cityScrub(y);
         was = true;
         return false;
     }
@@ -417,10 +365,8 @@ bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
         if (V.press >= 0) return false;
         const int slop = S.W >= 480 ? 12 : 8;
         if (abs(x - x0) > slop) moved = true;
-        if (scrub) { cityScrubTo(x); used = true; return false; }
         if (moved && !V.sheet) {
             if (V.span < 80) { V.lo = lo0; pan((float)(x0 - x) / S.W * V.span); }
-            else if (V.page == WAVE) { V.swing = false; V.yaw = clampv(yaw0 + (float)(x - x0) / S.W * 2.4f, -1.2f, 1.2f); }
         } else if (!used && now - t0 > 550) { V.hold = !V.hold; used = true; }
         return false;
     }
@@ -429,10 +375,8 @@ bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
     const int k = V.press; V.press = -1;
     if (k >= 0) return ly >= S.H - barH() - 20 && barKeyAt(lx) == k ? act(k) : false;
     if (moved || used) return false;
-    if (V.page == CITY) { if (cityScrub(y0)) cityScrubTo(x0); else markAt(x0); }
-    else if (V.page == SCAN) scanTap(x0, y0);
-    else if (V.page == SWEEP) sweepTap(x0, y0);
-    else waveTap(x0, y0);
+    if (V.page == SCAN) scanTap(x0, y0);
+    else sweepTap(x0, y0);
     return false;
 }
 void uiSpectrumKey(char k) {

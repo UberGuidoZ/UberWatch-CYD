@@ -1,7 +1,7 @@
 #pragma once
 #include <TFT_eSPI.h>
-// SPECTRUM: the 2.4 GHz band, four ways (MODE): SIGNAL CITY, SCANNER, BUG SWEEP and
-// SURF REPORT. One set of keys, one tuning, one marker for all of them.
+// SPECTRUM: the 2.4 GHz band, two ways (MODE): SCANNER and BUG SWEEP. One set of
+// keys, one tuning, one marker for both.
 // Draws from SpectrumModel and SpectrumSigs; the radio is spectrum_engine.h.
 // Zooming and tuning only change what is shown: the radio stays on WiFi's own
 // channels whatever is on the glass.

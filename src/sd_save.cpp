@@ -9,7 +9,7 @@
 #include "clock.h"
 #include "save_file.h"
 #include "settings.h"
-#include "squachy.h"
+#include "board_name.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include <Arduino.h>
@@ -21,8 +21,6 @@
 #include "frame_push.h"
 #include "nvs_walk.h"
 #include "sd_log.h"
-// Weak: a build without theater.cpp still links, and then nothing is parked.
-namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
 #endif
 
 #ifndef FIRMWARE_VERSION
@@ -50,14 +48,12 @@ const Ask::Q& question(bool settingsPage) {
     s_body[0] = 0;
     if (s_found && s_foundAt < s_foundN) {
         const Found& f = s_found[s_foundAt];
-        char outfits[24] = "";
-        if (f.h.outfits > 1) snprintf(outfits, sizeof outfits, "%u outfits, ", (unsigned)f.h.outfits);
         char from[32];
         snprintf(from, sizeof from, "Saved %s%son %s board.", f.h.day, f.h.day[0] ? " " : "", f.mine ? "this" : "another");
         if (settingsPage)
-            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-take away outfits you have now\n-touch WiFi, squad or PIN", from);
+            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-touch WiFi, UberMesh or PIN", from);
         else
-            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, %salerts and ignore list.\nNot in it: WiFi, squad and PIN.", from, outfits);
+            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, alerts and ignore list.\nNot in it: WiFi, UberMesh and PIN.", from);
     }
     // After boot the lit button, the one a thumb lands on, is the one that
     // brings everything back. In Settings it is the one that changes nothing.
@@ -84,7 +80,7 @@ bool     s_have = false, s_failed = false;
 bool     s_compared = false;      // compare() has had its answer
 
 const char* const DIR_ = "/sd";
-const char* const PRE  = "squachwatch-save-";
+const char* const PRE  = "uberwatch-save-";
 
 uint32_t boardHash() {
     static uint32_t h = 0;
@@ -96,9 +92,8 @@ void path(char out[44], const char* ext) { snprintf(out, 44, "%s/%s%06lX.%s", DI
 // The card may share the panel's bus, and on a board with one file slot a
 // film may be holding it.
 struct Card {
-    bool parked;
-    Card() : parked(Theater::reelPark ? Theater::reelPark() : false) { FramePush::busLock(); }
-    ~Card() { FramePush::busUnlock(); if (parked) Theater::reelUnpark(); }
+    Card()  { FramePush::busLock(); }
+    ~Card() { FramePush::busUnlock(); }
 };
 
 bool readAll(int fd, void* p, size_t n) {
@@ -231,8 +226,8 @@ Did save() {
         h.epoch = Clock::nowEpoch();
         Clock::shortDate(h.day, sizeof h.day);
     }
-    h.boots   = Squachy::bootCount();
-    h.outfits = Squachy::unlockedOutfitCount();
+    h.boots   = BoardName::boots();
+    h.outfits = 0;
 
     char tmp[44], sav[44], old[44];
     path(tmp, "tmp"); path(sav, "sav"); path(old, "old");
@@ -411,11 +406,11 @@ static void compare() {
     s_compared = true;
     // It has seen more starts than the board remembers: the store was
     // emptied, and nobody has said yet what to do about it.
-    s_hold = mine && h.boots > Squachy::bootCount();
+    s_hold = mine && h.boots > BoardName::boots();
     s_have = mine && !s_hold;
     if (s_have) s_fileMark = h.mark;
     Serial.printf("[save] this board's own: %s, %lu starts to the board's %lu%s\n", mine ? "found" : there ? "unreadable" : "none",
-                  (unsigned long)(mine ? h.boots : 0), (unsigned long)Squachy::bootCount(), s_hold ? " -- kept until somebody says" : "");
+                  (unsigned long)(mine ? h.boots : 0), (unsigned long)BoardName::boots(), s_hold ? " -- kept until somebody says" : "");
 }
 
 bool wantAsk() {

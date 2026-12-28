@@ -10,10 +10,9 @@
 #include <strings.h>   // strcasecmp
 #include "detection.h"
 #include "squachmesh.h"
-#include "squachy.h"
+#include "board_name.h"
 #include "settings.h"
 #include "meshmsg.h"
-#include "emote_script.h"
 #include "meshtalk.h"
 #include "mesh_primary_transport.h"
 #include "meshcrypto.h"
@@ -87,12 +86,12 @@ uint8_t nickCount() {
     // nicknameAt() wraps rather than failing, so the table's length is where
     // it first comes back round to the start.
     uint8_t n = 1;
-    while (n < 16 && strcmp(Squachy::nicknameAt(n), Squachy::nicknameAt(0)) != 0) n++;
+    while (n < 16 && strcmp(BoardName::stockName(n), BoardName::stockName(0)) != 0) n++;
     return n;
 }
 
 const char* peerName() {
-    return (look.custom && look.name[0]) ? look.name : Squachy::nicknameAt(look.nick);
+    return (look.custom && look.name[0]) ? look.name : BoardName::stockName(look.nick);
 }
 
 bool live(uint32_t now) { return frameN && (int32_t)(sendUntil - now) > 0; }
@@ -168,10 +167,7 @@ bool emote(int e, int arg, uint32_t now) {
         fprintf(stderr, "[meshsim] no emote %d (0..%u)\n", e, (unsigned)MeshMsg::Emote::COUNT - 1);
         return false;
     }
-    // No setup given: rolled the way a board rolls it. The visitor has not
-    // caught anything, so SPOTTED gets a FLOCK to point at.
-    if (arg < 0) arg = EmoteScript::roll((MeshMsg::Emote)e, (uint32_t)millis() * 2654435761u,
-                                         (uint8_t)DetectionType::FLOCK);
+    if (arg < 0) arg = 0;
     const uint32_t c = ++ctr;
     frameLen[0] = MeshMsg::sealEmote(MeshCrypto::impl(), sealMac(), c, (uint8_t)e, (uint8_t)arg,
                                      frames[0], sizeof frames[0]);
@@ -253,7 +249,7 @@ void hear(const uint8_t* out, size_t len, uint32_t gen, uint32_t now) {
         }
         snprintf(heard, sizeof heard, "(emote %u, setup %u)", (unsigned)e, (unsigned)setup);
         fprintf(stderr, "[meshsim] %s saw emote %u %s (setup %u)\n", peerName(), (unsigned)e,
-                EmoteScript::name((MeshMsg::Emote)e), (unsigned)setup);
+                "", (unsigned)setup);
     }
 }
 
@@ -333,7 +329,7 @@ void tick(uint32_t now) {
             o.nick =(uint8_t)((look.nick + i) % nickCount());
             // Dressed differently, so the SQUAD screen's carousel shows three
             // Squachys rather than one in three names.
-            o.outfit = (uint8_t)((look.outfit + i * 3) % Squachy::outfitCount());
+            o.outfit = (uint8_t)((look.outfit + i * 3) % 32);
             o.shade  = (uint8_t)((look.shade + i) % 4);
             uint8_t ob[2 + SquachMesh::LEN_MAX];
             ob[0] = buf[0]; ob[1] = buf[1];
@@ -366,7 +362,7 @@ bool command(const char* line) {
     if (!strcmp(verb, "off")) { present = false; replyLine = -1;
                                 fprintf(stderr, "[meshsim] %s walked off; the visit ends when the firmware stops hearing it\n",
                                         peerName()); return true; }
-    if (!strcmp(verb, "outfit")) return pickIndex("outfit", arg, Squachy::outfitCount(), look.outfit);
+    if (!strcmp(verb, "outfit")) return pickIndex("outfit", arg, 32, look.outfit);
     if (!strcmp(verb, "shade"))  return pickIndex("shade", arg, 4, look.shade);
     if (!strcmp(verb, "nick"))   return pickIndex("nick", arg, nickCount(), look.nick);
     if (!strcmp(verb, "aura")) {
@@ -518,8 +514,7 @@ const char* catalog() {
         o += snprintf(buf + o, sizeof buf - o, "],");
     };
     o += snprintf(buf, sizeof buf, "{");
-    list("nicks", nickCount(), Squachy::nicknameAt);
-    list("outfits", Squachy::outfitCount(), Squachy::outfitNameAt);
+    list("nicks", nickCount(), BoardName::stockName);
     list("shades", 4, [](uint8_t i) { return SHADES[i]; });
     list("lines", MeshMsg::CANNED_N, [](uint8_t i) { return MeshMsg::CANNED[i]; });
     o += snprintf(buf + o, sizeof buf - o, "\"textMax\":%u,", (unsigned)MeshMsg::TEXT_MAX);

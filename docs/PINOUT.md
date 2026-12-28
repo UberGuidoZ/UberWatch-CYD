@@ -1,23 +1,46 @@
-# Pinout — ESP32-2432S028R ("CYD")
+# Pinout
 
-Pin assignments used by SquachWatch-CYD. Verified against the most
+Pin assignments used by UberWatch, taken from the code.
+
+## Sunton 3.2" capacitive, ESP32-2432S032C (`[env:cyd32c]`)
+
+The main board of this edition.
+
+| Part | Pins |
+|---|---|
+| ST7789 3.2" 240×320 screen (HSPI, 80 MHz) | SCLK 14, MOSI 13, MISO 12, CS 15, DC 2, no reset line |
+| Backlight | GPIO 27, PWM, high = on |
+| GT911 capacitive touch | I2C SDA 33, SCL 32, RST 25, INT 21, address 0x5D |
+| SD card (SPI) | CS 5, MOSI 23, MISO 19, SCLK 18 |
+| Status light (RGB LED, low = on) | red 4, green 16, blue 17 |
+| Speaker | GPIO 26 into the board's amplifier |
+| BOOT button | GPIO 0 |
+| USB serial | GPIO 1 and 3 |
+
+The battery is not wired to the ESP32, so there is no battery reading. PWR (marked
+SWT) works the battery's power chip, not a GPIO.
+
+# ESP32-2432S028R ("CYD")
+
+Verified against the most
 common Sunton "USB-C" revision of the board. Other CYD revisions
 may differ — check your board's silkscreen and the
 [witnessmenow/ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display)
 repo for variants.
 
-## TFT (ILI9341 / ILI9342C) — VSPI bus
+## TFT (ST7789, or ILI9341 on older batches)
 
 | Signal | GPIO |
 |---|---|
-| MOSI   | 27   |
+| MOSI   | 13   |
+| MISO   | 12   |
 | SCLK   | 14   |
 | CS     | 15   |
 | DC     |  2   |
-| RST    |  4   |
+| RST    | none (power-on reset) |
 | BL (backlight, PWM) | 21 |
 
-## Touch (XPT2046) — HSPI bus
+## Touch (XPT2046) — a bus of its own
 
 | Signal | GPIO |
 |---|---|
@@ -27,7 +50,7 @@ repo for variants.
 | MISO   | 39   |
 | SCLK   | 25   |
 
-## SD card — VSPI bus (shared with TFT)
+## SD card — pins of its own
 
 | Signal | GPIO |
 |---|---|
@@ -36,9 +59,7 @@ repo for variants.
 | MISO   | 19   |
 | SCLK   | 18   |
 
-The SD card shares `MOSI` and `SCLK` with the TFT. The firmware
-selects between them via their respective `CS` lines. The SD card
-is optional — if no card is inserted at boot, the firmware just
+The SD card is optional — if no card is inserted at boot, the firmware just
 skips SD logging and everything else works.
 
 ## DIYmalls 2.8" — JC2432W328C
@@ -135,7 +156,7 @@ To check the build with no module, open the serial console at 2,000,000 baud:
 - `GPS STATUS` prints the sentence counts, the satellites and the position.
 - `GPS OFF` clears the bench fix.
 
-Wardriving: switch on WARDRIVE in Settings, or type `WARDRIVE ON` on the
+Wardriving: switch on Settings > TOOLS > WARDRIVE, or type `WARDRIVE ON` on the
 console. With a real fix, the board writes every network and Bluetooth device
 it hears to `/wigle-YYYYMMDD-HHMM.csv` on the SD card, named for the start of
 the session in UTC. Upload that file to wigle.net as it is. A bench fix writes

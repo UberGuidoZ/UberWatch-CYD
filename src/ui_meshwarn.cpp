@@ -26,7 +26,7 @@ namespace {
 // meshtalk.cpp). That is a real disclosure and it goes on this screen, not in
 // a menu note somebody may never read.
 const char* const PARAS[] = {
-    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and your Squachy's name and outfit.",
+    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and this board's name.",
     "Anyone nearby with a scanner can log that address with a time and a place. Because it never changes, those sightings join up into a record of where you have been.",
     "The same trick this device warns you about.",
     "Messages are encrypted. That you sent one is not.",
@@ -89,7 +89,7 @@ void drawPaged(TFT_eSPI& t) {
     buttonGeom(t, yesX, noX, by);
     Theme::textPanel(t, 17, by - 3 - 17);
     char head[28];
-    snprintf(head, sizeof head, "SQUACHMESH  %u OF %u", (unsigned)s_page + 1, (unsigned)n);
+    snprintf(head, sizeof head, "UBERMESH  %u OF %u", (unsigned)s_page + 1, (unsigned)n);
     Theme::titleStrip(t, head);
     t.setTextColor(Theme::AMBER, Theme::BG);
     t.setCursor(6, 21);
@@ -107,7 +107,7 @@ void drawPaged(TFT_eSPI& t) {
     if (last) {
         t.setTextColor(Theme::CYAN, Theme::BG);
         t.setCursor(6, by - 14);
-        t.print("Turn on SquachMesh?");
+        t.print("Turn on UberMesh?");
     }
     Theme::drawPageButton(t, noX,  by, btnW(), btnH(), "NO", false);
     Theme::drawPageButton(t, yesX, by, btnW(), btnH(), last ? "YES" : "NEXT", false);
@@ -117,7 +117,7 @@ void drawPaged(TFT_eSPI& t) {
 void drawAsWindow(TFT_eSPI& t) {
     const int w = t.width(), h = t.height();
     const int wx = WIN_M, ww = w - 2 * WIN_M;
-    int y = Theme::drawWin95Window(t, wx, WIN_M, ww, h - 2 * WIN_M, "SquachMesh");
+    int y = Theme::drawWindow(t, wx, WIN_M, ww, h - 2 * WIN_M, "UBERMESH");
     const int tx = wx + 12, tw = ww - 24;
     t.setTextWrap(false);
 
@@ -148,15 +148,15 @@ void drawAsWindow(TFT_eSPI& t) {
     buttonGeom(t, yesX, noX, by);
     // The question, in bold the way Win95 drew one: the same word twice, a
     // pixel apart.
-    const char* q = "Turn on SquachMesh?";
+    const char* q = "Turn on UberMesh?";
     const int qx = (w - t.textWidth(q)) / 2, qy = by - t.fontHeight() - 8;
     t.setCursor(qx, qy);     t.print(q);
     t.setTextColor(Theme::BLACK);   // transparent: the second pass only thickens
     t.setCursor(qx + 1, qy); t.print(q);
     Theme::bodyFontOff(t);
 
-    Theme::drawWin95Button(t, yesX, by, btnW(), btnH(), "YES", false);
-    Theme::drawWin95Button(t, noX,  by, btnW(), btnH(), "NO",  false);
+    Theme::drawButton(t, yesX, by, btnW(), btnH(), "YES", false);
+    Theme::drawButton(t, noX,  by, btnW(), btnH(), "NO",  false);
 }
 
 } // namespace
@@ -167,14 +167,9 @@ void uiMeshWarnInit(TFT_eSPI& t) {
 }
 
 void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    const int w = t.width(), h = t.height();
+    const int w = t.width();
 
-    // Knocked back further than the menu behind it (110 against 128). This
-    // screen is all small text and it has to be read, not glanced at.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
+    Theme::pageGround(t);
 
     if (Theme::compact()) { drawPaged(t); return; }
     if (Theme::large()) { drawAsWindow(t); return; }
@@ -183,7 +178,7 @@ void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
     t.setCursor(8, 6);
-    t.print("SQUACHMESH");
+    t.print("UBERMESH");
 
     t.setTextSize(1);
     t.setTextColor(Theme::AMBER, Theme::BG);
@@ -218,7 +213,7 @@ void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     // The question sits with the buttons rather than at the top, so whatever
     // is being answered is the last thing read before answering it.
     t.setTextColor(Theme::CYAN, Theme::BG);
-    const char* q = "Turn on SquachMesh?";
+    const char* q = "Turn on UberMesh?";
     t.setCursor((w - t.textWidth(q)) / 2, by - 14);
     t.print(q);
 

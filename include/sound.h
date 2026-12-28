@@ -6,6 +6,8 @@
 // The M5Stack Tab5 uses an ES8388 and I2S, both reached through M5GFX's I2C.
 // ZLX-ESP32-2 uses PWM audio on GPIO8 and active-HIGH AMP_EN on GPIO24.
 //
+// The ESP32-2432S032C uses the ESP32's own DAC on GPIO26 (SQW_DAC_SPEAKER).
+//
 // Boards without an audio output receive no-op implementations.
 //
 // Every sound is made on the fly from a short recipe (sound_kit.h): no
@@ -21,7 +23,7 @@
 #include <stdint.h>
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || defined(SQW_PDM_SPEAKER)) && !defined(SQUACHSIM)
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || defined(SQW_PDM_SPEAKER) || defined(SQW_DAC_SPEAKER)) && !defined(SQUACHSIM)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0
@@ -44,7 +46,7 @@
 namespace Sound {
     enum class Id : uint8_t {
         NEW_DEVICE = 0,   // ALERTS: three climbing blips
-        WATCH_HIT,        // ALERTS: the Bigfoot whoop, twice, with an echo
+        WATCH_HIT,        // ALERTS: two rising whoops, with an echo
         LOW_BATTERY,      // ALERTS: a toy winding down, once per dip under 10%
         MESSAGE,          // ALL: two glass chimes, a squad message
         VISITOR,          // ALL: knock knock, a visitor walks in
@@ -95,10 +97,6 @@ namespace Sound {
     bool present();
     // The bench: flip the amplifier enable's polarity if the schematic lied.
     void ampLow(bool activeLow);
-    // Whether the show may make a sound nobody asked for, a bumper's (BUMPERS
-    // on, not dimmed, not night), and waking the task for a soundtrack.
-    bool showMay();
-    void filmWake();
 #else
     inline void begin() {}
     inline void play(Id, bool = false) {}

@@ -94,7 +94,7 @@ void chrome(TFT_eSPI& t, const char* l, const char* m, const char* r) {
             snprintf(bare, sizeof bare, "%s", b);
             const size_t n = strlen(bare);
             if (n >= 2 && bare[n - 1] == ']' && bare[n - 2] == ' ') bare[n - 2] = 0;
-            Theme::drawWin95Button(t, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h, bare, false);
+            Theme::drawButton(t, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h, bare, false);
         } else {
             Theme::drawButton(t, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h, labels[i], false);
         }
@@ -103,7 +103,7 @@ void chrome(TFT_eSPI& t, const char* l, const char* m, const char* r) {
 
 // The window, titled, and the first row under its title bar.
 int window(TFT_eSPI& t, const char* name) {
-    return Theme::drawWin95Window(t, WIN_M, WIN_M, t.width() - 2 * WIN_M, t.height() - 2 * WIN_M, name);
+    return Theme::drawWindow(t, WIN_M, WIN_M, t.width() - 2 * WIN_M, t.height() - 2 * WIN_M, name);
 }
 
 void title(TFT_eSPI& t, const char* s) {
@@ -181,13 +181,13 @@ void drawShow(TFT_eSPI& t) {
         y = para(t, y + 4, shown ? "Anyone who has these five words can read your messages. "
                                    "Say them aloud only to people you trust."
                                  : "Hidden. This board never says its phrase; members join "
-                                   "by ADD TO SQUAD, in person.", Theme::W95_LIGHT);
+                                   "by ADD TO UBERMESH, in person.", Theme::W95_LIGHT);
         // The switch, drawn as a settings row.
         if (s_win) {
             // In the window it is a system button that says what it does.
             const int rh = 30, rx = textX() - 4, rw = t.width() - 2 * rx;
             s_showRow = { (int16_t)rx, (int16_t)(y + 6), (int16_t)rw, rh };
-            Theme::drawWin95Button(t, rx, s_showRow.y, rw, rh,
+            Theme::drawButton(t, rx, s_showRow.y, rw, rh,
                                    shown ? "SHOW PHRASE: ON" : "SHOW PHRASE: OFF", false);
         } else {
             const int rh = 22;
@@ -385,7 +385,6 @@ bool uiMeshPhraseDone() { return s_done; }
 
 void uiMeshPhraseTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     (void)now;
-    const int w = t.width(), h = t.height();
 
     // The stretch blocks for about a second. It runs on the tick AFTER the
     // "stretching" frame has been drawn and pushed, so the screen says what
@@ -397,10 +396,7 @@ void uiMeshPhraseTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
         s_mode      = Mode::SHOW;
     }
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
+    Theme::pageGround(t);
 
     for (bool& b : s_btnOn) b = false;
     s_win = Theme::large() && (s_mode == Mode::SHOW || s_mode == Mode::ROLLED);

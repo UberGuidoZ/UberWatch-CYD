@@ -1,6 +1,5 @@
 // SquachWatch-CYD -- the alert cards' lettering (see card_text.h).
 #include "card_text.h"
-#include "theme.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -17,26 +16,18 @@ int small(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, int z, int maxW)
     return x + (int)strlen(b) * 6 * z;
 }
 
-// How much to scale the large face by, and the box its capitals fill.
-static float fit(const char* s, int cap, int maxW, int& y0, int& y1) {
-    int x0, x1; Theme::bangersInkBox("H", Theme::BangersSize::LG, x0, y0, x1, y1);
-    const int full = Theme::bangersTextWidth(s, Theme::BangersSize::LG);
-    const float k = (float)cap / (y1 - y0); return full * k > maxW ? (float)maxW / full : k;
+// The same face made big: whole sizes only, so its edges stay sharp. The largest
+// whose capitals fit `cap` (a row or two over is let by) and whose words fit `maxW`.
+static int wide(const char* s, int z) { return smallW(s, z) + 1; }
+static int sizeFor(const char* s, int cap, int maxW) {
+    int z = (cap + 2) / 7; if (z < 1) z = 1;
+    while (z > 1 && wide(s, z) > maxW) z--;
+    return z;
 }
-// Under twelve rows the face breaks up. The 5x7 font, drawn twice for weight, then,
-// where it fits.
-static bool tiny(const char* s, float k, int y0, int y1, int maxW) { return (y1 - y0) * k < 12 && smallW(s, 1) < maxW; }
-int bigW(const char* s, int cap, int maxW) { int y0, y1; const float k = fit(s, cap, maxW, y0, y1); return tiny(s, k, y0, y1, maxW) ? smallW(s, 1) + 1 : (int)(Theme::bangersTextWidth(s, Theme::BangersSize::LG) * k); }
-int bigH(const char* s, int cap, int maxW) { int y0, y1; const float k = fit(s, cap, maxW, y0, y1); return (int)((y1 - y0) * k); }
 int big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at, int outline, uint16_t oc) {
-    int y0, y1; const float k = fit(s, cap, maxW, y0, y1); const int rows = (int)((y1 - y0) * k + 0.5f);
-    if (tiny(s, k, y0, y1, maxW)) {
-        const int w = smallW(s, 1) + 1, sx = at == 1 ? x - w / 2 : at == 2 ? x - w : x, sy = y + (rows - 7) / 2;
-        small(t, sx, sy, s, c, 1); small(t, sx + 1, sy, s, c, 1); return rows;
-    }
-    const float full = Theme::bangersTextWidth(s, Theme::BangersSize::LG) * k;
-    float px = at == 1 ? x - full / 2 : at == 2 ? x - full : (float)x;
-    for (const char* p = s; *p; p++) { Theme::drawBangersGlyphScaled(t, (int)(px + 0.5f), y - (int)(y0 * k), *p, c, k, outline, oc); px += Theme::bangersGlyphAdvance(*p) * k; }
-    return rows;
+    const int z = sizeFor(s, cap, maxW), w = wide(s, z), px = at == 1 ? x - w / 2 : at == 2 ? x - w : x, py = y + (cap - 7 * z) / 2;
+    if (outline) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx || dy) small(t, px + dx * outline + (dx > 0), py + dy * outline, s, oc, z);
+    small(t, px, py, s, c, z); small(t, px + 1, py, s, c, z);      // bold
+    return cap;
 }
 }  // namespace CardText

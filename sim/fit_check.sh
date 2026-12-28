@@ -9,10 +9,10 @@
 cd "$(dirname "$0")" || exit 2
 BIN=${1:-./squachsim}; shift
 SIZES=${*:-320x240 240x320 480x320 320x480 240x240 640x360 1280x720 800x480}
-PAGES="alert ask battery bingo compose desk detfilter dex diagnostics diary fieldguide holidaycard
+PAGES="alert battery boot busy clear colorcheck compose desk detfilter diagnostics alertkbd light
 hunt ignorelist info invite log meshmenu meshwarn myalerts nudge phone phrase power rawscan roster
-security serioustour settings squad squadupdate update watchalert watchlist wifiadd wifinets
-wifipass zonecard"
+security sensing settings spectrum squad squadupdate update watchalert watchlist wifiadd wifinets
+wifipass"
 # Moving text, which is meant to run off the side.
 SKIP='SQUACHWATCH.COM'
 one() {

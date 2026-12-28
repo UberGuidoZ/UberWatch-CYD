@@ -1,6 +1,6 @@
 # Seeed Studio Wio Tracker L2 Pro
 
-The L2 Pro runs the SquachWatch handheld interface on its 320 × 240 touchscreen. This PlatformIO target supports the 3.2-inch IPS LCD model.
+The L2 Pro runs the UberWatch handheld interface on its 320 × 240 touchscreen. This PlatformIO target supports the 3.2-inch IPS LCD model.
 
 ## Install over USB
 
@@ -11,11 +11,11 @@ pio run -e wio-tracker-l2-pro
 pio run -e wio-tracker-l2-pro -t upload
 ```
 
-If more than one board is plugged in, add `--upload-port PORT` to the second command. The serial monitor runs at 115200 baud. The release workflow uses the same environment name for the USB installer and signed updates.
+If more than one board is plugged in, add `--upload-port PORT` to the second command. The serial monitor runs at 115200 baud.
 
 ## LoRa and touch controls
 
-Open **LoRa Settings** from the gear on the LoRa screen. Set **Region** to match your other radio and restart. **Auto** uses the SquachWatch time zone. Set **Listen** and **Meshtastic Preset** to match the other node. For example, US Meshtastic LongFast uses **906.875 MHz** on the default channel. A radio sold as “915 MHz” can use several frequencies and presets in that band. The serial command `LORA` shows the active profile, frequency and packet counters.
+Open **LoRa Settings** from the gear on the LoRa screen. Set **Region** to match your other radio and restart. **Auto** uses the UberWatch time zone. Set **Listen** and **Meshtastic Preset** to match the other node. For example, US Meshtastic LongFast uses **906.875 MHz** on the default channel. A radio sold as “915 MHz” can use several frequencies and presets in that band. The serial command `LORA` shows the active profile, frequency and packet counters.
 
 Tap the compose field in the LoRa screen or chat to open the keyboard. **OK** sends the text and **Back** cancels the edit. The chip beside the field identifies the selected channel. To reply privately, open the sender from the Meshtastic chat, or select a known peer from the radar. The LoRa settings use the same keyboard for the node name and channel details. Channel keys open masked. **TX Power** starts at **Off**. The L2 Pro offers up to 14 dBm on EU868 and 22 dBm on US915. [LoRa channels, presets and direct messages](LORA.md#on-the-lilygo-t-deck-plus)
 

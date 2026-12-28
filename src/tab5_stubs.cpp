@@ -44,14 +44,14 @@ uint8_t     percent()       { return 0; }
 uint32_t    bytesReceived() { return 0; }
 uint32_t    bytesExpected() { return 0; }
 const char* failureText()   { return "No Bluetooth update on this board yet."; }
-const char* deviceName()    { return "SquachWatch"; }
+const char* deviceName()    { return "UberWatch"; }
 uint32_t    pairingCode()   { return 0; }
 }  // namespace OtaBle
 
 // ---- OtaWifi: no WiFi connection on this board yet -------------------------
 namespace OtaWifi {
 static State s_state = State::OFF;
-void setBootWants(bool, bool) {}   // no boot check here, so no headlines either
+void setBootWants(bool) {}   // no boot check here, so no headlines either
 // The saved networks are real: the same NVS list (namespace "otawifi": n,
 // use, s<i>, p<i>, r<i>) ota_wifi.cpp keeps on every other board, read and
 // written here so HUMAN SENSING can join one (src/sense_cyd/sense_tab5.cpp).

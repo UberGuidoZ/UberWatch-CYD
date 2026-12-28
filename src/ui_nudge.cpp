@@ -53,18 +53,17 @@ int uiNudgeSecondsLeft(uint32_t now) {
 
 void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
-    const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
+    Theme::pageGround(t);
     { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
-    Theme::titleStrip(t, "SQUAD UPDATE");
+    Theme::titleStrip(t, "UBERMESH UPDATE");
 
     Theme::bodyFontOn(t);
     int y = Theme::compact() ? 25 : Theme::LIST_TOP + Theme::listHeadingH() + 10;
     char line[48];
-    snprintf(line, sizeof line, "%s asked the squad to update", s_from);
+    snprintf(line, sizeof line, "%s asked UberMesh to update", s_from);
     centred(t, y, Theme::WHITE, line);
     y += Theme::bodyY(12);
-    snprintf(line, sizeof line, "to %s. This board runs %s.", s_ver, OtaCore::runningVersion());
+    snprintf(line, sizeof line, "to %s. This one is %s.", s_ver, OtaCore::runningVersion());
     centred(t, y, Theme::WHITE, line);
     y += Theme::bodyY(12);
     if (Theme::compact()) centred(t, y, Theme::W95_LIGHT, "It joins WiFi, then restarts.");

@@ -7,21 +7,7 @@
 #endif
 #include "security.h"
 #include "clock.h"
-#include "alley_bg.h"     // SQW_ART_PACK
-#include "art_packs.h"
-#include "outfit_pack.h"  // SQW_WEAR
-#include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
-#include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
-#include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-#include "updater_screen.h"
-#include "art_shelf.h"   // the updater refresh: are its close-ups this build's?
-#include <esp_partition.h>
-#include <esp_ota_ops.h>
-#include <esp_image_format.h>
-#include "mbedtls/sha256.h"
-#include "mbedtls_compat.h"
-#endif
+#include "updates.h"
 #include <ctype.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -32,10 +18,6 @@
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"
 #endif
-#ifndef OTA_WIFI_BASE
-#define OTA_WIFI_BASE "http://squachwatch.com/"
-#endif
-
 using OtaCore::Fail;
 
 namespace OtaWifi {
@@ -70,11 +52,6 @@ uint8_t s_n = 0, s_use = 0;
 char    s_latest[24] = "";
 uint8_t s_sig[80];
 uint8_t s_sigLen = 0;
-#if SQW_MOVE
-bool    s_move = false;          // this update moves the board onto the updater layout
-uint8_t s_moveSig[80];
-uint8_t s_moveSigLen = 0;
-#endif
 
 TaskHandle_t s_task       = nullptr;
 // What the last fetch from the site ran into, in a few words: shown after the
@@ -259,18 +236,10 @@ struct Reply {
     int32_t length = -1;    // Content-Length, -1 when the reply had none
 };
 
-// squachwatch.com is served by GitHub Pages, whose four addresses are
-// published and have not changed since 2018. Used only when the router's name
-// lookup fails -- broken, filtered or very slow -- and only for the real site.
-const uint8_t PAGES_IP[4][4] = { {185, 199, 108, 153}, {185, 199, 109, 153},
-                                 {185, 199, 110, 153}, {185, 199, 111, 153} };
-const char*   SITE_HOST = "squachwatch.com";
-
 // OTA_WIFI_BASE taken apart once: "http://host[:port]/prefix/".
 char     s_host[48]   = "";
 uint16_t s_port       = 80;
 char     s_prefix[48] = "/";
-bool     s_noName     = false;   // the name lookup failed this session: go straight to the fixed addresses
 // The manual check's patience (#85). Some boards -- the 3.2in capacitive
 // Sunton above all -- join, and then for several seconds nothing unicast
 // reaches them for up to a minute: the name lookup times out, the fixed
@@ -311,31 +280,15 @@ bool connectSite(WiFiClient& c, uint32_t budgetMs) {
     const uint32_t t0 = millis();
     IPAddress ip;
     const bool literal = ip.fromString(s_host);
-#ifdef OTA_TEST_NO_DNS
-    if (!literal) s_noName = true;   // bench: pretend the router cannot look names up
-#endif
-    if (literal || !s_noName) {
-        if (literal || WiFi.hostByName(s_host, ip)) {
+    if (literal || WiFi.hostByName(s_host, ip)) {
             const uint32_t used = millis() - t0;
             const uint32_t left = used + 1000 < budgetMs ? budgetMs - used : 1000;
             if (c.connect(ip, s_port, (int32_t)(left > 8000 ? 8000 : left))) return true;
-            Serial.printf("[ota] %s (%s): no connection\n", s_host, ip.toString().c_str());
-            return false;
-        }
-        Serial.printf("[ota] name lookup for %s failed (asked %s, %s); trying its fixed addresses\n", s_host,
-                      WiFi.dnsIP(0).toString().c_str(), WiFi.dnsIP(1).toString().c_str());
-        s_noName = true;
+        Serial.printf("[ota] %s (%s): no connection\n", s_host, ip.toString().c_str());
+        return false;
     }
-    if (strcmp(s_host, SITE_HOST) != 0) return false;
-    for (const auto& a : PAGES_IP) {
-        const uint32_t used = millis() - t0;
-        if (s_cancel || used + 1000 > budgetMs) return false;
-        const uint32_t left = budgetMs - used;
-        if (c.connect(IPAddress(a[0], a[1], a[2], a[3]), s_port, (int32_t)(left > 4000 ? 4000 : left))) {
-            Serial.printf("[ota] connected to %u.%u.%u.%u by fixed address\n", a[0], a[1], a[2], a[3]);
-            return true;
-        }
-    }
+    Serial.printf("[ota] name lookup for %s failed (asked %s, %s)\n", s_host,
+                  WiFi.dnsIP(0).toString().c_str(), WiFi.dnsIP(1).toString().c_str());
     return false;
 }
 
@@ -369,7 +322,7 @@ bool readLine(WiFiClient& c, char* out, size_t cap, uint32_t timeoutMs) {
 void noteWhy(const Reply& r) {
     switch (r.got) {
         case Got::OK:         s_why[0] = '\0'; return;
-        case Got::NO_CONNECT: snprintf(s_why, sizeof s_why, s_noName ? "name lookup failed" : "no connection"); return;
+        case Got::NO_CONNECT: snprintf(s_why, sizeof s_why, "no connection"); return;
         case Got::NO_ANSWER:  snprintf(s_why, sizeof s_why, r.code ? "reply cut short" : "no reply"); return;
         default:
             if (r.code) snprintf(s_why, sizeof s_why, "HTTP %d", r.code);
@@ -389,7 +342,7 @@ Reply get(WiFiClient& c, const char* file, uint32_t timeoutMs) {
         c.stop();
         r = Reply();
         if (!connectSite(c, timeoutMs > 20000 ? 20000 : timeoutMs)) { noteWhy(r); return r; }
-        const size_t sent = c.printf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n",
+        const size_t sent = c.printf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: UberWatch/%s\r\nConnection: close\r\n\r\n",
                                      path, s_host, FIRMWARE_VERSION);
         char line[128];
         const uint32_t tw = millis();
@@ -470,7 +423,6 @@ Reply getTries(WiFiClient& c, const char* file, uint32_t timeoutMs, uint8_t trie
         Serial.printf("[ota] %s: %s at +%lu ms after the join, trying again\n", file, s_why,
                       (unsigned long)(millis() - s_joinedAt));
         c.stop();
-        if (patient) s_noName = false;   // the router may answer names by now
         delay(i < 2 ? 2000u * (i + 1) : 5000u);
     }
     if (r.got == Got::OK) s_patientUntil = 0;   // the network works: later files get the usual three
@@ -620,180 +572,6 @@ bool join() {
     return true;
 }
 
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-// ---- The updater refresh ----------------------------------------------------
-//
-// SquachWatch on the updater layout borrows the Max Headroom close-ups from
-// the updater's flash (updater_screen.cpp, findShared), and the updater only
-// ever came by USB or the one-time WiFi move. So SquachWatch now keeps it in
-// step itself, writing the site's <env>-updater.bin (signed for
-// "<env>:updater", like the move's) into the updater's slot:
-//   - before every WiFi update, when the updater here is not the release
-//     being installed (download(): the new updater then installs it), and
-//   - at the boot check and on the UPDATE screen, when this release is the
-//     site's latest and the updater here lacks its close-ups (a board that
-//     took this release from an older updater).
-//
-// Safe to cut at any point: SquachWatch runs from app0, never from the slot
-// it writes, so it always starts again. A slot left half-written, or one
-// that fails a check, has its first sector erased so it can never start, and
-// SquachWatch will not hand over to it (handToUpdater: set_boot_partition
-// checks the whole image first); the next try writes it again. Never while
-// this SquachWatch is on trial: a rollback then would land on the updater.
-bool s_refreshing = false;
-bool s_freshUpdater = false;   // written this session: the site's latest, already in place
-void (*s_noteHook)(const char*) = nullptr;
-void note(const char* m) { if (s_noteHook) s_noteHook(m); }
-
-const esp_partition_t* updaterSlot() {
-    return esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater");
-}
-bool updaterVerifies(const esp_partition_t* p) {
-    esp_partition_pos_t pos = { p->address, p->size };
-    esp_image_metadata_t md = {};
-    return esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &md) == ESP_OK;
-}
-void spoil(const esp_partition_t* p) { esp_partition_erase_range(p, 0, 4096); }
-const char* bare(const char* v) { return (v && (*v == 'v' || *v == 'V')) ? v + 1 : (v ? v : ""); }
-bool onTrial() {
-    esp_ota_img_states_t st;
-    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
-}
-// The release the updater here was built for.
-bool updaterIs(const esp_partition_t* up, const char* version) {
-    esp_app_desc_t d;
-    return esp_ota_get_partition_description(up, &d) == ESP_OK && strcmp(bare(d.version), bare(version)) == 0;
-}
-
-// The site's updater into the slot. NONE only once it is written, signed
-// and whole.
-Fail writeUpdater(const esp_partition_t* up) {
-    s_refreshing = true;
-    s_rx = s_size = 0;
-    note("UPDATING THE UPDATER (ONCE)");
-    char file[48];
-    uint8_t sig[80];
-    size_t sigLen = 0;
-    snprintf(file, sizeof file, "%s-updater.sig", OtaCore::buildName());
-    Reply r = getSmall(file, sig, sizeof sig, sigLen);
-    if (r.got != Got::OK) { s_refreshing = false; Serial.printf("[ota] updater refresh: no signature (%s)\n", s_why); return failFor(r.got); }
-    if (sigLen < 8 || sigLen >= sizeof sig) { s_refreshing = false; return Fail::NOT_SIGNED; }
-    WiFiClient& c = *client();
-    snprintf(file, sizeof file, "%s-updater.bin", OtaCore::buildName());
-    r = getTries(c, file, STALL_TIMEOUT_MS, 3);
-    if (r.got != Got::OK || r.length < 1024 || (uint32_t)r.length > up->size) {
-        c.stop();
-        s_refreshing = false;
-        Serial.printf("[ota] updater refresh: no updater file (%s, %ld bytes)\n", s_why, (long)r.length);
-        return r.got != Got::OK ? failFor(r.got) : Fail::TOO_BIG;
-    }
-    const uint32_t size = (uint32_t)r.length, t0 = millis();
-    uint8_t* buf = (uint8_t*)malloc(4096);
-    if (!buf) { c.stop(); s_refreshing = false; return Fail::LOW_MEMORY; }
-    s_size = size;
-    Serial.printf("[ota] updater refresh: %lu bytes into the updater's slot\n", (unsigned long)size);
-    // From here the slot is incomplete until every check below has passed.
-    Shelf::forget(true);   // the show reads its letters out of this slot
-    const uint32_t BLK = 64 * 1024, room = (size + BLK - 1) / BLK * BLK;
-    Fail f = Fail::NONE;
-    for (uint32_t a = 0; a < room && f == Fail::NONE; a += BLK) {
-        if (esp_partition_erase_range(up, a, BLK) != ESP_OK) f = Fail::WRITE_ERROR;
-        vTaskDelay(1);
-    }
-    mbedtls_sha256_context sha;
-    mbedtls_sha256_init(&sha);
-    sqw_sha256_starts(&sha, 0);
-    static const char PREFIX[] = "SQWOTA1\n";
-    sqw_sha256_update(&sha, (const uint8_t*)PREFIX, sizeof PREFIX - 1);
-    sqw_sha256_update(&sha, (const uint8_t*)OtaCore::buildName(), strlen(OtaCore::buildName()));
-    sqw_sha256_update(&sha, (const uint8_t*)":updater\n", 9);
-    uint32_t got = 0, last = millis();
-    uint8_t shown = 0;
-    while (f == Fail::NONE && got < size) {
-        if (s_cancel) { f = Fail::CANCELLED; break; }
-        const int a = c.available();
-        if (a <= 0) {
-            if (!c.connected()) { f = Fail::LOST_CONNECTION; break; }
-            if (millis() - last > STALL_TIMEOUT_MS) { f = Fail::TIMEOUT; break; }
-            delay(2);
-            continue;
-        }
-        size_t want = (size_t)a < 4096 ? (size_t)a : 4096;
-        if (want > size - got) want = size - got;
-        const int n = c.read(buf, want);
-        if (n <= 0) continue;
-        if (got == 0 && buf[0] != 0xE9) { f = Fail::NOT_FIRMWARE; break; }   // not an ESP32 program
-        if (esp_partition_write(up, got, buf, (size_t)n) != ESP_OK) { f = Fail::WRITE_ERROR; break; }
-        sqw_sha256_update(&sha, buf, (size_t)n);
-        got += (uint32_t)n;
-        s_rx = got;
-        last = millis();
-        const uint8_t q = (uint8_t)(got * 4 / size);
-        if (q != shown) {
-            shown = q;
-            char m[40];
-            snprintf(m, sizeof m, "UPDATING THE UPDATER %u%%", (unsigned)(got * 100 / size));
-            note(m);
-        }
-    }
-    c.stop();
-    free(buf);
-    uint8_t hash[32];
-    sqw_sha256_finish(&sha, hash);
-    mbedtls_sha256_free(&sha);
-    if (f == Fail::NONE && got != size) f = Fail::LOST_CONNECTION;
-#if defined(SQW_BENCH_UNSIGNED)
-    if (f == Fail::NONE) Serial.println("[ota] BENCH BUILD: updater refresh signature not checked");
-#else
-    if (f == Fail::NONE) {
-        const int rc = OtaCore::checkSig(hash, sig, sigLen);
-        if (rc != 0) { Serial.printf("[ota] updater refresh: the signature failed (-0x%04x)\n", (unsigned)-rc); f = Fail::BAD_SIGNATURE; }
-    }
-#endif
-    if (f == Fail::NONE && !updaterVerifies(up)) f = Fail::DAMAGED;
-    if (f != Fail::NONE) {
-        spoil(up);
-        Shelf::forget();
-        Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); the slot is marked unusable, the next try writes it again\n",
-                      (unsigned long)got, (unsigned long)size, (unsigned)f);
-    } else {
-        UpdScreen::forgetArt();
-        s_freshUpdater = true;
-        Serial.printf("[ota] updater refresh: done, %lu bytes in %lu ms; close-ups %s\n", (unsigned long)size,
-                      (unsigned long)(millis() - t0), UpdScreen::artReady() ? "found" : "not this build's");
-    }
-    s_refreshing = false;
-    return f;
-}
-
-// The boot check and the UPDATE screen: this release is the site's latest,
-// so its updater is there, and the one here lacks its close-ups (or does not
-// verify at all). A working updater gets three tries a release; a broken one
-// is mended every time, since updates wait on it.
-void refreshUpdater(const char* siteLatest) {
-    const esp_partition_t* up = updaterSlot();
-    if (!up) return;
-    const bool works = updaterVerifies(up);
-    if (works && UpdScreen::artReady()) return;
-    if (strcmp(bare(siteLatest), bare(FIRMWARE_VERSION)) != 0) {
-        Serial.printf("[ota] updater refresh: the site has %s, this is %s; not now\n", *bare(siteLatest) ? bare(siteLatest) : "nothing", bare(FIRMWARE_VERSION));
-        return;
-    }
-    if (onTrial()) { Serial.println("[ota] updater refresh: SquachWatch is still on trial; next start"); return; }
-    Preferences pr;
-    if (works && pr.begin("sqwart", false)) {
-        const uint8_t n = pr.getString("tryv", "") == bare(FIRMWARE_VERSION) ? pr.getUChar("tryn", 0) : 0;
-        if (n >= 3) { pr.end(); Serial.println("[ota] updater refresh: three tries for this release, no more"); return; }
-        pr.putString("tryv", bare(FIRMWARE_VERSION));
-        pr.putUChar("tryn", (uint8_t)(n + 1));
-        pr.end();
-    }
-    Serial.printf("[ota] updater refresh: %s\n", works ? "the updater here is older" : "the updater here does not verify");
-    if (writeUpdater(up) == Fail::NONE && UpdScreen::artReady() && pr.begin("sqwart", false)) {
-        pr.remove("tryv"); pr.remove("tryn"); pr.end();
-    }
-}
-#endif  // SQW_SHARE_HEADS
 
 bool check() {
     s_state = State::CHECKING;
@@ -822,257 +600,13 @@ bool check() {
     }
     s_sigLen = (uint8_t)len;
     Serial.printf("[ota] latest is %s, running %s\n", s_latest, FIRMWARE_VERSION);
-#if SQW_MOVE
-    // A two-slot board whose site offers the updater moves while it updates.
-    s_move = false;
-    if (OtaMove::can()) {
-        snprintf(file, sizeof file, "%s-updater.sig", OtaMove::target());
-        r = getSmall(file, s_moveSig, sizeof s_moveSig, len);
-        if (r.got == Got::OK && len >= 8 && len < sizeof s_moveSig) {
-            s_moveSigLen = (uint8_t)len;
-            s_move = true;
-            Serial.printf("[move] the site offers the updater: this update moves the board (%s)\n",
-                          OtaMove::downloadsAfter() ? "map A, SquachWatch downloaded after" : "map B, SquachWatch stays");
-        }
-    }
-#endif
     return true;
 }
 
-#if SQW_ART_PACK
-// ---- Art packs, while the network is up anyway -----------------------------
-//
-// After the firmware check: packs/packs.json from the site (what
-// tools/pack_index.py writes for the flasher page), and every pack the card
-// lacks or holds an older copy of comes down into NAME.NEW, is checked
-// against the list's CRC, and goes into place from the main loop
-// (ArtPacks::finish). Nothing here fails the update: a site without the
-// list, a board without a card, a pack that broke off half-way -- each is a
-// few words on the READY screen and the firmware carries on as before.
 
-const uint8_t PACK_MAX = 8;
-struct PackInfo { char file[16]; char name[24]; uint32_t size, crc, bodyCrc; };
-
-// "key": "value" or "key": number inside one object [b, e).
-static bool jsonField(const char* b, const char* e, const char* key, char* out, size_t cap) {
-    char k[16];
-    snprintf(k, sizeof k, "\"%s\"", key);
-    const char* p = strstr(b, k);
-    if (!p || p >= e) return false;
-    const char* v = p + strlen(k);
-    while (v < e && (*v == ' ' || *v == ':')) v++;
-    if (v >= e) return false;
-    if (*v == '"') return jsonString(v, out, cap) != nullptr;
-    size_t n = 0;
-    while (v < e && n + 1 < cap && isdigit((unsigned char)*v)) out[n++] = *v++;
-    out[n] = '\0';
-    return n > 0;
-}
-
-uint8_t parsePacks(const char* body, PackInfo* out) {
-    uint8_t n = 0;
-    for (const char* b = strchr(body, '{'); b && n < PACK_MAX; b = strchr(b + 1, '{')) {
-        const char* e = strchr(b, '}');
-        if (!e) break;
-        PackInfo& pk = out[n];
-        char num[16];
-        if (!jsonField(b, e, "file", pk.file, sizeof pk.file)) continue;
-        if (!jsonField(b, e, "name", pk.name, sizeof pk.name)) strncpy(pk.name, pk.file, sizeof pk.name);
-        pk.name[sizeof pk.name - 1] = '\0';
-        pk.size    = jsonField(b, e, "size", num, sizeof num) ? strtoul(num, nullptr, 10) : 0;
-        pk.crc     = jsonField(b, e, "crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
-        pk.bodyCrc = jsonField(b, e, "body_crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
-        // NAME.PAK and nothing else: the name is all the card ever sees.
-        const size_t len = strlen(pk.file);
-        if (len < 5 || len > 12 || strcasecmp(pk.file + len - 4, ".PAK") != 0 || !pk.size) continue;
-        pk.file[len - 4] = '\0';
-        for (char* c = pk.file; *c; c++) *c = (char)toupper((unsigned char)*c);
-        n++;
-        b = e;
-    }
-    return n;
-}
-
-char s_packsNote[40]  = "";
-char s_packsName[24]  = "";
-
-uint32_t packCrc32(uint32_t c, const uint8_t* p, size_t n) {
-    c = ~c;
-    while (n--) {
-        c ^= *p++;
-        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-    }
-    return ~c;
-}
-
-// One pack from the site into the card. True once it is in place.
-bool fetchPack(const PackInfo& pk, uint8_t* buf, size_t cap) {
-    char file[32];
-    snprintf(file, sizeof file, "packs/%s.PAK", pk.file);
-    WiFiClient& c = *client();
-    const Reply r = getTries(c, file, STALL_TIMEOUT_MS, 3);
-    if (r.got != Got::OK || r.length != (int32_t)pk.size) {
-        Serial.printf("[pack] %s: %s, size %ld of %lu\n", file, r.got == Got::OK ? "wrong size" : s_why,
-                      (long)r.length, (unsigned long)pk.size);
-        c.stop();
-        return false;
-    }
-    const int fd = ArtPacks::newFile(pk.file);
-    if (fd < 0) { c.stop(); Serial.printf("[pack] %s: nowhere to write it\n", pk.file); return false; }
-    s_rx = 0;
-    s_size = pk.size;
-    uint32_t crc = 0, last = millis();
-    const uint32_t t0 = millis();
-    bool ok = true;
-    while (s_rx < s_size && !s_cancel) {
-        const int a = c.available();
-        if (a <= 0) {
-            if (!c.connected() || millis() - last > STALL_TIMEOUT_MS) { ok = false; break; }
-            delay(5);
-            continue;
-        }
-        size_t want = (size_t)a < cap ? (size_t)a : cap;
-        if (want > s_size - s_rx) want = s_size - s_rx;
-        const int n = c.read(buf, want);
-        if (n <= 0) continue;
-        if (!ArtPacks::write(fd, buf, (size_t)n)) { ok = false; snprintf(s_packsNote, sizeof s_packsNote, SQW_PACK_SHELF ? "NO ROOM FOR PACKS" : "SD CARD FULL?"); break; }
-        crc = packCrc32(crc, buf, (size_t)n);
-        s_rx += (uint32_t)n;
-        last = millis();
-    }
-    c.stop();
-    ok = ok && !s_cancel && s_rx == s_size && crc == pk.crc;
-    Serial.printf("[pack] %s: %lu of %lu bytes in %lu ms, crc %08lx%s\n", pk.file, (unsigned long)s_rx,
-                  (unsigned long)s_size, (unsigned long)(millis() - t0), (unsigned long)crc,
-                  crc == pk.crc ? "" : " (wrong)");
-    return ArtPacks::finish(fd, pk.file, ok);
-}
-
-void syncPacks() {
-    s_packsNote[0] = s_packsName[0] = '\0';
-    if (!ArtPacks::cardIn()) { snprintf(s_packsNote, sizeof s_packsNote, "NO SD CARD"); return; }
-    s_state = State::PACKS;
-    s_rx = s_size = 0;
-    // The list, then the buffer the packs come through: one at a time, so
-    // the board never holds more than a few KB of either.
-    char* body = (char*)malloc(2048);
-    if (!body) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
-    size_t len = 0;
-    const Reply r = getSmall("packs/packs.json", (uint8_t*)body, 2047, len);
-    PackInfo packs[PACK_MAX];
-    uint8_t n = 0;
-    if (r.got == Got::OK) { body[len] = '\0'; n = parsePacks(body, packs); }
-#if SQW_WEAR
-    if (r.got == Got::OK && n < PACK_MAX && !s_cancel) {       // his 3D outfits, listed apart (tools/pack_index.py)
-        size_t len2 = 0;
-        const Reply r2 = getSmall("packs/outfits.json", (uint8_t*)body, 2047, len2);
-        PackInfo more[PACK_MAX];
-        if (r2.got == Got::OK) {
-            body[len2] = '\0';
-            const uint8_t m = parsePacks(body, more);
-            for (uint8_t i = 0; i < m && n < PACK_MAX; i++) packs[n++] = more[i];
-        }
-        s_why[0] = '\0';
-    }
-#endif
-    free(body);
-    if (r.got != Got::OK) {
-        Serial.printf("[pack] packs.json: %s\n", s_why);
-        snprintf(s_packsNote, sizeof s_packsNote, r.got == Got::MISSING ? "NONE ON THE SITE YET" : "COULD NOT GET THE LIST");
-        s_why[0] = '\0';   // not the firmware's trouble
-        return;
-    }
-    uint8_t* buf = (uint8_t*)malloc(2048);
-    if (!buf) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
-    uint8_t added = 0, failed = 0, have = 0;
-    char first[24] = "";
-    for (uint8_t i = 0; i < n && !s_cancel; i++) {
-        const uint32_t mine = ArtPacks::onCard(packs[i].file);
-        if (mine && mine == packs[i].bodyCrc) { have++; continue; }
-        strncpy(s_packsName, packs[i].name, sizeof s_packsName - 1);
-        Serial.printf("[pack] %s: card has %08lx, site has %08lx; fetching\n", packs[i].file,
-                      (unsigned long)mine, (unsigned long)packs[i].bodyCrc);
-        if (fetchPack(packs[i], buf, 2048)) { if (!added++) strncpy(first, packs[i].name, sizeof first - 1); }
-        else failed++;
-    }
-    free(buf);
-    s_why[0] = '\0';
-    s_packsName[0] = '\0';
-    s_rx = s_size = 0;
-    if (s_packsNote[0]) {}                                          // the card said why
-    else if (failed)        snprintf(s_packsNote, sizeof s_packsNote, "%u COULD NOT BE ADDED", (unsigned)failed);
-    else if (added == 1)    snprintf(s_packsNote, sizeof s_packsNote, "%.24s ADDED", first);
-    else if (added)         snprintf(s_packsNote, sizeof s_packsNote, "%u ADDED", (unsigned)added);
-    else if (have)          snprintf(s_packsNote, sizeof s_packsNote, "UP TO DATE");
-    else                    snprintf(s_packsNote, sizeof s_packsNote, "NONE ON THE SITE YET");
-    Serial.printf("[pack] over WiFi: %s (%u on the site, %u already here)\n", s_packsNote, (unsigned)n, (unsigned)have);
-}
-#endif  // SQW_ART_PACK
-
-#if SQW_MOVE
-// The WiFi move (ota_move.h): the updater into the spare half, checked, then
-// the storage map. The password stays for map A, where the updater needs it.
-void moveDownload() {
-    s_state = State::DOWNLOADING;
-    s_downloadStarted = true;
-    s_rx = 0;
-    WiFiClient& c = *client();
-    char file[48];
-    snprintf(file, sizeof file, "%s-updater.bin", OtaMove::target());
-    const Reply r = getTries(c, file, STALL_TIMEOUT_MS, 3);
-    if (r.got != Got::OK || (int)r.length <= 0) { c.stop(); fail(r.got == Got::OK ? Fail::NET_BLOCKED : failFor(r.got)); return; }
-    Fail f = OtaMove::begin((uint32_t)r.length, s_moveSig, s_moveSigLen);
-    if (f != Fail::NONE) { c.stop(); fail(f); return; }
-    s_size = (uint32_t)r.length;
-    uint8_t* buf = (uint8_t*)malloc(4096);
-    if (!buf) { c.stop(); OtaMove::abort(); fail(Fail::LOW_MEMORY); return; }
-    uint32_t last = millis();
-    while (s_rx < s_size && !s_cancel && s_state == State::DOWNLOADING) {
-        const int a = c.available();
-        if (a <= 0) {
-            if (!c.connected() || millis() - last > STALL_TIMEOUT_MS) break;
-            delay(5);
-            continue;
-        }
-        size_t want = (size_t)a > 4096 ? 4096 : (size_t)a;
-        if (want > s_size - s_rx) want = s_size - s_rx;
-        const int n = c.read(buf, want);
-        if (n <= 0) continue;
-        if (!OtaMove::write(buf, (size_t)n)) { fail(s_rx == 0 ? Fail::NOT_FIRMWARE : Fail::WRITE_ERROR); break; }
-        s_rx += (uint32_t)n;
-        last = millis();
-    }
-    free(buf);
-    c.stop();
-    if (s_cancel || s_state == State::FAILED) { OtaMove::abort(); return; }
-    if (s_rx != s_size) { OtaMove::abort(); fail(Fail::TIMEOUT); return; }
-    s_state = State::VERIFYING;
-    f = OtaMove::finish();
-    if (f != Fail::NONE) { fail(f); return; }
-    f = OtaMove::commit(s_ssid, s_pass, s_latest);
-    memset(s_pass, 0, sizeof s_pass);
-    if (f != Fail::NONE) { fail(f); return; }
-    s_state = State::DONE;
-}
-#endif
 
 void download() {
-#if SQW_MOVE
-    if (s_move) { moveDownload(); return; }
-#endif
     if (OtaCore::updaterLayout()) {
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-        // The updater that installs this release is this release's own: it
-        // carries the close-ups the new SquachWatch will look for.
-        if (const esp_partition_t* up = updaterSlot()) {
-            if (!s_freshUpdater && !updaterIs(up, s_latest) && !onTrial()) {
-                s_state = State::DOWNLOADING;
-                s_downloadStarted = true;
-                const Fail rf = writeUpdater(up);
-                if (rf != Fail::NONE) { memset(s_pass, 0, sizeof s_pass); fail(rf); return; }
-            }
-        }
-#endif
         // One SquachWatch slot: the updater does the download (ota_core.h).
         s_state = State::VERIFYING;
         const Fail f = OtaCore::handToUpdater(s_ssid, s_pass, s_latest);
@@ -1169,7 +703,6 @@ void download() {
 
 void run(void*) {
     s_why[0] = '\0';
-    s_noName = false;
     WiFi.scanDelete();
     Clock::syncStop();
     WiFi.disconnect(false, false);
@@ -1185,14 +718,8 @@ void run(void*) {
         // The password has done its job; it only lives on in NVS if saved.
         // The updater layout hands it on to the updater at INSTALL, so there
         // it is kept until then (and wiped below either way).
-        if (!OtaCore::updaterLayout() && !OtaMove::can()) memset(s_pass, 0, sizeof s_pass);
+        if (!OtaCore::updaterLayout()) memset(s_pass, 0, sizeof s_pass);
         if (check()) {
-#if SQW_ART_PACK
-            syncPacks();
-#endif
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-            refreshUpdater(s_latest);
-#endif
             s_state = State::READY;
             while (!s_install && !s_cancel) delay(50);
             if (!s_cancel) download();
@@ -1220,6 +747,7 @@ void run(void*) {
 int8_t bestSavedInScan();   // below, with the rest of the list
 
 bool begin() {
+    if (!UW_UPDATES) return false;
     if (s_state != State::OFF) return true;
     if (Security::locked() || !OtaCore::available()) return false;
     // A cancelled attempt's task can still be unwinding an HTTP request it is
@@ -1263,7 +791,6 @@ bool end() {
 }
 
 void tick(uint32_t) {
-    ArtPacks::tick();   // a pack the update's task fetched, put in place from here
     if (s_state != State::SCANNING) return;
     const int n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) return;
@@ -1415,82 +942,8 @@ void connect(const char* ssid, const char* pass, bool save) {
     }
 }
 
-#ifndef NEWS_HOST
-#define NEWS_HOST "news.squachwatch.com"
-#endif
-#ifndef NEWS_PORT
-#define NEWS_PORT 80
-#endif
-bool s_bootUpdates = true;
-bool s_bootNews    = false;
-
-// NEWSROOM's headlines (news_feed.h): GET /feed from the news worker, plain
-// HTTP like the manifest -- headlines are public, and a TLS handshake wants
-// 40 KB in one piece (above). About 1 KB comes back. Chunked or not, as the
-// worker's edge sends it. Never longer than `budgetMs`; a miss costs nothing
-// but the headlines, and the show has its own news.
-void fetchNews(uint32_t budgetMs) {
-    const uint32_t t0 = millis();
-    auto left = [&]() -> uint32_t { const uint32_t u = millis() - t0; return u < budgetMs ? budgetMs - u : 0; };
-    IPAddress ip;
-    if (!WiFi.hostByName(NEWS_HOST, ip)) { Serial.printf("[news] name lookup for %s failed\n", NEWS_HOST); return; }
-    WiFiClient c;
-    if (left() < 300 || !c.connect(ip, NEWS_PORT, (int32_t)left())) { Serial.println("[news] no connection"); return; }
-    c.printf("GET /feed HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n", NEWS_HOST, FIRMWARE_VERSION);
-    char line[96];
-    int code = 0;
-    if (readLine(c, line, sizeof line, left()) && strncmp(line, "HTTP/", 5) == 0) {
-        const char* sp = strchr(line, ' ');
-        if (sp) code = atoi(sp + 1);
-    }
-    int32_t length = -1;
-    bool chunked = false, text = false;
-    while (code && readLine(c, line, sizeof line, left()) && line[0]) {
-        if (strncasecmp(line, "Content-Length:", 15) == 0)          length = atol(line + 15);
-        else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)  chunked = strstr(line + 18, "chunked") != nullptr;
-        else if (strncasecmp(line, "Content-Type:", 13) == 0)       text = strstr(line + 13, "text/plain") != nullptr;
-    }
-    if (code != 200 || !text) {
-        Serial.printf("[news] HTTP %d%s\n", code, code == 200 ? ", not the feed" : "");
-        c.stop();
-        return;
-    }
-    const size_t CAP = 2048;
-    char* body = (char*)malloc(CAP);
-    if (!body) { c.stop(); return; }
-    size_t len = 0;
-    // One byte at a time is fine for a kilobyte, and keeps chunked simple.
-    auto byte = [&]() -> int {
-        while (c.available() <= 0) {
-            if (!c.connected() || !left()) return -1;
-            delay(5);
-        }
-        return c.read();
-    };
-    if (chunked) {
-        bool cut = false;
-        while (!cut && readLine(c, line, sizeof line, left())) {
-            const long n = strtol(line, nullptr, 16);
-            if (n <= 0) break;
-            for (long i = 0; i < n; i++) {
-                const int ch = byte();
-                if (ch < 0) { cut = true; break; }
-                if (len < CAP - 1) body[len++] = (char)ch;
-            }
-            if (!cut) readLine(c, line, sizeof line, left());   // the CR LF after the chunk
-        }
-    } else {
-        while (len < CAP - 1 && (length < 0 || (int32_t)len < length)) { const int ch = byte(); if (ch < 0) break; body[len++] = (char)ch; }
-    }
-    c.stop();
-    body[len] = '\0';
-    const bool ok = NewsFeed::parse(body, len, Clock::trusted() ? Clock::nowEpoch() : 0);
-    free(body);
-    Serial.printf("[news] %u bytes in %lu ms: %s, %u headlines\n", (unsigned)len, (unsigned long)(millis() - t0),
-                  ok ? "read" : "not a feed", (unsigned)NewsFeed::count());
-}
-
-void setBootWants(bool updates, bool news) { s_bootUpdates = updates; s_bootNews = news; }
+static bool s_bootUpdates = UW_UPDATES;
+void setBootWants(bool updates) { s_bootUpdates = updates && UW_UPDATES; }
 
 bool bootCheck(uint32_t budgetMs) {
     readSaved();
@@ -1656,11 +1109,6 @@ bool bootCheck(uint32_t budgetMs) {
                       (unsigned long)(millis() - t2), clk);
     }
     Clock::syncStop();
-    // The headlines last: after the clock, so their age can be told.
-    if (st == WL_CONNECTED && s_bootNews) fetchNews(3000);
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-    if (st == WL_CONNECTED && s_bootUpdates) refreshUpdater(siteLatest);
-#endif
     // Everything back the way it was: the driver torn down, so Bluetooth
     // starts into the heap it always had.
     WiFi.disconnect(true, true);
@@ -1671,13 +1119,8 @@ bool bootCheck(uint32_t budgetMs) {
     return found;
 }
 
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-void setNoteHook(void (*fn)(const char*)) { s_noteHook = fn; }
-bool refreshing() { return s_refreshing; }
-#else
 void setNoteHook(void (*)(const char*)) {}
 bool refreshing() { return false; }
-#endif
 
 void connectSavedAt(uint8_t i) {
     readSaved();
@@ -1698,11 +1141,7 @@ void connectSaved() {
 const char* network()       { return s_ssid; }
 const char* latestVersion() { return s_latest; }
 bool        upToDate()      { return s_latest[0] && strcmp(s_latest, FIRMWARE_VERSION) == 0; }
-#if SQW_MOVE
-bool        moving()        { return s_move || refreshing(); }
-#else
 bool        moving()        { return refreshing(); }
-#endif
 void        install()       { if (s_state == State::READY) s_install = true; }
 
 bool canTryAgain() { return s_state == State::FAILED && !s_downloadStarted && !s_task; }
@@ -1718,14 +1157,6 @@ uint32_t    bytesReceived() { return s_rx; }
 uint32_t    bytesExpected() { return s_size; }
 // The failure's sentence, and what the fetch ran into after it in brackets
 // when there is something: "(HTTP 403)", "(name lookup failed)".
-#if SQW_ART_PACK
-const char* packsNote() { return s_packsNote; }
-const char* packsName() { return s_packsName; }
-#else
-const char* packsNote() { return ""; }
-const char* packsName() { return ""; }
-#endif
-
 const char* failureText() {
     static char buf[144];
     const char* w = OtaCore::failWords(s_fail);

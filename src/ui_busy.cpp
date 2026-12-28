@@ -5,7 +5,6 @@
 #include "must_hear.h"
 #include "plain_words.h"
 #include "settings.h"
-#include "squachy.h"
 #include "theme.h"
 #include <Arduino.h>
 #include <stdio.h>
@@ -53,13 +52,7 @@ void uiBusyTick(TFT_eSPI& t, uint32_t now) {
     const bool small = Theme::compact() || w < 200, big = Theme::large() && !small;
     const Rect b0 = button(0, w, h);
     t.fillRect(0, 0, w, h, Theme::BG);
-    // Him on the left where the panel is wide enough to have a left.
-    int x = small ? 2 : 6;
-    if (w >= 300 && !small && !Settings::serious()) {
-        const int cw = w * 26 / 100;
-        Squachy::drawWaving(t, cw / 2 + 2, b0.y - 10, now, (float)cw / 78.0f, nullptr, false, 0, false);
-        x = cw + 6;
-    }
+    const int x = small ? 2 : 6;
     const int pw = w - x - (small ? 2 : 6), py = small ? 2 : 6, ph = b0.y - 5 - py;
     t.drawRect(x, py, pw, ph, Theme::CYAN);
     t.setTextWrap(false);

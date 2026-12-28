@@ -41,7 +41,7 @@ int main() {
     ck("in color it fits too", colorFits);
     ck("no color left switched on", closed);
     const auto a = take({ "tab5", "v1.57.0", "switched on", false, false }, false);
-    ck("the S's top", a[2].substr(0, 9) == "     ####");
+    ck("the U's top", a[2].substr(0, 9) == "    ## ##");
     ck("the facts on one line", a[12] == "    BOARD tab5   VERSION v1.57.0   STARTED switched on");
     int lines = 0; bool ok = true;
     SerialHello::help([&](const char* s) { lines++; for (; *s; s++) if (*s < 0x20 || *s > 0x7E) ok = false; });

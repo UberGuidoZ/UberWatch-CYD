@@ -15,11 +15,10 @@
 namespace {
 constexpr uint16_t C(int r, int g, int b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
 constexpr uint16_t INK = 0, WHITE = 0xFFFF, REDL = PoliceCard::RED_LAMP, BLUL = PoliceCard::BLUE_LAMP;
-// Its colours: navy and white with yellow, or amber on black in SERIOUS MODE.
+// Its colours: white and red on black.
 struct Pal { bool ser; uint16_t bg, slab, a, y, ok, dim; };
 Pal pal() {
-    if (Settings::serious()) return { true, INK, C(36, 36, 0), C(255, 182, 0), C(255, 218, 85), C(255, 182, 0), C(109, 73, 0) };
-    return { false, C(0, 0, 85), C(36, 36, 85), WHITE, C(255, 218, 0), C(73, 255, 85), C(109, 109, 170) };
+    return { true, INK, C(73, 0, 0), WHITE, C(255, 36, 36), WHITE, C(146, 36, 36) };
 }
 
 struct Gear { const char* means; const char* look; uint8_t size; int8_t dx, dy; };   // size, dx, dy: its icon, fitted (1/100ths of the box)
@@ -42,8 +41,8 @@ inline int  big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uin
 // it must never be made faster: three flashes a second is where a picture
 // starts to be a danger to somebody with photosensitive epilepsy.
 constexpr uint32_t SWAP_MS = 500, STILL = 0xFFFFFFFFu;     // STILL: both lit, for one that has gone
-uint16_t lamp(bool left, uint32_t q, const Pal& p) {
-    const uint16_t k = p.ser ? p.a : left ? REDL : BLUL;
+uint16_t lamp(bool left, uint32_t q, const Pal&) {
+    const uint16_t k = left ? REDL : BLUL;
     return q == STILL || left != (bool)((q / SWAP_MS) & 1) ? k : Theme::blend(k, INK, 170);
 }
 void lightBar(TFT_eSPI& t, int x, int y, int w, int h, uint32_t q, const Pal& p) {
@@ -85,7 +84,7 @@ void picture(TFT_eSPI& t, const Detection& d, int x, int y, int w, int h, uint32
     tx(t, x + (w - tw("LOOK HERE", z)) / 2, y + h - 10 * z, "LOOK HERE", p.y, z);
 }
 // The last minute of signal, oldest on the left.
-void graph(TFT_eSPI& t, const AlertSkin::Card& c, int x, int y, int w, int h, uint32_t now, int z, const Pal& p) {
+void graph(TFT_eSPI& t, const AlertCard::Card& c, int x, int y, int w, int h, uint32_t now, int z, const Pal& p) {
     t.fillRect(x, y, w, h, p.slab);
     const uint16_t under = Theme::blend(p.y, p.slab, 176); int ox = -1, oy = 0; const int n = c.sparkN, N = Detection::SPARK_N;
     auto Y = [&](int v) { v = v < -100 ? -100 : v > -40 ? -40 : v; return y + h - 3 - (v + 100) * (h - 14 * z) / 60; };
@@ -98,7 +97,7 @@ void graph(TFT_eSPI& t, const AlertSkin::Card& c, int x, int y, int w, int h, ui
     tx(t, x + 3, y + 3, "LAST MINUTE", p.dim, z);
 }
 // SURE, LIKELY or MAYBE as three dots, and why.
-void sure(TFT_eSPI& t, const AlertSkin::Card& c, int x, int y, int maxW, int z, const Pal& p) {
+void sure(TFT_eSPI& t, const AlertCard::Card& c, int x, int y, int maxW, int z, const Pal& p) {
     for (int k = 0; k < 3; k++) t.fillCircle(x + (3 + k * 9) * z, y + 3 * z, 3 * z - (z > 1), k <= c.confLevel ? p.ok : p.dim);
     tx(t, x + 30 * z, y, c.match, p.a, z, maxW - 30 * z);
 }
@@ -113,9 +112,10 @@ const char* seen(const Detection& d, char* b, size_t n) {
 }
 void button(TFT_eSPI& t, PoliceCard::Button id, const char* s, const Pal& p) {
     int x, y, w, h; if (!PoliceCard::rect(id, t.width(), t.height(), x, y, w, h)) return;
-    const bool main = id == PoliceCard::GOT_IT; const int cap = std::min(h * (h < 26 ? 62 : 46) / 100, 34);
+    const bool main = id == PoliceCard::GOT_IT; int cap = std::min(h * (h < 26 ? 62 : 46) / 100, 34);
+    while (cap > 11 && tw("SNOOZE", (cap + 2) / 7) + 1 > w - 2) cap -= 7;      // the three match: the size the longest one fits at
     t.fillRect(x, y, w, h, main ? p.a : p.bg); t.drawRect(x, y, w, h, p.a);
-    big(t, x + w / 2, y + (h - CardText::bigH(s, cap, w - 8)) / 2, s, cap, w - 8, main ? INK : p.a, 1);
+    big(t, x + w / 2, y + (h - cap) / 2, s, cap, w - 2, main ? INK : p.a, 1);
     Theme::hotButton(x, y, w, h, s);
 }
 
@@ -186,19 +186,19 @@ bool rect(Button b, int w, int h, int& x, int& y, int& bw, int& bh) {
 }
 
 // The first two and a half seconds: the whole screen, down to the buttons.
-static void opening(TFT_eSPI& t, const AlertSkin::Card& c, uint32_t q, int h, const Pal& p) {
+static void opening(TFT_eSPI& t, const AlertCard::Card& c, uint32_t q, int h, const Pal& p) {
     const int w = t.width(), m = w / 2, a = h * 34 / 100, b = h * 15 / 100, s = h * 27 / 100;
     t.fillRect(0, 0, m, h, lamp(true, q, p)); t.fillRect(m, 0, w - m, h, lamp(false, q, p));
     const int o = std::max(1, h / 90), y1 = h * 9 / 100;
     const int n = big(t, m, y1, "POLICE", a, w - 24, WHITE, 1, o);
     big(t, m, y1 + n + h * 6 / 100, "GEAR NEARBY", b, w - 24, WHITE, 1, o);
-    t.fillRect(0, h - s, w, s, INK);
-    big(t, m, h - s + s * 14 / 100, c.typeLabel, s * 42 / 100, w - 12, p.y, 1);
-    big(t, m, h - s + s * 66 / 100, c.range, s * 24 / 100, w - 12, p.ser ? p.a : WHITE, 1);
+    t.fillRect(0, h - s, w, s + 4, INK);
+    big(t, m, h - s + s * 14 / 100, c.typeLabel, s * 42 / 100, w - 12, WHITE, 1);
+    big(t, m, h - s + s * 66 / 100, c.range, s * 24 / 100, w - 12, p.y, 1);
 }
 
 void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
-    const Detection& d = *in.d; const AlertSkin::Card& c = *in.c; const Pal p = pal(); const Gear& g = gear(d.type);
+    const Detection& d = *in.d; const AlertCard::Card& c = *in.c; const Pal p = pal(); const Gear& g = gear(d.type);
     const int w = t.width(), h = t.height(); const uint32_t q = now - in.cardAt, lit = in.live ? q : STILL; const Cut cut = cutOf(w, h);
     const bool wide = cut == Cut::WIDE; char b[48];
     t.fillRect(0, 0, w, h, p.bg);
@@ -227,7 +227,7 @@ void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
         const char* trend = in.live ? Plain::trendWord(tr, false) : "GONE NOW";
         if (wide) {
             picture(t, d, X(10), Y(41), X(74), Y(72), q, now, ts, p);
-            big(t, X(94), Y(43), c.typeLabel, Y(19), X(162), p.a);
+            big(t, X(94), Y(43), tw(c.typeLabel, 2 * z) < X(162) ? c.typeLabel : c.typeShort, Y(19), X(162), p.a);
             t.fillRect(X(264), Y(41), X(46), Y(18), p.slab); big(t, X(306), Y(44), b, Y(12), X(38), p.y, 2);
             big(t, X(94), Y(69), c.range, Y(29), X(138), p.y);
             bars(t, X(246), Y(72), d.rssi, 2 * ts, p);

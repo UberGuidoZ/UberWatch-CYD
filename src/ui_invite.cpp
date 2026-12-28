@@ -84,10 +84,10 @@ bool uiInviteShowingPhrase() { return s_showPhrase; }
 
 void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
-    const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
+    const int w = t.width();
+    Theme::pageGround(t);
     { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
-    Theme::titleStrip(t, "ADD TO SQUAD");
+    Theme::titleStrip(t, "ADD TO UBERMESH");
     Theme::bodyFontOn(t);
     int y = Theme::LIST_TOP + Theme::listHeadingH() + 10;
     char line[48];
@@ -114,9 +114,9 @@ void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         case InviteState::ASKED:
             snprintf(line, sizeof line, "%s wants to add you", who);
             centred(t, y, Theme::WHITE, line);
-            centred(t, y + Theme::bodyY(12), Theme::WHITE, "to their squad.");
+            centred(t, y + Theme::bodyY(12), Theme::WHITE, "to their UberMesh.");
             centred(t, y + Theme::bodyY(30), Theme::W95_LIGHT, "You'd get their phrase: their");
-            centred(t, y + Theme::bodyY(42), Theme::W95_LIGHT, "messages, visits and updates.");
+            centred(t, y + Theme::bodyY(42), Theme::W95_LIGHT, "messages and shared alerts.");
             centred(t, y + Theme::bodyY(54), Theme::W95_LIGHT, "Only if you know who this is.");
             break;
         case InviteState::CODE: {
@@ -152,21 +152,21 @@ void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
             centred(t, y + Theme::bodyY(12), Theme::W95_LIGHT, line);
             break;
         case InviteState::JOINED:
-            snprintf(line, sizeof line, "You're in %s's squad.", who);
+            snprintf(line, sizeof line, "You're in %s's UberMesh.", who);
             t.setTextFont(1); t.setTextSize(Theme::upSize(2));
             centred(t, midY - 8, Theme::GREEN, "YOU'RE IN");
             Theme::bodyFontOn(t);
             centred(t, y, Theme::WHITE, line);
-            centred(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Messages and visits are on.");
+            centred(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Messages and alerts are on.");
             break;
         case InviteState::DONE:
             if (MeshTalk::inviteConfirmed()) {
-                snprintf(line, sizeof line, "%s is in your squad.", who);
+                snprintf(line, sizeof line, "%s is in your UberMesh.", who);
                 t.setTextFont(1); t.setTextSize(Theme::upSize(2));
                 centred(t, midY - 8, Theme::GREEN, "ADDED");
                 Theme::bodyFontOn(t);
                 centred(t, y, Theme::WHITE, line);
-                centred(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Messages and visits are on.");
+                centred(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Messages and alerts are on.");
             } else {
                 snprintf(line, sizeof line, "The phrase went out to %s,", who);
                 centred(t, y, Theme::WHITE, line);
@@ -178,7 +178,7 @@ void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         case InviteState::FAILED:
             if (s_showPhrase) {
                 centred(t, y, Theme::WHITE, "Read this out. They type it");
-                centred(t, y + Theme::bodyY(12), Theme::WHITE, "under SQUACHMESH, PHRASE.");
+                centred(t, y + Theme::bodyY(12), Theme::WHITE, "under UBERMESH, PHRASE.");
                 // Five words on two lines, big enough to read across a table.
                 {
                     const char* p = MeshTalk::phrase();

@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "clock.h"
 #include "ota_core.h"
+#include "updates.h"
 #include "detection.h"      // Mesh::peerLook, for the roster
 #include <Arduino.h>
 #include <Preferences.h>
@@ -327,7 +328,7 @@ void deliverInvite(const Slot& s, uint32_t now, uint32_t ctr, uint8_t kind) {
             snprintf(s_invPeerName, sizeof s_invPeerName, "%s", s.name[0] ? s.name : "SOMEONE");
             s_invInviter = false;
             inviteTo(InviteState::ASKED, now);
-            Serial.printf("[invite] %s offers to add us to their squad\n", s_invPeerName);
+            Serial.printf("[invite] %s offers to add us to their UberMesh\n", s_invPeerName);
         } else {
             // An answer, to our offer, from the board we offered to.
             if (s_invState != InviteState::OFFERING || !s_invInviter) {
@@ -519,7 +520,7 @@ void deliver(const Slot& s, uint32_t now) {
         s_nudge.from[i] = '\0';
         s_nudge.at   = now;
         s_nudgeHave  = true;
-        Serial.printf("[meshtalk] %s asks the squad to update to v%u.%u.%u (%u wifi parts)\n",
+        Serial.printf("[meshtalk] %s asks UberMesh to update to v%u.%u.%u (%u wifi parts)\n",
                       s_nudge.from, ver[0], ver[1], ver[2], (unsigned)parts);
         return;
     }
@@ -800,7 +801,7 @@ Send sendNudge(const uint8_t ver[3], const char* ssid, const char* pass, uint32_
     }
     memset(blob, 0, sizeof blob);
     onAir((uint8_t)(1 + parts), now, NUDGE_MS);
-    Serial.printf("[meshtalk] nudging the squad to v%u.%u.%u (#%lu, %u wifi parts)\n",
+    Serial.printf("[meshtalk] nudging UberMesh to v%u.%u.%u (#%lu, %u wifi parts)\n",
                   ver[0], ver[1], ver[2], (unsigned long)base, (unsigned)parts);
     return Send::OK;
 }
@@ -926,7 +927,7 @@ Send inviteStart(const uint8_t target[6], const char* name, uint32_t now) {
     const Send r = invitePut(MeshMsg::KIND_INVITE_PUB, blob, INVITE_OFFER_MS, now);
     if (r != Send::OK) { inviteWipe(); return r; }
     inviteTo(InviteState::OFFERING, now);
-    Serial.printf("[invite] offering our squad to %s\n", s_invPeerName);
+    Serial.printf("[invite] offering our UberMesh to %s\n", s_invPeerName);
     return Send::OK;
 }
 
@@ -991,13 +992,14 @@ static Send sendUpdated(uint32_t now) {
     if (ok != Send::OK) return ok;
     uint8_t ver[3] = { 0, 0, 0 };
     MeshMsg::parseVersion(OtaCore::runningVersion(), ver);
+    if (!UW_UPDATES) ver[2] = 0;      // as in the hello
     uint32_t c = 0;
     if (!takeCounters(1, c)) return Send::FAILED;
     const size_t n = MeshMsg::sealUpdated(MeshCrypto::impl(), s_ownMac, c, ver, s_out[0], sizeof s_out[0]);
     if (n == 0) return Send::FAILED;
     s_outLen[0] = (uint8_t)n;
     onAir(1, now);
-    Serial.printf("[meshtalk] telling the squad: updated to v%u.%u.%u\n", ver[0], ver[1], ver[2]);
+    Serial.printf("[meshtalk] telling UberMesh: updated to v%u.%u.%u\n", ver[0], ver[1], ver[2]);
     return Send::OK;
 }
 
@@ -1170,6 +1172,9 @@ void tick(uint32_t now) {
         if (takeCounters(1, c)) {
             uint8_t ver[3] = { 0, 0, 0 };
             MeshMsg::parseVersion(OtaCore::runningVersion(), ver);
+            // The last number is UberWatch's own build count. A member on stock
+            // SquachWatch would take it for a newer release and offer an update.
+            if (!UW_UPDATES) ver[2] = 0;
             const uint8_t zone = Settings::timeZoneChosen() ? (uint8_t)(Settings::timeZone() + 1) : 0;
             // Only a real time goes on the air; a guess would spread.
             const size_t n = MeshMsg::sealHello(MeshCrypto::impl(), s_ownMac, c, ver, Clock::trusted() ? Clock::nowEpoch() : 0, zone,

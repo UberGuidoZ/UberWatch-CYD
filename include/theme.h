@@ -34,16 +34,6 @@ namespace Theme {
     constexpr uint16_t WHITE        = 0xFFFF;
     constexpr uint16_t BLACK        = 0x0000;
 
-    // Squachy's fur — real Sasquach brown, matching the original
-    // talkingsasquach.com drawSquachy() palette (not the neon set
-    // above). Deliberately NOT part of the swappable palette — he
-    // should look like Squachy no matter which UI theme is active.
-    constexpr uint16_t FUR_DARK     = 0x38C0;  // #3d1800 shadow only
-    constexpr uint16_t FUR_MAIN     = 0x4920;  // #492400 body/head fill
-    constexpr uint16_t FUR_LIGHT    = 0x9240;  // #924900 highlight/outline (both picked off the 8-bit frame: squachy_look.h has the shades)
-    constexpr uint16_t SKIN_TAN     = 0xF60F;  // #f4c07a face patch
-    constexpr uint16_t SKIN_DARK    = 0xCB88;  // #c87040 ear inner
-
     // Windows 95/98 system chrome.
     //
     // These are NOT the authentic hex values, and that is the whole point.
@@ -67,49 +57,15 @@ namespace Theme {
     // silver is silver in every theme, and the whole point of a system
     // button is that it looks borrowed from a different operating system
     // than the one it is sitting on.
-    constexpr uint16_t W95_FACE     = 0xB5B6;  // (5,5,2) button face
-    constexpr uint16_t W95_HILITE   = 0xFFFF;  // (7,7,3) outer lit edge
-    constexpr uint16_t W95_LIGHT    = 0xDEFB;  // (6,6,3) inner lit edge
-    constexpr uint16_t W95_SHADOW   = 0x8410;  // (4,4,2) inner shaded edge
+    constexpr uint16_t W95_FACE     = 0x2000;  // (5,5,2) button face
+    constexpr uint16_t W95_HILITE   = 0x9000;  // (7,7,3) outer lit edge
+    constexpr uint16_t W95_LIGHT    = 0xDDB5;  // (6,6,3) inner lit edge
+    constexpr uint16_t W95_SHADOW   = 0x936A;  // (4,4,2) inner shaded edge
     constexpr uint16_t W95_DKSHADOW = 0x0000;  // (0,0,0) outer shaded edge
 
-    // A full color-theme preset. name is shown in the settings menu.
-    struct Palette {
-        const char* name;
-        uint16_t bg, taskbar, purple, cyan, pink,
-                 vaporPink, vaporPurple, vaporBlue, vaporYellow,
-                 green, amber, red;
-    };
-    static const uint8_t PALETTE_COUNT = 7;
-    // DU5K: the dusk palette off the Ring Ding Dong opener (indigo night, a
-    // peach and rose sun, teal grid). The alert card's skins take their
-    // colours straight from it rather than working them out (alert_skin.h).
-    static const uint8_t PALETTE_DUSK = 6;
-    extern const Palette kPalettes[PALETTE_COUNT];
-
-    // Overwrites BG/PURPLE/etc. from kPalettes[idx] (clamped). Call
-    // once at boot with the persisted choice, and again whenever the
-    // settings menu changes it.
-    void applyPalette(uint8_t idx);
-
-    // Blends every swappable accent color toward BG by `t` (0..256,
-    // same convention as blend() below -- 0 leaves colors alone, 256
-    // replaces them entirely with BG). Used to show one of the
-    // CLEAR-screen background effects at reduced visual strength
-    // behind another screen's own content (Settings, specifically)
-    // without needing true per-pixel alpha blending, which TFT_eSPI
-    // has no cheap way to do. Returns the ORIGINAL colors (reusing the
-    // Palette struct purely as a save-slot, not as a real preset) so a
-    // matching restorePalette() call can put them back -- nesting
-    // isn't supported, don't call this twice without restoring first.
-    // BG/name aren't touched -- blending BG toward BG is a no-op.
-    Palette dimPaletteForOverlay(uint16_t t);
-    void restorePalette(const Palette& saved);
-    // The `t` of the dimPaletteForOverlay() in force, 0 when none is. For a
-    // background with no palette to fade (ALLEY CAT's picture).
-    uint16_t overlayDim();
-
     // Threat-tinted color for a detection type
+    // The instrument's colours, once at the start.
+    void applyPalette();
     uint16_t colorFor(DetectionType t);
 
     // SquachWare titlebar gradient: cyan -> magenta across the bar
@@ -117,9 +73,6 @@ namespace Theme {
 
     // Linear blend between two RGB565 colors. t is 0..256 (8.8 fixed).
     uint16_t blend(uint16_t a, uint16_t b, uint16_t t);
-    // Sine in whole numbers: a 16-bit turn in, -256..256 out. For the boards
-    // with no floating-point unit (the ESP32-C5s); costs the others nothing.
-    int isin256(uint16_t a);
     // Black or white, whichever reads on `fill`. A selected button or tab is
     // filled with PURPLE and used to keep a white label whatever the theme;
     // GH0ST's PURPLE is near white, and three other themes' are pale enough
@@ -161,17 +114,6 @@ namespace Theme {
     // Takes a width rather than a display because two of its callers are hit
     // tests that are handed a screen size and nothing else.
     int pinnedBackH(int panelW);
-    // A screen under 200 rows (the StickS3's 240x135): lists keep their
-    // letters and give up the air round them -- a thinner BACK strip and
-    // tighter rows, so four fit where two did. Set by uiMenuTextSize() from
-    // the sprite it is handed, or outright by a board that knows.
-    // The Cardputer's EXT SCREEN: with the moving background on the big
-    // panel, a compact screen's backdrop is one still picture instead -- a
-    // menu that never changes is a menu that is never re-sent.
-    void setStillBackdrop(bool on);
-    // Draws it and says so, when it is on and `t` is a compact screen; the
-    // caller skips its own moving background then.
-    bool stillBackdrop(TFT_eSPI& t);
     void setCompact(bool on);
 #if defined(ESP_PLATFORM) && !defined(SQW_SMALL)
     // Never, on a board with a full screen: a constant, so the small
@@ -189,12 +131,6 @@ namespace Theme {
     bool large();
     int  listRowPad();          // added to the font height for a list row
 
-    // ---- one look for every page ----
-    // The home screen's own background, knocked back, over the whole page. A
-    // flat fill until pageEngine() has been told what to draw from: main.cpp
-    // withholds it while there is no frame buffer to draw behind.
-    void pageEngine(const DetectionEngine* e);
-    void pageBackdrop(TFT_eSPI& t, uint32_t now);
     // A page with nothing on it yet: Squachy says what goes there. `shorter` is
     // for panels without room for him. Serious Mode gets the words alone.
     void emptyPage(TFT_eSPI& t, uint32_t now, int y0, int y1, const char* says, const char* shorter);
@@ -379,20 +315,16 @@ namespace Theme {
     int  speechScale();
     int  speechTextH();
     int  speechAscent();
-    // The pets' balloons: the face and size PETS asks for, and one smaller
-    // for a line too wide for the panel (false when there is nothing smaller).
-    void petFontOn(TFT_eSPI& t);
-    bool petFontSmaller(TFT_eSPI& t);
 
     // Drawn in the look picked under Settings > SCREEN > BUTTON STYLE
     // (src/theme_buttons.inc). Lit while the finger is on it, or `pressed`.
     void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                     const char* label, bool pressed, uint8_t textSize = 1);
-    enum ButtonLook : uint8_t { LOOK_CARDS, LOOK_GLOSS, LOOK_DOCK, LOOK_KEYS, LOOK_NEON, LOOK_CLASSIC, LOOK_COUNT };
-    const char* buttonLookName(uint8_t look);
-    bool buttonLooksOn();             // false: the plain ones, Serious Mode's, or a board with no touch screen
-    // One in a color of the caller's own, or (look >= 0) a sample of that look.
-    void drawLookButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, uint16_t col, bool on, bool down, int look = -1);
+    // The ground every page that is not the home screen is drawn on.
+    void pageGround(TFT_eSPI& t);
+    // A dialog: a red title strip over a dark body. Returns the row under the strip.
+    int  drawWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* title);
+    bool fingerOn(int x, int y, int w, int h);
     void setFinger(int x, int y);     // where the screen is being touched, -1 for nowhere: that button lights up
 
 #if defined(CARDPUTER_ADV)
@@ -433,16 +365,6 @@ namespace Theme {
     // A keyboard key in the payphone's steel: the message board and the
     // WiFi password board share it. `lit` is the key under the finger.
     void drawSteelKey(TFT_eSPI& t, int x, int y, int w, int h, bool lit);
-    // bold: the label struck twice, a pixel apart (the alert's IGNORE).
-    void drawWin95Button(TFT_eSPI& t, int x, int y, int w, int h,
-                         const char* label, bool sunken, bool bold = false);
-
-    // A Win95 dialog window, as System Properties draws one: the raised
-    // frame, a navy title bar carrying `title` in font 2 with a close box at
-    // its end, and the grey face inside. Returns the first row under the
-    // title bar. Text inside goes black on W95_FACE. The close box is
-    // decoration: the dialog's own buttons are the way out.
-    int drawWin95Window(TFT_eSPI& t, int x, int y, int w, int h, const char* title);
 
     // Bottom [SCAN][LOG][DESK] button bar, laid out from the current
     // screen width/height so it adapts to any rotation (landscape or
@@ -464,21 +386,14 @@ namespace Theme {
     // LOG is the log screen's own bar: [SCAN][LOG][CLR]. The main screen's
     // third slot is DESK, and clearing the log is only offered where the log
     // is actually on screen.
-    enum class ButtonBarMode { MAIN, SCAN_PICKER };
+    enum class ButtonBarMode { MAIN, SCAN_PICKER, LOG };
     void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode = ButtonBarMode::MAIN);
-    // The same bar with 1 to 5 buttons of the caller's own, all one width: what
-    // the lists use, for turning a page. The hit test has no gaps in it and goes
-    // on down to the edge of the screen. on: the one to light, or -1.
-    struct StripGeom { int x[5], w[5], y, h; };
-    StripGeom computeStrip(int screenW, int screenH, int n);
-    void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on = -1);
-    int  hitStrip(int x, int y, int screenW, int screenH, int n);
+    // LOG's CLR asks first: armed, it reads SURE? until a second tap clears or
+    // the moment passes (main.cpp).
+    void setLogClearArmed(bool armed);
     // The nearest of the three, all the way to the foot of the screen: no
     // dead ground between them or under them.
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
-
-    // 1-pixel horizontal scanline (used on the boot screen).
-    void drawScanline(TFT_eSPI& t, int y, uint16_t color = VAPOR_PURPLE);
 
     // Scroll-position indicator for a scrollable list -- a thin track
     // spanning the content area's full height plus a brighter "thumb"
@@ -512,159 +427,11 @@ namespace Theme {
     uint8_t gadgetOf(const Detection& d);
     void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s);
 
-    // Animated pulsing border (call once per frame from a ui tick).
-    void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
-                           uint8_t thick = 4);
-
-    // Boot-screen vaporwave sunset scene (dusk purple -> magenta ->
-    // sunset orange sky, twinkling stars, a sinking retrowave sun,
-    // drifting seagull silhouettes, and a dark synthwave floor with a
-    // perspective grid) — same visual language as the CSI radar's 3-D
-    // view. yTop/yHoriz/yBottom carve the screen into sky and floor.
-    void drawSunsetSky(TFT_eSPI& t, uint32_t now, int yTop, int yHoriz);
-    void drawSunsetSun(TFT_eSPI& t, int cx, int cy, int r, int yTop, int yHoriz);
-    void drawSeagulls(TFT_eSPI& t, uint32_t now, int yTop, int yHoriz);
-    void drawRetroFloor(TFT_eSPI& t, uint32_t now, int yHoriz, int yBottom);
-    // The boot splash's sunset scene as a full background: sky, sun,
-    // parallax ridgeline, reflective water and the neon grid, composed
-    // into one band-filling effect. See its comment in theme.cpp for
-    // why the reflection is recomputed rather than sampled.
-    // horizonFrac places the waterline within the band. The default
-    // suits a background; the boot splash passes its own so the gulls
-    // and Squachy, which are positioned against that line, stay where
-    // they were.
-    void drawSynthwave(TFT_eSPI& t, uint32_t now, int yTop, int yBottom,
-                       float horizonFrac = 0.44f);
-
 
     // Idle-screen background styles, picked from the settings menu
     // (see Settings::Background). All four share the same signature —
     // draw into the band between yStart/yEnd, self-seed static state
     // on first call, and are safe to call every frame.
-
-    // 20-column digital rain tick. Columns fall at independent
-    // speeds, heads cycle pink/cyan/green, trails fade to BG.
-    // advance: gates state mutation (column position/speed, the rare
-    // glitch-message trigger) to once per logical frame -- see the
-    // matching comment on Squachy::tick(). Boards that render in a
-    // single pass never need to touch this (defaults to true).
-    void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
-    // ALLEY CAT from the SD card (include/alley_bg.h), or DIGITAL RAIN in its
-    // place on a frame it cannot draw (no card, no pack, a failed read).
-    void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
-
-    // Classic "flying through space" starfield: points radiate outward
-    // from the band's center, accelerating and brightening as they
-    // approach, then wrap back to the center once they exit the band.
-    void drawStarfield(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // After Dark-style flying toasters: a handful of pixel-art toasters
-    // with flapping wings drift up-and-right across the band, wrapping
-    // around when they exit.
-    void drawFlyingToasters(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // A handful of simple fish silhouettes drifting side to side at
-    // different depths, with slow rising bubbles.
-    void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // Scrolling fake system log — hacker-movie-style boot chatter,
-    // freshly assembled each line from small word banks, fading out
-    // as it scrolls up and off.
-    void drawTerminalLog(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // Fireflies: a meadow at dusk. Dithered sky that swings from sunset to
-    // night, a moon with a per-row halo, a black treeline, fog over the
-    // far field, and fireflies at three depths -- far ones are single
-    // points, near ones are soft blooms that light the grass under them.
-    void drawFireflies(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // A run down a corridor of mainframe towers, with a live trace over
-    // the top: x maps across WiFi channels 1-13 and the trace height is
-    // that channel's real activity, so ambient traffic deforms it. A new
-    // entry at the front of the detection log locks onto one building --
-    // it floods with that detection's colour, takes a reticle, and the
-    // feed line names it. The corridor keeps flying either way, which is
-    // the point: the old waterfall showed nothing at all when nothing was
-    // on the air, which is nearly always.
-    void drawGibson(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
-                    const DetectionEngine& eng);
-
-
-    // Classic Doom-style ASCII fire: a coarse heat grid seeded at the
-    // bottom, propagated upward with random decay/drift, rendered
-    // through a black -> red -> orange -> yellow -> white palette.
-    void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // A tap that landed on the idle background, in screen coordinates.
-    // Backgrounds with something tappable in them consume it and return
-    // true, in which case the caller must NOT also treat the tap as one
-    // of the CLEAR screen gestures. Everything else returns false and
-    // nothing changes.
-    //
-    // Only FIRE uses this today: ten taps on its moon summon a
-    // werewolf. The moon waxes from crescent toward full as the taps
-    // land, which is the only feedback that the count is going up --
-    // without it the egg is unfindable and, worse, unconfirmable when
-    // you are halfway through it.
-    // Draws whichever background Settings::background() currently
-    // selects, into the band yStart..yEnd. CLEAR had this switch inline
-    // for a long time because it was the only screen with an animated
-    // backdrop; ALERT now wants the same one behind it, and a second
-    // copy of an 11-case switch is a second place to forget a new
-    // background. `eng` is only read by SPECTRUM (it needs live RSSI);
-    // `advance` is DIGITAL's once-per-logical-frame guard -- see
-    // drawDigitalRain().
-    // Where the usable bottom of the background band actually is, for
-    // props that need to stand on something. The band runs BEHIND the
-    // detection counters -- CLEAR draws them on top of it afterwards -- so
-    // anything placed at yEnd ends up underneath them. CLEAR sets this to
-    // the top of its counter block; a screen that never calls it gets yEnd,
-    // which is the old behaviour.
-    //
-    // Reset it rather than leaving it set: the value is only right for the
-    // screen that computed it, and the layout changes with rotation.
-    // Two different lines, which used to be one number.
-    //
-    // `y` is what things STAND on -- the row a walking cameo's feet land
-    // on, level with Squachy's own. `textTop` is the first row of unoutlined
-    // text below the band, which is how far down a background may keep
-    // painting before it starts eating characters. On CLEAR these were the
-    // same row until the counters were dropped into the footer; they are 9px
-    // apart now. Omit textTop and it follows y, which is what every caller
-    // outside CLEAR wants.
-    void setBackgroundFloor(int y, int textTop = -1);
-    void clearBackgroundFloor();
-
-    // Draws whatever the active background needs placed ON TOP of the
-    // mascot -- currently the werewolf's speech bubble, which drawFire
-    // computes but must not paint, because the background runs before
-    // Squachy does. Call it after the mascot and the idle-event
-    // flourishes. Cheap and safe to call on every background: it does
-    // nothing unless something published itself this frame.
-    void drawBackgroundOverlay(TFT_eSPI& t, uint32_t now);
-
-    // VAPOR SHAGGY, drawn with his feet at baseY. `scale` is device pixels
-    // per art pixel: 2 for the cameo that crosses the toasters, 4 for the
-    // pet, which has to be big enough to look like the one talking.
-    // `flip` mirrors him left-to-right. The art faces RIGHT -- his hair
-    // trails behind him, off to the left -- so anything travelling left has
-    // to pass true or he moonwalks.
-    void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale,
-                    bool flip = false);
-
-    // True once, after the lil guy has been tapped mid-stroll on the flying
-    // toasters. main.cpp polls it and unlocks the pet -- same shape as
-    // consumeLodgeKnock() and consumeEyeCatch().
-    bool consumePetUnlock();
-
-    // Microseconds spent in the last drawActiveBackground() call,
-    // exponentially smoothed. Held across screen changes so DIAGNOSTICS
-    // -- which draws no background of its own -- reports the cost of
-    // the animation rather than the cost of itself.
-    uint32_t backgroundUs();
-
-    void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
-                              const DetectionEngine& eng, bool advance = true);
 
     // Knocks an already-drawn region back so foreground text reads over
     // it, by blanking evenly spaced rows to BG -- CRT scanlines, not a
@@ -678,99 +445,6 @@ namespace Theme {
     // handful of spans per row and land in the same visual place.
     void dimRegion(TFT_eSPI& t, int x, int y, int w, int h, uint8_t amount);
 
-    bool backgroundTap(int x, int y, uint32_t now);
-
-    // True exactly once after the werewolf has been summoned, then
-    // false again -- the same consume-on-read shape as the detection
-    // engine's watchHitPending(). Lets main.cpp hand the unlock to
-    // Squachy without theme.cpp needing to know that outfits exist.
-    bool consumeWerewolfSummon();
-
-    // True once, after the player has tapped the rare gold toaster on the
-    // TOASTERS background. Same consume-once contract as the werewolf
-    // summon above; main.cpp turns it into an outfit unlock.
-    bool consumeToasterCatch();
-    // ...and after the player has tapped the same ordinary chrome toaster
-    // three times in a row: it drops out of the flock and becomes the pet.
-    bool consumeToasterPetCatch();
-
-    // The Aquarium shark, caught on the SECOND touch: the first one only
-    // turns him round. True once per catch, and true again on a catch after
-    // the costume is already yours -- squachy.cpp decides what that means.
-    bool consumeSharkCatch();
-
-    // True once, after the player has caught TWO eyes in a row on the
-    // STARFIELD background -- the eyeball is one of the eight junk objects
-    // that fly out of the vanishing point, and it only counts while it is
-    // close. Letting a close one leave the screen untapped puts the streak
-    // back to zero. Same consume-once contract as the two above; main.cpp
-    // turns it into the VOID EYE unlock.
-    bool consumeEyeCatch();
-
-    // True once, after five taps on the lodge on the SNOWFALL background --
-    // the same count and the same 2.5 s window the moon uses. Same
-    // consume-once contract as the three above; main.cpp turns it into the
-    // PARKA unlock.
-    bool consumeLodgeKnock();
-    // True once, after three knocks on the igloo that goes by in the SNOWFALL
-    // snow. Same contract; main.cpp turns it into Squachy::unlockMeaty().
-    bool consumeIglooKnock();
-    // True when a tap lands on the red eyes in the FIREFLIES treeline while
-    // they are showing, and puts them away. main.cpp turns it into
-    // Squachy::unlockMothman(). Once he is found the eyes come back green
-    // and take no taps.
-    bool mothmanEyesTap(int x, int y, uint32_t now);
-    // True once, after the owl on the FIRE background was tapped while asking
-    // WHAT REEKS?! (every third time he speaks). main.cpp turns it into
-    // Squachy::unlockShambler().
-    bool consumeOwlReek();
-    // Whether the owl still asks WHAT REEKS?! at all: main.cpp passes false
-    // once the SHAMBLER is unlocked, and that slot becomes an ordinary quip.
-    void setOwlAsks(bool on);
-    // TH3 0N3: now and then one glyph in the DIGITAL rain falls red, and a
-    // tap on it sets this once. setRedGlyph(false) stops sending it, once
-    // the coat is earned.
-    bool consumeRedGlyph();
-    void setRedGlyph(bool on);
-    // XYZZY, on the TERMINAL background: the terminal types the word now and
-    // then, and each tap on it is reported here once -- 1, 2, then 3, which is
-    // the YZZERD unlock, then round again. 0 when nothing new was tapped.
-    uint8_t consumeXyzzy();
-    // Bring the word up now instead of on its own clock (console, emulator).
-    void summonXyzzy();
-
-    // The flock's wing, exposed so the CHROME WING outfit can wear the
-    // exact same shape rather than an approximation of it: a curved lobe
-    // with a blunt tip and feather divisions drawn back onto the mass.
-    // Mirror a wing by passing (180 - angDeg) with a negated curl.
-    // `shade` fills the lower half; it defaults to the flock's own grey.
-    void drawWing(TFT_eSPI& t, float sx, float sy, float len, float angDeg,
-                  float flap, float width, uint8_t ndiv,
-                  uint16_t body, uint16_t edge, float curl, float lift,
-                  uint16_t shade = 0xD6DB);
-
-    // Falling snow with a gentle sideways sway, a few larger bright
-    // flakes mixed into a field of smaller dim ones.
-    void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd);
-
-    // Glitchy wordmark renderer for the ALERT screen bottom strip.
-    // Horizontal jitter of +/-2 px every ~150 ms.
-    void drawGlitchText(TFT_eSPI& t, int y, const char* text,
-                        uint16_t color, uint32_t now);
-
-    // Brief CRT-tear overlay drawn on top of an already-fully-drawn
-    // frame right after a screen/rotation change — a few rows get
-    // pixel-shifted sideways, fading out over totalMs. Call every
-    // frame while elapsedMs < totalMs; a no-op once it's expired.
-    void drawTransitionGlitch(TFT_eSPI& t, uint32_t elapsedMs, uint32_t totalMs);
-
-    // Small rotating radar widget for the ALERT screen: a few range
-    // rings, a continuously-rotating sweep, and a blip whose distance
-    // from center reflects signal strength (closer = stronger) at a
-    // bearing that's stable for a given MAC (so it doesn't jump around
-    // between frames of the same alert).
-    void drawSignalRadar(TFT_eSPI& t, int cx, int cy, int r, uint32_t now,
-                        int8_t rssi, float bearingRad);
 
     // Bangers (SIL OFL) comic-impact display font, baked in as a 1bpp
     // bitmap glyph set (see include/bangers_font.h) — used for
@@ -814,55 +488,8 @@ namespace Theme {
     // height, so a caller can size a digit by what actually shows.
     void bangersDigitInk(int& top, int& height);
 
-    // What plays inside the desk clock's plate: 1 digital rain, 2 snow,
-    // 3 flying toasters, 4 fire, 5 starfield, 6 fireflies (0 is nothing). Small, self-contained cousins of the
-    // backgrounds, not the backgrounds themselves -- those keep state for the
-    // whole screen and would scramble if drawn twice a frame. Everything here
-    // is worked out from `now`, so it keeps nothing and can be drawn anywhere.
-    // Clipped to the rectangle it is given.
-    // Fire is the one that has to remember something -- its heat, about 2 KB
-    // at most. It is allocated when fire is picked and let go the moment the
-    // clock draws anything else, or when this is called on leaving the desk.
-    void drawClockBackdrop(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, uint8_t kind);
-    void releaseClockBackdrop();
 
-    // FIRE's heat (6.4 KB on a 2.8"), DIGITAL's trails and TERMINAL's columns
-    // are only let go when another background is picked, so a screen with no
-    // background (UPDATE, HUMAN SENSING) would otherwise run with them pinned
-    // in the middle of the heap. Called on the way into those; the next
-    // screen that draws the background takes them back on its first frame.
-    // Not LOG or SETTINGS: those draw the background behind their lists.
-    void releaseBackgroundBuffers();
 
-    // True during the shared random glitch burst drawBangersText()
-    // already rolls every ~5-10s (see its own comment) -- exposed so
-    // other draw code can layer a coordinated effect onto the exact
-    // same burst instead of running its own independent timer.
-    bool glitchActive();
-
-    // Force-starts a burst right now instead of waiting for the
-    // ambient 5-10s roll, and reschedules the next ambient one from
-    // this point -- lets a screen that wants its own more deliberate
-    // cadence (e.g. ALERT firing one immediately, then again at fixed
-    // offsets) drive the exact same shared burst everything else reads
-    // from, rather than needing a second parallel glitch system.
-    // intensity (0..4, clamped) scales how aggressive THIS burst reads
-    // across every glitch-aware draw call -- jitter range, scanline
-    // dropout rate, static speckle density, burst length, and (level 3+)
-    // a full-screen pixel-shift tear layered on top. Ambient
-    // auto-triggered bursts (nobody called this) always run at a fixed
-    // mild level so idle screens stay consistent; only an explicit
-    // caller can ask for something louder.
-    void triggerGlitchBurst(uint8_t intensity = 1);
-
-    // Scatters a light dusting of bright speckle marks across the
-    // given region -- real TV-static snow, not the deterministic
-    // per-bucket jitter drawBangersText() uses, since this has no
-    // multi-pass outline to stay in sync with (it's meant to be called
-    // once per frame, layered on top of whatever's already drawn).
-    // A no-op whenever glitchActive() is false, so it's safe to call
-    // unconditionally every tick.
-    void drawGlitchStatic(TFT_eSPI& t, int x0, int y0, int x1, int y1);
 
     // Greedy word-wrap using the currently-set font's real measured
     // widths (not an assumed char width), so it stays correct even if
@@ -910,28 +537,4 @@ namespace Theme {
                        const char* typeName, const char* text);
     bool infoPanelHitDismiss(int x, int y, int screenW, int screenH);
 
-    // Which of the ski hill's yeti poses to draw. The sprite has had five
-    // since the hill shipped; the pet could only ever ask for two of them,
-    // which is why he only ever walked and stood.
-    enum class YetiPose : uint8_t { WALK, STAND, NAP, FLINCH };
-
-    // The ski hill's yeti, for anyone who wants him off the hill -- the pet
-    // (pet.h) does. `baseY` is the ground his feet stand on. He is drawn at
-    // the size the hill draws him: no new art, and nothing to scale.
-    void drawYeti(TFT_eSPI& t, int x, int baseY, uint32_t now, YetiPose pose);
-    // A pose that is not one of the five: the pet's dances and his getting
-    // up after a throw. Arm points are from his centre and his body line,
-    // left arm first, elbow then hand -- the same numbers the five poses
-    // use internally. `behind` (-1 left, 1 right, 0 neither) draws that arm
-    // before his body, which is the whole trick of the floss. Nothing here
-    // bobs on its own: a dance moves him on its own beat.
-    struct YetiRig {
-        int8_t arms[2][4];
-        int8_t hop, crouch, lean, hip, behind, mouth, lLift, rLift, headShift, bulge;
-        bool   eyesOff;
-    };
-    void drawYetiRig(TFT_eSPI& t, int x, int baseY, uint32_t now, const YetiRig& r);
-    // How wide and tall he is, so a caller can place him without knowing
-    // how he is built.
-    static const int YETI_W = 36, YETI_H = 42;
 }

@@ -8,7 +8,7 @@
 // 1.7 KB of heap. A build flag, to measure one limit against another.
 #ifndef SQW_WIFI_RX_DYN
 // The old two-slot build keeps 16: it downloads updates through this driver.
-#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM) && !defined(SQW_STEPPING_STONE)
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM)
 #define SQW_WIFI_RX_DYN 2
 #else
 #define SQW_WIFI_RX_DYN 16
@@ -34,15 +34,12 @@ static void onAllocFail(size_t size, uint32_t caps, const char* fn) {
 #include "settings.h"
 #include "blackbox.h"
 #include "ota_core.h"
-#include "bingo.h"
-#include "dex.h"
 #include "regulars.h"
 #include "my_alerts.h"
 #include "ignore_list.h"
 #include "clock.h"
 #include "sound.h"
 #include "tag_ring.h"
-#include "say_hi.h"
 #if SQW_BOOT_POWEROFF
 void bootStage(uint8_t s);   // main.cpp: the power diary's steps through setup()
 #define BOOT_STAGE(n) bootStage(n)
@@ -98,7 +95,6 @@ static void logOwner(const Detection& det, uint8_t st, uint8_t frame) {
 #endif
 #if SQUACH_MESH
 #include "squachmesh.h"
-#include "squachy.h"
 #include "settings.h"
 #endif
 #if SQW_BLE && !defined(TAB5)   // the P4 has no controller of its own, so no esp_bt.h
@@ -1036,7 +1032,6 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
             g_engine->postWiFi(frame + 10, rssi, channel, rid.haveBasic ? rid.serial : "", false, false, true);
         } else if (pwnagotchiRead(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwn)) {
             g_engine->postWiFi(pwn.mac, rssi, channel, pwn.name, false, true);
-            SayHi::heard(pwn.mac, pwn.face);
         } else {
             g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc);
         }
@@ -1887,24 +1882,6 @@ void DetectionEngine::resumeAgeing() {
     }
 }
 
-#if SQW_SAY_HI
-// SAY HI's beacon, once somebody has picked a message (say_hi.h). The only
-// frame this firmware builds for itself and sends, and the only call that can:
-// tools/check_emissions.sh fails the build over a second one. It goes out on
-// whichever channel the listening has hopped to, so nothing else has to wait
-// for it, and only on 1 to 11, which are allowed everywhere.
-static void beaconOut() {
-    const uint32_t now = millis();
-    if (!SayHi::sending(now) || g_sniffMuted) return;
-    uint8_t ch = 0;
-    wifi_second_chan_t second;
-    if (esp_wifi_get_channel(&ch, &second) != ESP_OK || ch < 1 || ch > 11) return;
-    uint8_t frame[SayHi::FRAME_MAX];
-    const uint16_t len = SayHi::due(frame, sizeof frame, now);
-    // SQW_RAW_TX_OK: a message somebody typed or picked, for a minute.
-    if (len && esp_wifi_80211_tx(WIFI_IF_STA, frame, len, false) == ESP_OK) SayHi::sent(now);
-}
-#endif
 
 void DetectionEngine::loop() {
     if (_huntKind != WatchKind::NONE) _hunt.update(millis());
@@ -1971,9 +1948,6 @@ void DetectionEngine::loop() {
         drainHostedFrames();
 #endif
         hopChannel();
-#if SQW_SAY_HI
-        beaconOut();
-#endif
         processWiFiQ();
         processDeauthQ();
     }
@@ -2315,8 +2289,6 @@ void DetectionEngine::processDeauthQ() {
                     row.active = true;
                     _typeCounts[(uint8_t)DetectionType::DEAUTH]++;
                 }
-                Bingo::note(DetectionType::DEAUTH);
-                Dex::note(DetectionType::DEAUTH, e.rssi);
                 Regulars::note(e.mac, DetectionType::DEAUTH);
                 _latest = &row;
                 _latestNew = false;      // the row the first flood made
@@ -2403,8 +2375,6 @@ void DetectionEngine::postBle(Detection d) {
             Trail::noteSighting(_log[slot], d.rssi, millis());
             Trail::noteOwner(_log[slot], d.owner, millis());
             MustHear::noteAlong(_log[slot]);
-            Bingo::note(d.type);
-            Dex::note(d.type, d.rssi);
             Regulars::note(d.mac, d.type);
             const bool surer = MustHear::surer(_log[slot], d.conf);
             if (reactivating) {
@@ -2502,8 +2472,6 @@ void DetectionEngine::postLora(Detection d) {
         }
         row.rssi     = d.rssi;
         row.lastSeen = now;
-        Bingo::note(d.type);
-        Dex::note(d.type, d.rssi);
         Regulars::note(d.mac, d.type);
         if (!row.active) {
             row.active = true;
@@ -3116,8 +3084,6 @@ void DetectionEngine::processWiFiQ() {
             if (memcmp(_log[slot].mac, e.mac, 6) == 0 &&
                 _log[slot].type == t) {
                 bool reactivating = !_log[slot].active;
-                Bingo::note(t);
-                Dex::note(t, e.rssi);
                 Regulars::note(e.mac, t);
                 _log[slot].hits++;
                 {
@@ -3263,8 +3229,6 @@ void DetectionEngine::pushLog(const Detection& d) {
     // per new detection on the task that receives the adverts was what let
     // a bench flood of new trackers back the radio up until the heap went.
     _lifetimeDirty = true;
-    Bingo::note(d.type);
-    Dex::note(d.type, d.rssi);
     const uint8_t next = (uint8_t)((_sdQHead + 1) % SD_Q_CAP);
     if (next != _sdQTail) { _sdQ[_sdQHead] = d; _sdQHead = next; }
     queueBlackBox(d, false);

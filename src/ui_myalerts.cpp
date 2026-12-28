@@ -63,28 +63,6 @@ int firstRow(int fit) {
     return first;
 }
 
-void paragraph(TFT_eSPI& t, int y, uint16_t c, const char* s) {
-    const int maxW = t.width() - 16;
-    char line[72] = "";
-    t.setTextColor(c, Theme::BG);
-    while (*s) {
-        while (*s == ' ') s++;
-        const char* e = s;
-        while (*e && *e != ' ') e++;
-        char word[40];
-        snprintf(word, sizeof word, "%.*s", (int)(e - s), s);
-        char trial[72];
-        snprintf(trial, sizeof trial, "%s%s%s", line, line[0] ? " " : "", word);
-        if (line[0] && t.textWidth(trial) > maxW) {
-            t.setCursor(8, y); t.print(line); y += t.fontHeight() + 3;
-            snprintf(line, sizeof line, "%s", word);
-        } else {
-            snprintf(line, sizeof line, "%s", trial);
-        }
-        s = e;
-    }
-    if (line[0]) { t.setCursor(8, y); t.print(line); }
-}
 
 }  // namespace
 
@@ -98,7 +76,7 @@ void uiMyAlertsSelect(int slot) { s_selected = slot; }
 int  uiMyAlertsSelected()       { return s_selected; }
 
 void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
-    Theme::pageBackdrop(t, now);
+    Theme::pageGround(t);
     Theme::drawTitleBar(t, ">> MY ALERTS <<");
     Theme::titleStrip(t, "MY ALERTS");
     Theme::bodyFontOn(t);

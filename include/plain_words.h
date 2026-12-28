@@ -28,4 +28,6 @@ const char* sureWord(Confidence c);
 // "CLOSER" where there is no room. Every screen uses these six.
 const char* trendWord(int way, bool brief = true);
 
+// Seven letters at most, for the live log's KIND column.
+const char* columnName(DetectionType t);
 }  // namespace Plain

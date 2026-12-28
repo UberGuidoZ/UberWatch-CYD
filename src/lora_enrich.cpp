@@ -577,7 +577,7 @@ int httpGet(uint8_t source, const char* text, char* body, size_t cap, size_t& le
     // Identified, because the OGN operator's own convention is that a client
     // says who it is so it can be throttled per application rather than
     // blocked outright.
-    http.setUserAgent("SquachWatch/lora-enrich");
+    http.setUserAgent("UberWatch/lora-enrich");
     const int code = http.GET();
     if (code == 200) {
         WiFiClient* s = http.getStreamPtr();

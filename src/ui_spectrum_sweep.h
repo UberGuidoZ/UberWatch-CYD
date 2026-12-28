@@ -2,8 +2,8 @@
 // way that is going as you walk, what is on the air that was not here before,
 // and where it was strongest. No mascot and no jokes in here on purpose. Part
 // of ui_spectrum.cpp.
-constexpr uint16_t Z_BG = rgb(9, 12, 15), Z_S1 = rgb(19, 25, 30), Z_S2 = rgb(35, 44, 52), Z_LN = rgb(60, 72, 82), Z_MU = rgb(146, 160, 172), Z_TX = rgb(234, 242, 247),
-                   Z_LO = rgb(74, 170, 226), Z_MD = rgb(255, 178, 48), Z_HI = rgb(255, 76, 62), Z_OK = rgb(92, 214, 136), Z_WAS = rgb(84, 98, 110);
+constexpr uint16_t Z_BG = rgb(8, 6, 8), Z_S1 = rgb(24, 12, 14), Z_S2 = rgb(45, 20, 24), Z_LN = rgb(92, 34, 42), Z_MU = rgb(172, 146, 150), Z_TX = rgb(250, 242, 243),
+                   Z_LO = rgb(196, 176, 179), Z_MD = rgb(255, 178, 48), Z_HI = rgb(255, 76, 62), Z_OK = rgb(92, 214, 136), Z_WAS = rgb(110, 60, 66);
 constexpr int DB2 = 120;                       // the meter's full scale, half dB
 static uint16_t lvl(int v) {                   // v: half dB
     const int f = v * 100 / DB2;

@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SECURITY submenu. See include/ui_security.h.
 #include "ui_security.h"
+#include "updates.h"
 #include "ui_scroll.h"
 #include "ui_ask.h"
 #include "theme.h"
@@ -14,7 +15,7 @@ static SecurityRow s_ask = SecurityRow::NONE;
 void uiSecurityAsk(SecurityRow r) { s_ask = r; }
 SecurityRow uiSecurityAsking()    { return s_ask; }
 
-static uint8_t rowCount() { return (uint8_t)SecurityRow::COUNT; }
+static uint8_t rowCount() { return (uint8_t)SecurityRow::COUNT - (UW_UPDATES ? 0 : 1); }   // REMOTE UPDATE, the last, only where there are any
 static SecurityRow rowAt(uint8_t i) { return (SecurityRow)i; }
 
 #if !SQW_GRID
@@ -132,23 +133,7 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int top, bodyBottom, rowH;
     computeGeom(t, h, top, bodyBottom, rowH);
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(179);
-    const int bgTop = 0;
-    if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
-        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TOASTERS:  Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::AQUARIUM:  Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TERMINAL:  Theme::drawTerminalLog(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIREFLIES: Theme::drawFireflies(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIRE:      Theme::drawFire(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SNOWFALL:  Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SPECTRUM:  Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
-        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::BLACK:     t.fillRect(0, bgTop, w, bodyBottom - bgTop, Theme::BG); break;
-        default:                              Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
-    }
-    Theme::restorePalette(saved);
+    Theme::pageGround(t);
 
     Theme::drawTitleBar(t, ">> SECURITY <<");
     Theme::titleStrip(t, "SECURITY");
@@ -166,9 +151,9 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     Theme::drawPinnedBack(t);
 #endif
     if (s_ask == SecurityRow::WIPE_ON_FAIL)
-        Ask::draw(t, { "WIPE AFTER 10", "+erase after 10 wrong PINs\n+erase WiFi and squad phrase\n+erase LOG and ignore list\n-ask again when it happens\nThere is no getting it back.", "TURN ON", "LEAVE OFF", true });
+        Ask::draw(t, { "WIPE AFTER 10", "+erase after 10 wrong PINs\n+erase WiFi and UberMesh phrase\n+erase LOG and ignore list\n-ask again when it happens\nThere is no getting it back.", "TURN ON", "LEAVE OFF", true });
     else if (s_ask == SecurityRow::DURESS_PIN)
-        Ask::draw(t, { "DURESS PIN", "A second PIN, for when somebody makes you unlock it.\n+open the board like normal\n+erase WiFi, squad, LOG, ignores\n-show that it did", "SET ONE", "NOT NOW", true });
+        Ask::draw(t, { "DURESS PIN", "A second PIN, for when somebody makes you unlock it.\n+open the board like normal\n+erase WiFi, UMesh, LOG, ignores\n-show that it did", "SET ONE", "NOT NOW", true });
 }
 
 SecurityRow uiSecurityHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

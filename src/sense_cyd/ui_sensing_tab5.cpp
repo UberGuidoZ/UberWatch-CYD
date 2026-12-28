@@ -3,11 +3,11 @@
 // The Tab5 sensing app's own screens (I:/GitHub/Tab5-Monster-C5-CSI-Human-
 // Sensing, src/app/ui_sensing.cpp), brought into SquachWatch whole when the
 // two were merged (2026-11-17): SquachWatch's smaller-board screens, scaled up
-// to the Tab5, lost the DISH radar, the PATHS / EVENTS / RADIO panel, Squachy
-// on the moving path, SNEAK's cameras and high scores and the big VITALS. The
+// to the Tab5, lost the DISH radar, the PATHS / EVENTS / RADIO panel
+// and the big VITALS. The
 // data now comes from SquachWatch's engine (sense_tab5.cpp) through
 // SenseStore and Vitals, by the thin Tab5Sense adapter below, and the bar is
-// SquachWatch's three: BACK, the page's action, SLEEP (SNEAK: LEVEL).
+// SquachWatch's three: BACK, the page's action, SLEEP.
 //
 // Drawn for the Tab5's 640x360 logical frame (8-bit colour: no alpha, so a
 // glow is a stepped blend toward the background, never a transparency).
@@ -21,7 +21,7 @@
 #include "sense_store.h"
 #include "sense_vitals.h"
 #include "theme.h"
-#include "squachy.h"
+#include "brand.h"
 #include "tab5_board.h"
 #include "settings.h"
 #include <Arduino.h>
@@ -71,7 +71,7 @@ inline bool P(uint8_t n) { return s_pass >= n; }
 
 const uint8_t  MOTION_LINE = 28;      // the radio's MOTION threshold (csi_motion_model.h)
 const uint32_t HOLD_MS     = 15000;   // the radio's PRESENCE hold
-enum Mode : uint8_t { M_SENSING, M_SCOPE, M_SNEAK, M_VITALS, M_COUNT };
+enum Mode : uint8_t { M_SENSING, M_SCOPE, M_VITALS, M_COUNT };
 
 uint8_t  s_mode = M_SENSING;
 uint8_t  s_tab = 0;                    // SENSING's list: 0 PATHS, 1 EVENTS, 2 RADIO
@@ -138,34 +138,15 @@ void osWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* name, uint16_
     t.fillRect(x + w - 10, y + 2, 6, 6, Theme::BG); t.drawRect(x + w - 10, y + 2, 6, 6, Theme::WHITE);
 }
 
-// A startle is a moment, not a state: true for 1.2 s when motion starts after
-// 20 s of quiet, and no more than once every 30 s. Without this he wore the
-// shocked face for as long as anyone kept moving. One slot per screen.
-struct Startle {
-    uint32_t lastMotion = 0, until = 0, lastFire = 0; bool was = false, fired = false;
-    bool operator()(uint32_t now, bool motion) {
-        if (motion && !was && (!lastMotion || now - lastMotion > 20000) && (!fired || now - lastFire > 30000)) {
-            until = now + 1200; lastFire = now; fired = true;
-        }
-        if (motion) lastMotion = now;
-        was = motion;
-        return (int32_t)(until - now) > 0;
-    }
-};
-
-void squachy(TFT_eSPI& t, int8_t outfit, Squachy::VisitPose pose, int cx, int feetY, float scale, uint32_t now, const char* line = nullptr) {
-    if (outfit >= 0) Squachy::setOutfitPreview(outfit);
-    Squachy::drawWaving(t, cx, feetY, now, scale, line, line != nullptr, 0, false, 34, false, false, line != nullptr, pose);
-    if (outfit >= 0) Squachy::setOutfitPreview(-1);
-}
+// Somebody: the figure, standing at (cx, feetY).
+void body(TFT_eSPI& t, int cx, int feetY, int size) { Brand::figure(t, cx, feetY - size / 2, size); }
 
 // Every transmitter keeps one outfit and one name, from its address (the
 // LORA page names its nodes the same way). The names are the owner's own
 // picks: 90s Nickelodeon (Rocko, Real Monsters, Ren & Stimpy, Hey Arnold,
 // Pete & Pete, Doug) and Fallout.
-inline int8_t pathOutfit(uint16_t tag) { return (int8_t)(1 + tag % 19); }
-const char* const CRYPTIDS[16] = { "HEFFER", "ROCKO", "KRUMM", "GROMBLE", "ICKIS", "OBLINA", "STIMPY", "HELGA",
-                                   "ARTIE", "DOUG", "DOGMEAT", "CODSWORTH", "VAULT BOY", "DEATHCLAW", "MR HANDY", "BRAHMIN" };
+const char* const CRYPTIDS[16] = { "ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT", "GOLF", "HOTEL",
+                                   "INDIA", "JULIETT", "KILO", "LIMA", "MIKE", "OSCAR", "ROMEO", "TANGO" };
 const char* pathName(uint8_t k) {
     const Tab5Sense::Path& p = Tab5Sense::path(k);
     if (!P(6) || !p.live) { static char ab[4][8]; snprintf(ab[k & 3], 8, "PATH %c", 'A' + k); return ab[k & 3]; }
@@ -226,10 +207,9 @@ Theme::ButtonBarGeom bar(int w, int h) {
 }
 void buttons(TFT_eSPI& t) {
     const Theme::ButtonBarGeom g = bar(t.width(), t.height());
-    static const char* const SENSE[3] = { "[ BACK ]", "[ RECAL ]", "[ SLEEP ]" };
-    static const char* const SNEAKB[3] = { "[ BACK ]", "[ START RUN ]", "[ LEVEL ]" };
+    static const char* const SENSE[3] = { "[ BACK ]", "[ CALIBRATE ]", "[ SLEEP ]" };
     static const char* const VITB[3] = { "[ BACK ]", "[ NEW SESSION ]", "[ SLEEP ]" };
-    const char* const* l = s_mode == M_SNEAK ? SNEAKB : (s_mode == M_VITALS ? VITB : SENSE);
+    const char* const* l = s_mode == M_VITALS ? VITB : SENSE;
     // The page may leave a free font selected; drawButton measures the first
     // label with whatever is set, and BACK came out small on VITALS.
     t.setTextFont(1);   // also drops a free font (gfxFont = NULL)
@@ -288,7 +268,7 @@ uint16_t spRamp(uint8_t v) {
 }
 void spectrumPanel(TFT_eSPI& t) {
     const int SP_X = 6, SP_Y = 20, SP_W = 186, SP_H = 158;
-    osWindow(t, SP_X, SP_Y, SP_W, SP_H, "SPECTRUM.EXE", Theme::BG);
+    osWindow(t, SP_X, SP_Y, SP_W, SP_H, "SPECTRUM", Theme::BG);
     const int bins = 32, bw = (SP_W - 2) / bins;                  // 5 px a bin
     const int x0 = SP_X + 1 + ((SP_W - 2) - bins * bw) / 2;
     const int cy0 = SP_Y + 12, ch = 30;                           // the newest spectrum
@@ -368,7 +348,7 @@ void tileRow(TFT_eSPI& t, uint32_t now) {
 // leaves a few sparse drops, a busy one fills the strip), how fast and how
 // long they fall is the motion score, and it runs pink above the MOTION line.
 void stripRain(TFT_eSPI& t, uint32_t now, int x0, int y0, int w, int h, int score, int rate, bool surge, const char* word) {
-    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~SASQUACH";
+    static const char GLYPHS[] = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*<>{}[]/|+=~UBERGUIDOZ";
     const int GLN = sizeof(GLYPHS) - 1, cw = 7, ch = 9;
     const int cols = w / cw, rows = h / ch;
     const float speed = 0.004f + score / 9000.0f;          // rows per ms
@@ -417,7 +397,7 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     const int scoreNow = n && Tab5Sense::stateAt(n - 1) >= SENSE_STATE_STILL ? Tab5Sense::scoreAt(n - 1) : 0;
     const int rateNow = Tab5Sense::fresh(now) ? Tab5Sense::last().rate : 0;
     if (P(9)) {   // the window's own title says how busy the air is
-        char ttl[40]; snprintf(ttl, sizeof ttl, "MOTION.EXE  30 s  TRAFFIC %d/s", rateNow);
+        char ttl[40]; snprintf(ttl, sizeof ttl, "MOVEMENT  30 s  TRAFFIC %d/s", rateNow);
         osWindow(t, sx, sy, sw, sh, ttl, Theme::BG);
     }
     if (P(7)) {
@@ -628,20 +608,6 @@ void banner(TFT_eSPI& t, uint32_t now) {
     } else {
         textT(t, rx - 16, ry - 8, w.sub, Theme::CYAN, 2);
     }
-    using VP = Squachy::VisitPose;
-    static Startle startle;
-    const bool moving = Tab5Sense::fresh(now) && s.state == SENSE_STATE_MOTION;
-    // LOOK_AROUND and HANDS_UP borrow his detection reactions, which wear
-    // the shocked face, so the quiet poses are plain ones: standing easy,
-    // lying low while someone is still in the room, dozing off after 2 min.
-    const VP pose = startle(now, moving) ? VP::STARTLED
-                  : moving ? VP::POINT                      // pointing at the trace, normal face
-                  : s.presence ? VP::CROUCH
-                  : (since == UINT32_MAX || since > 120000) ? VP::SLEEPY : VP::NONE;
-    // He stands inside the band, at its right end: taller, he poked up into
-    // MOTION.EXE's graph above it (2026-11-17).
-    if (P(10)) squachy(t, -1, pose, 604, by + bh - 3, 0.55f, now);
-    else squachy(t, 7, pose, 604, by + bh - 2, 0.6f, now);
 }
 
 void tabsAndList(TFT_eSPI& t, uint32_t now) {
@@ -1032,7 +998,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
             t.drawPixel(SC_CX + (int)(cosf(a) * r), SC_CY + (int)(sinf(a) * r), (q & 1) ? Theme::WHITE : mixc(Theme::BG, Theme::WHITE, 90));
         }
     }
-    using VP = Squachy::VisitPose;
     int hotK = -1, freshK = -1;
     if (fresh && !cal) for (uint8_t k = 0; k < Tab5Sense::PATHS; k++) {
         const Tab5Sense::Path& p = Tab5Sense::path(k);
@@ -1071,7 +1036,7 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
                 t.drawFastVLine(cx, sy < 0 ? cy : cy - 6, 7, Theme::PINK);
             }
         }
-        squachy(t, pathOutfit(p.tag), hot ? VP::CHEER : VP::NONE, x, y + 12, 0.55f, now + k * 90);
+        body(t, x, y + 8, 30);
         if (P(13)) {   // a name tag
             char l[24]; snprintf(l, sizeof l, "%s %d", pathName(k), (int)p.rssi);
             const int w = (int)strlen(l) * 6 + 6;
@@ -1115,7 +1080,7 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
                     t.drawFastVLine(cx, sy < 0 ? cy : cy - 6, 7, Theme::PINK);
                 }
             }
-            squachy(t, 4, moving ? VP::CHEER : VP::CROUCH, x, y + 12, 0.7f, now);
+            body(t, x, y + 10, 36);
             char l[20]; if (moving) snprintf(l, sizeof l, "MOTION %u", (unsigned)s.score); else snprintf(l, sizeof l, "STILL HERE");
             const int lw = (int)strlen(l) * 6 + 6;
             t.fillRect(x - lw / 2, y + 15, lw, 11, Theme::BG); t.drawRect(x - lw / 2, y + 15, lw, 11, moving ? Theme::PINK : Theme::VAPOR_PINK);
@@ -1124,27 +1089,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     }
     t.fillRect(SC_CX - 4, SC_CY - 4, 8, 8, Theme::CYAN);
     const Word w = stateWord(now);
-    static Startle startle;
-    const bool jump = startle(now, hotK >= 0);
-    const uint32_t quiet = Tab5Sense::sinceMotion(now);
-    const VP pose = !fresh ? VP::SAD : (jump ? VP::STARTLED : (freshK >= 0 ? VP::POINT : (hotK >= 0 ? VP::CHEER
-                  : (quiet == UINT32_MAX || quiet > 120000) ? VP::SLEEPY : VP::NONE)));
-    // Lines of 17 characters at most: his bubble is right-aligned on the
-    // screen, and a longer one reached over the radar's outer ring (2026-11-17).
-    char say[40] = "";
-    if (P(14)) {
-        if (!fresh) snprintf(say, sizeof say, "Lost the signal!");
-        else if (cal) snprintf(say, sizeof say, "Shh, calibrating");
-        else if (FX(FX_VOICE) && freshK >= 0) snprintf(say, sizeof say, "%s's path!", pathName((uint8_t)freshK));
-        else if (FX(FX_VOICE) && hotK >= 0) snprintf(say, sizeof say, "Eyes on %s", pathName((uint8_t)hotK));
-        else if (FX(FX_VOICE) && s.presence) snprintf(say, sizeof say, "Someone's here.");
-        else if (freshK >= 0) snprintf(say, sizeof say, "%s moved!", pathName((uint8_t)freshK));
-        else if (hotK >= 0) snprintf(say, sizeof say, "Eyes on %s", pathName((uint8_t)hotK));
-        else if (Tab5Sense::sinceMotion(now) > 60000) snprintf(say, sizeof say, "All quiet.");
-    }
-    // Feet clear of the PATH ACTIVITY panel below him (drawn after him, it
-    // cut his feet off at 252).
-    squachy(t, -1, pose, 552, 236, 1.55f, now, say[0] ? say : nullptr);
     const uint16_t panel = mixc(Theme::BG, Theme::PURPLE, 34);
     t.fillRect(470, 242, 162, 80, panel); t.drawRect(470, 242, 162, 80, Theme::PURPLE);
     if (FX(FX_CONSOLE)) {
@@ -1184,7 +1128,7 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     if (FX(FX_LEGEND) && FX(FX_BLIP)) {   // what you are looking at
         const uint16_t lc = mixc(Theme::BG, Theme::WHITE, 160);
         const int ly0 = FX(FX_STATUS) ? 34 : 64;
-        t.fillRect(9, ly0 + 1, 6, 6, Theme::PINK); textT(t, 20, ly0, "SQUACHY = MOTION", lc, 1);
+        t.fillRect(9, ly0 + 1, 6, 6, Theme::PINK); textT(t, 20, ly0, "FIGURE = MOTION", lc, 1);
         t.drawFastHLine(8, ly0 + 14, 8, Theme::CYAN); textT(t, 20, ly0 + 10, "LINE = WIFI PATH", lc, 1);
         textT(t, 8, ly0 + 20, "FARTHER = STRONGER", lc, 1);
     }
@@ -1206,306 +1150,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
         headline(t, SC_CX, 36, b, Theme::PINK, 1, 3);
     } else if (!fresh) {
         headline(t, SC_CX, 36, w.w, w.c, 1, 0);
-    }
-}
-
-// ============================================================================
-// SNEAK
-// ============================================================================
-enum SPhase : uint8_t { S_IDLE, S_COUNT, S_RUN, S_CAUGHT, S_CLEAN };
-// The countdown is also the room reading: hold still for 5 s while the
-// score settles, and the last 3 s of it are the player's own baseline.
-const uint32_t COUNT_MS = 5000, BASE_FROM_MS = 2000, RUN_MS = 10000, RESULT_MS = 6000;
-// The line to stay under is the baseline plus a margin, never below a floor.
-// From the Nov 7 recordings: an empty room peaks ~26, someone sitting still
-// 33-43 (breathing, shifting), walking 65-90. The old fixed lines (28/20/12)
-// sat inside "sitting still", so breathing alone got you caught.
-struct Level { const char* name; uint8_t floor, margin; };
-const Level LEVELS[3] = { { "EASY", 70, 40 }, { "NORMAL", 55, 28 }, { "HARD", 42, 18 } };
-uint8_t levelTarget(uint8_t level, float base) {
-    const float t = base + LEVELS[level].margin;
-    const float f = t < LEVELS[level].floor ? LEVELS[level].floor : t;
-    return (uint8_t)(f > 95 ? 95 : f);
-}
-struct SRun { uint8_t peak; uint8_t level; uint8_t target; uint8_t base; };
-struct Sneak {
-    SPhase  phase = S_IDLE;
-    uint32_t at = 0;
-    uint8_t level = 0;
-    uint8_t peak = 0;
-    uint8_t target = 70;        // the line for this run (or, idle, what it would be now)
-    float   base = 0;           // the room with the player holding still
-    float   baseSum = 0; uint16_t baseN = 0;
-    uint8_t trace[100] = {0};
-    uint8_t best[3] = { 255, 255, 255 };
-    uint8_t bestTrace[3][100] = {{0}};
-    bool    newBest = false;
-    SRun    runs[5] = {};
-    uint8_t runN = 0;
-    uint32_t caughtAt = 0;
-    float   caughtProg = 0;
-} s_sn;
-
-void sneakStart(uint32_t now) {
-    if (s_sn.phase == S_COUNT || s_sn.phase == S_RUN) return;
-    s_sn.phase = S_COUNT; s_sn.at = now; s_sn.peak = 0; s_sn.newBest = false;
-    s_sn.baseSum = 0; s_sn.baseN = 0;
-    memset(s_sn.trace, 0, sizeof s_sn.trace);
-}
-
-void sneakStep(uint32_t now) {
-    const SenseReport& s = Tab5Sense::last();
-    const bool live = Tab5Sense::fresh(now) && s.state >= SENSE_STATE_STILL;
-    if (s_sn.phase == S_IDLE && live) {   // a preview of the line, from the room as it is
-        s_sn.base += (s.score - s_sn.base) * 0.02f;
-        s_sn.target = levelTarget(s_sn.level, s_sn.base);
-    }
-    if (s_sn.phase == S_COUNT) {
-        if (live && now - s_sn.at >= BASE_FROM_MS) { s_sn.baseSum += s.score; s_sn.baseN++; }
-        if (s_sn.baseN) s_sn.target = levelTarget(s_sn.level, s_sn.baseSum / s_sn.baseN);
-        if (now - s_sn.at >= COUNT_MS) {
-            s_sn.base = s_sn.baseN ? s_sn.baseSum / s_sn.baseN : s_sn.base;
-            s_sn.target = levelTarget(s_sn.level, s_sn.base);
-            s_sn.phase = S_RUN; s_sn.at = now;
-        }
-    }
-    if (s_sn.phase == S_RUN) {
-        const uint32_t into = now - s_sn.at;
-        if (live && s.score > s_sn.peak) s_sn.peak = s.score;
-        const uint32_t slot = into / 100; if (slot < 100 && live) s_sn.trace[slot] = s.score;
-        const uint8_t target = s_sn.target;
-        if (s_sn.peak >= target || into >= RUN_MS) {
-            s_sn.phase = s_sn.peak >= target ? S_CAUGHT : S_CLEAN; s_sn.at = now;
-            if (s_sn.phase == S_CAUGHT) { s_sn.caughtAt = now; s_sn.caughtProg = clampf(into / (float)RUN_MS, 0, 1); }
-            memmove(s_sn.runs + 1, s_sn.runs, sizeof(SRun) * 4);
-            s_sn.runs[0] = { s_sn.peak, s_sn.level, s_sn.target, (uint8_t)s_sn.base };
-            if (s_sn.runN < 5) s_sn.runN++;
-            if (s_sn.phase == S_CLEAN && s_sn.peak < s_sn.best[s_sn.level]) {
-                s_sn.best[s_sn.level] = s_sn.peak; memcpy(s_sn.bestTrace[s_sn.level], s_sn.trace, 100); s_sn.newBest = true;
-            }
-        }
-    }
-    if ((s_sn.phase == S_CAUGHT || s_sn.phase == S_CLEAN) && now - s_sn.at >= RESULT_MS) s_sn.phase = S_IDLE;
-}
-
-char grade(uint8_t peak, uint8_t target, uint8_t base) {
-    if (peak >= target) return 'D';
-    const float f = peak <= base ? 0 : (peak - base) / (float)(target - base);
-    return f < 0.25f ? 'S' : (f < 0.5f ? 'A' : (f < 0.75f ? 'B' : 'C'));
-}
-
-void drawSneak(TFT_eSPI& t, uint32_t now) {
-    sneakStep(now);
-    const SenseReport& s = Tab5Sense::last();
-    const bool live = Tab5Sense::fresh(now) && s.state >= SENSE_STATE_STILL;
-    const Level& L = LEVELS[s_sn.level];
-    const uint8_t T = s_sn.target;
-    int ox = 0, oy = 0;
-    if (s_sn.phase == S_CAUGHT && now - s_sn.caughtAt < 500) {
-        const int k = 6 - (int)((now - s_sn.caughtAt) / 90);
-        ox = (int)(hash32(now / 30) % (2 * k + 1)) - k; oy = (int)(hash32(now / 30 + 9) % (2 * k + 1)) - k;
-    }
-    const int hz = 150 + oy;
-    for (int y = 18; y < hz; y += 2) t.fillRect(0, y, 640, 2, mixc(Theme::BG, Theme::PURPLE, (y - 18) * 60 / (hz - 18)));
-    t.fillRect(0, hz, 640, 334 - hz, mixc(Theme::BG, Theme::PURPLE, 22));
-    const uint16_t grid = mixc(Theme::BG, Theme::PURPLE, 140);
-    for (int k = -14; k <= 14; k++) t.drawLine(320 + ox + k * 14, hz, 320 + ox + k * 90, 334, grid);
-    for (int k = 0; k < 9; k++) { const float f = (k + (now % 700) / 700.0f) / 9.0f; t.drawFastHLine(0, hz + (int)(f * f * (334 - hz)), 640, grid); }
-    const uint16_t wall = mixc(Theme::BG, Theme::PURPLE, 45);
-    t.fillTriangle(0, 18, 120 + ox, hz, 0, 333, wall);
-    t.fillTriangle(639, 18, 520 + ox, hz, 639, 333, wall);
-    if (P(11)) {   // wall panels, light strips; ceiling lamps
-        for (int k = 0; k < 4; k++) {
-            const float f = (k + 1) / 5.0f;
-            const int xl = (int)(f * 120) + ox, xr = 639 - (int)(f * 119) + ox;
-            const int yt = 18 + (int)(f * (hz - 18)), yb = 333 - (int)(f * (333 - hz));
-            t.drawLine(xl, yt, xl, yb, mixc(Theme::BG, Theme::PURPLE, 90));
-            t.drawLine(xr, yt, xr, yb, mixc(Theme::BG, Theme::PURPLE, 90));
-            const uint16_t lc = mixc(Theme::BG, k % 2 ? Theme::CYAN : Theme::VAPOR_PINK, 150 + (int)(80 * sinf(now / 300.0f + k)));
-            t.fillRect(xl + 3, yt + (yb - yt) / 2 - 10, 2, 20, lc);
-            t.fillRect(xr - 5, yt + (yb - yt) / 2 - 10, 2, 20, lc);
-        }
-        for (int k = 0; k < 3; k++) { const int x = 220 + k * 100 + ox; t.fillRect(x - 12, 18, 24, 6, mixc(Theme::BG, Theme::WHITE, 70)); t.fillRect(x - 8, 24, 16, 3, Theme::VAPOR_YELLOW); }
-    }
-    if (P(13)) {   // spotlight cones sweeping the floor
-        for (int k = 0; k < 2; k++) {
-            const int cx = 220 + k * 200 + ox;
-            const float sw = sinf(now / (1300.0f + k * 400) + k * 2);
-            const int fx = cx + (int)(sw * 180), fy = 296;
-            t.fillTriangle(cx, 27, fx - 46, fy, fx + 46, fy, mixc(Theme::BG, Theme::VAPOR_BLUE, 40));
-            t.fillEllipse(fx, fy, 50, 10, mixc(Theme::BG, Theme::VAPOR_BLUE, 80));
-        }
-    }
-    const float rate = 0.003f + (live ? s.score : 0) / 5000.0f;
-    static const float DEPTH[3] = { 0.25f, 0.55f, 0.85f };
-    for (int b = 0; b < 3; b++) {
-        const float d = DEPTH[b];
-        int y = hz + (int)(d * d * (334 - hz) - 30 * (1 - d));
-        if (P(12)) y += (int)(10 * sinf(now / (700.0f + b * 230) + b));
-        const int pulse = (int)(110 + 140 * fabsf(sinf(now * rate * 2 + b)));
-        const int x0 = 120 - (int)(d * 120) + ox, x1 = 520 + (int)(d * 120) + ox, y1 = y + (b % 2 ? 10 : -10);
-        if (P(12)) { t.drawLine(x0, y - 2, x1, y1 - 2, mixc(Theme::BG, Theme::PINK, pulse / 3)); t.drawLine(x0, y + 2, x1, y1 + 2, mixc(Theme::BG, Theme::PINK, pulse / 3)); }
-        t.drawWideLine(x0, y, x1, y1, 1.0f + d * 2.5f, mixc(Theme::BG, Theme::PINK, pulse), Theme::BG);
-        t.fillRect(x0 - 3, y - 3, 6, 6, Theme::PINK); t.fillRect(x1 - 3, y1 - 3, 6, 6, Theme::PINK);
-    }
-    if (P(15)) {   // a security camera, panning, its LED blinking
-        const int cx = 590 + ox, cy = 40;
-        const float pan = sinf(now / 1500.0f) * 0.6f;
-        t.fillRect(cx - 3, 18, 6, 14, mixc(Theme::BG, Theme::WHITE, 120));
-        const int ex = cx + (int)(cosf(2.5f + pan) * 24), ey = cy + (int)(sinf(2.5f + pan) * 24);
-        t.drawWideLine(cx, cy, ex, ey, 10, mixc(Theme::BG, Theme::WHITE, 170), Theme::BG);
-        t.fillCircle(ex, ey, 5, Theme::BLACK); t.fillCircle(ex, ey, 2, mixc(Theme::BG, Theme::VAPOR_BLUE, 200));
-        if ((now / 500) % 2) t.fillCircle(cx + 4, cy - 4, 2, Theme::RED);
-    }
-    if (s_sn.phase == S_CAUGHT) {
-        const float a = now / 160.0f;
-        for (int k = 0; k < 2; k++) for (int q = 0; q < 6; q++) {
-            const float aq = a + k * 3.14159f + q * 0.11f;
-            t.drawLine(320, 22, 320 + (int)(cosf(aq) * 520), 22 + (int)(sinf(aq) * 520), k == 0 ? mixc(Theme::BG, Theme::RED, 120) : mixc(Theme::BG, Theme::VAPOR_BLUE, 120));
-        }
-        if (P(18) && (now / 180) % 2) for (int k = 0; k < 4; k++) t.drawRect(k, 18 + k, 640 - 2 * k, 316 - 2 * k, Theme::RED);
-        if (P(20)) {   // and you get slimed, the 90s Nickelodeon way
-            const uint32_t ca = now - s_sn.caughtAt;
-            const int pour = ca > 700 ? 700 : (int)ca;
-            const uint16_t sld = mixc(Theme::BG, Theme::GREEN, 150);
-            for (int x = 0; x < 640; x += 4) {
-                const int drip = 6 + (int)(hashf(x * 13) * 18) + (hashf(x * 7) > 0.8f ? (int)(hashf(x * 3) * pour / 6) : 0);
-                int len = drip * pour / 700 + (int)(3 * sinf(x / 23.0f + now / 300.0f));
-                if (len < 1) len = 1;
-                t.fillRect(x, 18, 4, len, Theme::GREEN);
-                t.fillRect(x, 18 + (len > 2 ? len - 2 : 0), 4, 2, sld);
-            }
-        }
-    }
-    if (P(19)) {   // the idol at the end of the vault
-        const int ix = 520 + ox, iy = 300 + oy;
-        t.fillRect(ix - 16, iy - 18, 32, 18, mixc(Theme::BG, Theme::WHITE, 90));
-        if (s_sn.phase != S_CLEAN) {
-            t.fillCircle(ix, iy - 30, 9, Theme::VAPOR_YELLOW); t.fillRect(ix - 6, iy - 24, 12, 6, Theme::VAPOR_YELLOW);
-            t.fillRect(ix - 4, iy - 33, 2, 2, Theme::BLACK); t.fillRect(ix + 2, iy - 33, 2, 2, Theme::BLACK);
-            if ((now / 300) % 3 == 0) t.drawPixel(ix + 6, iy - 38, Theme::WHITE);
-        }
-    }
-    using VP = Squachy::VisitPose;
-    float prog = 0;
-    if (s_sn.phase == S_RUN) prog = clampf((now - s_sn.at) / (float)RUN_MS, 0, 1);
-    else if (s_sn.phase == S_CLEAN) prog = 1.0f;
-    else if (s_sn.phase == S_CAUGHT) prog = s_sn.caughtProg;
-    const VP pose = s_sn.phase == S_CAUGHT ? VP::STARTLED : (s_sn.phase == S_CLEAN ? VP::CHEER : (s_sn.phase == S_RUN || s_sn.phase == S_COUNT ? VP::CROUCH : VP::NONE));
-    // His run ends short of the HIGH SCORES panel (x 487 on): at 470 his
-    // right half stood in it.
-    const int sqx = 150 + (int)(prog * 250) + ox;
-    int bob = 0;
-    if (P(14) && s_sn.phase == S_RUN) bob = (int)(3 * fabsf(sinf(now / 160.0f)));
-    if (P(14)) t.fillEllipse(sqx, 306 + oy, 34, 6, mixc(Theme::BG, Theme::BLACK, 200));
-    if (P(14) && s_sn.phase == S_RUN) for (int q = 0; q < 3; q++) {
-        const uint32_t ph = (now + q * 140) % 420;
-        t.fillCircle(sqx - 30 - (int)(ph / 14), 302 + oy - (int)(ph / 40), 2 + (int)(ph / 140), mixc(Theme::BG, Theme::WHITE, 110 - (int)(ph / 4)));
-    }
-    squachy(t, -1, pose, sqx, 304 + oy - bob, 1.4f, now);
-    if (P(18) && s_sn.phase == S_CAUGHT) {   // the "!" over his head
-        const uint32_t ca = now - s_sn.caughtAt;
-        const int ey = 170 + oy - (ca < 200 ? (int)(200 - ca) / 10 : 0);
-        Theme::drawBangersOutline(t, sqx - 6, ey, "!", Theme::BLACK, Theme::BangersSize::LG, 3);
-        Theme::drawBangersText(t, sqx - 6, ey, "!", Theme::RED, Theme::BangersSize::LG);
-    }
-    const char* big; uint16_t bc;
-    char cnt[4];
-    switch (s_sn.phase) {
-        case S_COUNT: snprintf(cnt, sizeof cnt, "%lu", (unsigned long)(COUNT_MS / 1000 - (now - s_sn.at) / 1000)); big = cnt; bc = Theme::VAPOR_YELLOW; break;
-        case S_RUN:   { const bool go = P(17) && now - s_sn.at < 600; big = go ? "GO!" : "SNEAK!"; bc = go ? Theme::GREEN : Theme::CYAN; break; }
-        case S_CAUGHT: big = "CAUGHT!"; bc = Theme::PINK; break;
-        case S_CLEAN: big = "CLEAN RUN"; bc = Theme::GREEN; break;
-        default:      big = live ? (P(20) && (now / 600) % 2 ? "PRESS START" : "READY?") : (Tab5Sense::fresh(now) ? "CALIBRATE FIRST" : "NO RADIO"); bc = live ? Theme::CYAN : Theme::AMBER; break;
-    }
-    if (s_sn.phase == S_CAUGHT || s_sn.phase == S_CLEAN) {
-        const int w = Theme::bangersTextWidth(big, Theme::BangersSize::LG) + 60;
-        for (int k = 0; k < 4; k++) t.drawRect(300 - w / 2 + ox - k, 54 + oy - k, w + 2 * k, 60 + 2 * k, bc);
-        headline(t, 300 + ox, 64 + oy, big, bc, 1, s_sn.phase == S_CAUGHT ? 4 : 0);
-    } else if (s_sn.phase == S_COUNT && P(17)) {
-        const uint32_t into = (now - s_sn.at) % 1000;
-        for (int q = 0; q < 3; q++) { const int r = 20 + (int)(into / 6) + q * 14; if (r < 140) t.drawCircle(320, 70, r, mixc(Theme::BG, Theme::VAPOR_YELLOW, 220 - (int)(r * 1.5f))); }
-        for (int k = 2; k >= 0; k--) headline(t, 320 - k * 2, 52 - k * 2, big, k == 0 ? bc : Theme::PINK, 1, 0);
-        textT(t, 320, 112, now - s_sn.at < BASE_FROM_MS ? "GET IN POSITION" : "HOLD STILL... READING THE ROOM", Theme::VAPOR_YELLOW, 2, 1);
-    } else {
-        headline(t, 320, 38, big, bc, 1, 0);
-    }
-    if (s_sn.phase == S_CLEAN) {
-        static const uint16_t* const CC[5] = { &Theme::PINK, &Theme::CYAN, &Theme::VAPOR_YELLOW, &Theme::GREEN, &Theme::VAPOR_PURPLE };
-        for (int q = 0; q < 60; q++) {
-            const int x = (int)(hashf(q) * 640), y = 18 + (int)(fmodf(now / 6.0f + hashf(q + 3) * 400, 316));
-            t.fillRect(x, y, 4 + q % 3, 3, *CC[q % 5]);
-        }
-        if (P(19)) for (int f = 0; f < 3; f++) {   // fireworks
-            const uint32_t cyc = (now + f * 450) % 1300;
-            const int fx = 140 + (int)(hashf(f * 9 + (now + f * 450) / 1300) * 360), fy = 60 + (int)(hashf(f * 5 + (now + f * 450) / 1300) * 60);
-            for (int q = 0; q < 16; q++) {
-                const float a = q * 0.3927f, r = cyc / 18.0f;
-                t.fillRect(fx + (int)(cosf(a) * r), fy + (int)(sinf(a) * r) + (int)(cyc * cyc / 90000), 2, 2, mixc(Theme::BG, *CC[(q + f) % 5], 255 - (int)(cyc / 6)));
-            }
-        }
-    }
-    const int mx = 140, my = 148, segs = 25;
-    for (int q = 0; q < segs; q++) {
-        const int v = (q + 1) * 100 / segs;
-        const uint16_t c = v <= T * 2 / 3 ? Theme::GREEN : (v <= T ? Theme::AMBER : Theme::RED);
-        t.fillRect(mx + q * 13 + ox, my + oy, 11, 14, v <= s_sn.peak ? c : mixc(Theme::BG, Theme::PURPLE, 45));
-    }
-    const int cur = live ? (s.score > 100 ? 100 : s.score) : 0;
-    t.fillRect(mx + cur * segs * 13 / 100 - 1 + ox, my - 4 + oy, 3, 22, Theme::WHITE);
-    t.fillRect(mx + MOTION_LINE * segs * 13 / 100 - 2 + ox, my - 7 + oy, 3, 28, Theme::AMBER);
-    t.fillRect(mx + T * segs * 13 / 100 - 2 + ox, my - 7 + oy, 3, 28, Theme::VAPOR_PINK);
-    char b[40];
-    snprintf(b, sizeof b, "PEAK %u", (unsigned)s_sn.peak); textT(t, mx + ox, my + 18 + oy, b, Theme::WHITE, 2);
-    snprintf(b, sizeof b, "STAY UNDER %u", (unsigned)T); textT(t, mx + segs * 13 + ox, my + 18 + oy, b, Theme::VAPOR_PINK, 2, 2);
-    snprintf(b, sizeof b, "LEVEL %s", L.name); textT(t, 12, 22, b, Theme::VAPOR_PINK, 2);
-    if (s_sn.phase == S_RUN) { snprintf(b, sizeof b, "TIME %.1f s", (now - s_sn.at) / 1000.0f); textT(t, P(15) ? 560 : 628, 22, b, Theme::CYAN, 2, 2); }
-    if (P(16)) {   // stealth bar and heartbeat
-        const int stealth = live ? 100 - (s.score > 100 ? 100 : s.score) : 0;
-        // Fallout's sneak readout: hidden under half the target, caution up to it, danger past it.
-        const int sc0 = live ? s.score : 0;
-        const bool danger = sc0 >= T, caution = sc0 * 3 >= T * 2;
-        textT(t, 12, 44, danger ? "[DANGER]" : (caution ? "[CAUTION]" : "[HIDDEN]"), danger ? Theme::RED : (caution ? Theme::AMBER : Theme::GREEN), 1);
-        t.fillRect(70, 44, 80, 7, mixc(Theme::BG, Theme::PURPLE, 50));
-        t.fillRect(70, 44, stealth * 80 / 100, 7, stealth > 70 ? Theme::GREEN : (stealth > 40 ? Theme::AMBER : Theme::RED));
-        const float bpm = 70 + (live ? s.score : 0) * 1.2f;
-        int py = 0;
-        for (int x = 0; x < 120; x++) {
-            const float ph = fmodf((now / 1000.0f + x / 160.0f) * bpm / 60.0f, 1.0f);
-            const int y = 66 - (ph < 0.06f ? (int)(14 * sinf(ph / 0.06f * 3.14159f)) : (ph < 0.1f ? -(int)(5 * sinf((ph - 0.06f) / 0.04f * 3.14159f)) : 0));
-            if (x) t.drawLine(12 + x - 1, py, 12 + x, y, Theme::RED);
-            py = y;
-        }
-    }
-    const uint16_t panel = mixc(Theme::BG, Theme::PURPLE, 30);
-    t.fillRect(486, 186, 146, 110, panel); t.drawRect(486, 186, 146, 110, Theme::VAPOR_PINK);
-    text(t, 559, 190, P(20) ? "HIGH SCORES" : "LAST RUNS", Theme::VAPOR_YELLOW, panel, 2, 1);
-    if (!s_sn.runN) text(t, 559, 214, "none yet", mixc(panel, Theme::WHITE, 150), panel, 2, 1);
-    for (uint8_t k = 0; k < s_sn.runN; k++) {
-        const SRun& r = s_sn.runs[k];
-        const bool ok = r.peak < r.target;
-        if (P(20)) snprintf(b, sizeof b, "%c %c %3u", grade(r.peak, r.target, r.base), LEVELS[r.level].name[0], (unsigned)r.peak);
-        else snprintf(b, sizeof b, "%c %3u %s", LEVELS[s_sn.runs[k].level].name[0], (unsigned)s_sn.runs[k].peak, ok ? "OK" : "X");
-        text(t, 498, 210 + k * 17, b, ok ? Theme::GREEN : Theme::PINK, panel, 2);
-    }
-    const uint8_t* ghost = s_sn.best[s_sn.level] != 255 ? s_sn.bestTrace[s_sn.level] : nullptr;
-    if (ghost) for (int j = 1; j < 100; j++) t.drawLine(170 + (j - 1) * 3, 322 - ghost[j - 1] * 9 / 10, 170 + j * 3, 322 - ghost[j] * 9 / 10, mixc(Theme::BG, Theme::VAPOR_PURPLE, 110));
-    if (s_sn.phase == S_RUN || s_sn.phase == S_CAUGHT || s_sn.phase == S_CLEAN) {
-        const int upto = s_sn.phase == S_RUN ? (int)((now - s_sn.at) / 100) : 100;
-        for (int j = 1; j < upto && j < 100; j++) t.drawLine(170 + (j - 1) * 3, 322 - s_sn.trace[j - 1] * 9 / 10, 170 + j * 3, 322 - s_sn.trace[j] * 9 / 10, Theme::CYAN);
-    }
-    if (P(20) && (s_sn.phase == S_CAUGHT || s_sn.phase == S_CLEAN) && now - s_sn.at > 1200) {
-        const int cx = 220, cy = 196;
-        t.fillRect(cx - 80, cy, 160, 64, panel); t.drawRect(cx - 80, cy, 160, 64, s_sn.phase == S_CLEAN ? Theme::GREEN : Theme::PINK);
-        const char g[2] = { grade(s_sn.peak, T, (uint8_t)s_sn.base), 0 };
-        Theme::drawBangersOutline(t, cx - 66, cy + 10, g, Theme::BLACK, Theme::BangersSize::LG, 2);
-        Theme::drawBangersText(t, cx - 66, cy + 10, g, g[0] == 'S' ? Theme::VAPOR_YELLOW : (g[0] == 'D' ? Theme::PINK : Theme::GREEN), Theme::BangersSize::LG);
-        snprintf(b, sizeof b, "PEAK %u", (unsigned)s_sn.peak); text(t, cx - 30, cy + 10, b, Theme::WHITE, panel, 2);
-        snprintf(b, sizeof b, "%s %s", L.name, s_sn.newBest ? "BEST!" : ""); text(t, cx - 30, cy + 30, b, s_sn.newBest ? Theme::GREEN : Theme::CYAN, panel, 2);
-    } else if (!P(20) && s_sn.phase == S_CLEAN && s_sn.newBest) {
-        t.fillRect(200, 200, 240, 44, panel); t.drawRect(200, 200, 240, 44, Theme::GREEN);
-        text(t, 320, 206, "NEW BEST", Theme::GREEN, panel, 2, 1);
-        snprintf(b, sizeof b, "peak %u on %s", (unsigned)s_sn.peak, L.name); text(t, 320, 224, b, Theme::CYAN, panel, 2, 1);
     }
 }
 
@@ -1750,13 +1394,6 @@ void drawVitals(TFT_eSPI& t, uint32_t now) {
     t.setTextFont(2); const int bw = t.textWidth(b) + 14;
     t.fillRect(580 - bw, 298, bw, 23, Theme::BG); t.drawRect(580 - bw, 298, bw, 23, Theme::CYAN);
     f2(t, 587 - bw, 301, b, Theme::CYAN);
-    // Squachy himself in the corner (the app drew a goggled "Dr. Squach" head
-    // here; the real one reads better, asked for 2026-11-17).
-    {
-        using VP = Squachy::VisitPose;
-        const VP pose = m.motion ? VP::STARTLED : (lock || clean) ? VP::CHEER : !enough ? VP::NONE : VP::CROUCH;
-        squachy(t, -1, pose, 612, 323, 0.45f, now);
-    }
 }
 
 }  // namespace
@@ -1780,13 +1417,12 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
     s_lastMs = now;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     if (s_mode == M_SCOPE) drawScope(t, now, dt);
-    else if (s_mode == M_SNEAK) drawSneak(t, now);
     else if (s_mode == M_VITALS) drawVitals(t, now);
     else drawSensing(t, now, dt);
     if (s_mode == M_SENSING) statusLine(t, now);
     modeDots(t);
     radioBadge(t, now);
-    // SCOPE, SNEAK and VITALS are EXPERIMENTAL: more than "something moved"
+    // SCOPE and VITALS are EXPERIMENTAL: more than "something moved"
     // asks a lot of one router's signal. Beside the page dots.
     if (s_mode != M_SENSING) {
         const int x = 320 + (M_COUNT - 1) * 7 + 14;
@@ -1802,11 +1438,6 @@ SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
         int k = -1;
         for (int i = 0; i < 3; i++) if (x >= g.x[i] && x <= g.x[i] + g.w[i]) k = i;
         if (k == 0) return SensingTap::BACK;
-        if (s_mode == M_SNEAK) {
-            if (k == 1) sneakStart(now);
-            if (k == 2 && s_sn.phase != S_COUNT && s_sn.phase != S_RUN) s_sn.level = (uint8_t)((s_sn.level + 1) % 3);
-            return SensingTap::NONE;
-        }
         if (s_mode == M_VITALS && k == 1) { Vitals::newSession(now); return SensingTap::NONE; }
         if (k == 1) return SensingTap::RECAL;
         if (k == 2) return SensingTap::SLEEP;

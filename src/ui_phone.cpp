@@ -1,4 +1,4 @@
-// The payphone -- where you type your Squachy's name, and a message.
+// The payphone -- where you type the board's name, and a message.
 //
 // Twelve keys rather than a keyboard's twenty-nine, which is not only the
 // better look. On a 320px screen twenty-nine keys means ten columns of about
@@ -28,7 +28,8 @@
 
 #include "theme.h"
 #include "settings.h"
-#include "squachy.h"
+#include "board_name.h"
+#include "brand.h"
 #include "qwerty.h"
 #include "meshmsg.h"
 #include <Arduino.h>   // millis(), for the PIN pad's wrong-guess shake
@@ -75,7 +76,7 @@ const char* const KEY_D[12] = { "1","2","3","4","5","6","7","8","9","*","0","#" 
 // and no Z -- 7 was PRS and 9 was WXY -- and copying that faithfully would
 // make QUINN and ZEKE literally untypeable. The chrome carries the period
 // feel instead.
-const char* const KEY_L[12] = { "SHUFFLE", "ABC","DEF","GHI","JKL","MNO",
+const char* const KEY_L[12] = { "DEFAULT", "ABC","DEF","GHI","JKL","MNO",
                                 "PQRS","TUV","WXYZ","DEL","SPACE","OK" };
 // What each key cycles through when typing a message. Every character here
 // must be in MeshMsg::TEXT_CHARSET -- the keyboards are the only way text gets
@@ -98,7 +99,7 @@ uint8_t     s_forgotTaps  = 0;
 uint32_t    s_forgotAt    = 0;
 bool        s_pinForgotHit = false;
 const uint32_t FORGOT_ARM_MS = 5000;
-uint8_t  s_max    = Squachy::CUSTOM_NAME_MAX;
+uint8_t  s_max    = BoardName::MAX;
 bool     s_msgOk  = false;      // a message ended on OK, not BACK
 
 char     s_buf[MeshMsg::TEXT_MAX + 1];
@@ -153,17 +154,16 @@ void saveAndClose() {
         while (s_len && s_buf[s_len - 1] == ' ') s_buf[--s_len] = '\0';
         s_msgOk = s_len > 0;
     } else {
-        Squachy::setCustomName(s_len ? s_buf : nullptr);
+        BoardName::set(s_len ? s_buf : nullptr);
     }
     s_done = true;
 }
-void deleteLast() { commitPending(); if (s_len) s_buf[--s_len] = '\0'; Squachy::noteBackspace(); }
+void deleteLast() { commitPending(); if (s_len) s_buf[--s_len] = '\0'; }
 // The name board's SHUFFLE: whatever was typed goes, and the curated name
 // steps to the next one. OK from here keeps it -- an empty board means
 // "the curated one", which is what the readout shows.
-void shuffleName() { commitPending(); s_len = 0; s_buf[0] = '\0'; Squachy::cycleNickname(); }
+void shuffleName() { commitPending(); s_len = 0; s_buf[0] = '\0'; BoardName::set(nullptr); }
 void appendChar(char c) {
-    Squachy::noteTyped();
     commitPending();
     if (s_len < s_max) { s_buf[s_len++] = c; s_buf[s_len] = '\0'; }
 }
@@ -183,10 +183,8 @@ inline void steel(TFT_eSPI& t, int x, int y, int w, int h, bool sunk = false) {
 
 // TH3 0N3: in the coat, the payphone rings as it opens and the readout says
 // who is on the line. 0 = not rung yet this opening.
-static uint32_t s_ringFrom = 0;
 
 void start(const char* text) {
-    s_ringFrom = 0;
     s_len = 0;
     s_buf[0] = '\0';
     if (text) {
@@ -249,7 +247,7 @@ static const char* keyLabel(char c) {
     switch (c) {
         case Qwerty::BKSP: return "DEL";
         case Qwerty::CLR:  return "CLR";
-        case Qwerty::SHUF: return "SHUFFLE";
+        case Qwerty::SHUF: return "DEFAULT";
         case Qwerty::OK:   return "OK";
         case ' ':          return "SPACE";
         default: one[0] = c; one[1] = '\0'; return one;
@@ -318,8 +316,8 @@ static void qwertyRelease() {
 void uiPhoneInit(TFT_eSPI& t) {
     (void)t;
     s_mode = Mode::NAME;
-    s_max  = Squachy::CUSTOM_NAME_MAX;
-    start(Squachy::customName());
+    s_max  = BoardName::MAX;
+    start(BoardName::custom());
 }
 
 void uiPhoneInitMessage(TFT_eSPI& t, const char* text) {
@@ -394,10 +392,7 @@ static void pinTouch(int x, int y, uint32_t now) {
 static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
     s_panelW = w; s_panelH = h;
-    Theme::Palette saved = Theme::dimPaletteForOverlay(120);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 140);
+    Theme::pageGround(t);
     s_backY = backY(h);
 
     const int ux = caseX(), uy = UY;
@@ -440,7 +435,7 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         const int ky = KY + (i / 3) * (KH + KGAP);
         const char* lab = (i == 9) ? "DEL" : (i <= 8) ? KEY_D[i] : (i == 10) ? "0" : "";
         if (!lab[0]) continue;                       // * and # left blank
-        bevel(t, kx, ky, KW, KH, Theme::TASKBAR, STEEL_LT, STEEL, STEEL_DK, STEEL_SH, false);
+        bevel(t, kx, ky, KW, KH, Theme::TASKBAR, STEEL_HI, STEEL, STEEL_HI, STEEL, false);
         t.setTextSize(2);
         if (t.textWidth(lab) > KW - 6) t.setTextSize(1);
         t.setTextColor(Theme::WHITE);
@@ -514,7 +509,7 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         if (i == 9) {                                   // DEL
             commitPending();
             if (s_len) s_buf[--s_len] = '\0';
-            Squachy::noteBackspace();
+           
             return;
         }
         if (i == 11) {                                  // OK
@@ -544,7 +539,6 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
             // is what lets you type two letters off one key by waiting, and
             // two off different keys without waiting at all.
             if (s_len >= s_max) return;
-            Squachy::noteTyped();
             s_tapIx = 0;
             s_buf[s_len++] = letters[0];
             s_buf[s_len] = '\0';
@@ -588,8 +582,8 @@ static const char* wheelWord(uint8_t i) {
 // The button boards: no pad to draw, since nothing on the glass types.
 static void drawSmall(TFT_eSPI& t, uint32_t now) {
     const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
-    Theme::titleStrip(t, msg() ? "YOUR MESSAGE" : "NAME YOUR SQUACHY");
+    Theme::pageGround(t);
+    Theme::titleStrip(t, msg() ? "YOUR MESSAGE" : "NAME THIS BOARD");
     t.setTextFont(1);
     t.setTextWrap(false);
     s_backY = h + 40;   // off the glass, so nothing lights it; ESC finds it all the same
@@ -636,10 +630,10 @@ static void drawSmall(TFT_eSPI& t, uint32_t now) {
         }
         if (empty && !letter) {
             t.setTextSize(1); t.setTextColor(STEEL_LT, Theme::BG);
-            t.setCursor((w - t.textWidth(Squachy::nickname())) / 2, 52); t.print(Squachy::nickname());
+            t.setCursor((w - t.textWidth(BoardName::get())) / 2, 52); t.print(BoardName::get());
         }
 #else
-        if (empty) shown = Squachy::nickname();   // what an empty board keeps
+        if (empty) shown = BoardName::get();   // what an empty board keeps
         t.setTextSize(3);
         t.setTextColor(empty ? STEEL_LT : Theme::CYAN, Theme::BG);
         const int x = (w - t.textWidth(shown)) / 2;
@@ -673,11 +667,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // claiming the last letter is editable long after it stopped being.
     if (s_liveKey >= 0 && (now - s_tapAt) >= MULTITAP_MS) commitPending();
 
-    // The environment, knocked back so an object can stand in front of it.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(120);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
+    Theme::pageGround(t);
 
     // Contact shadow. Without one it reads as a sticker on the glass rather
     // than a thing standing in the room.
@@ -704,29 +694,12 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     t.setTextSize(2);
     t.setTextWrap(false);
     t.setTextColor(Theme::GREEN);
-    if (!s_ringFrom) s_ringFrom = now ? now : 1;
-    const uint32_t ring = now - s_ringFrom;
-    if (Squachy::th3Wearing() && ring < 2800u) {
-        // RING RING, then OPERATOR. -- the case's bells shaking while it
-        // rings. Then the board is yours as usual; a tap meanwhile still
-        // types, it just is not shown until the call is over.
-        const bool on = ring < 1800u && ((ring / 300u) % 2u) == 0;
-        const char* say = ring < 1800u ? (on ? "RING RING" : "") : "OPERATOR.";
-        t.setCursor(dX + (dW - t.textWidth(say)) / 2, dY + (dH - 14) / 2);
-        t.print(say);
-        if (on) {
-            for (int k = 0; k < 2; k++) {
-                t.drawCircle(ux + 8, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
-                t.drawCircle(ux + uw - 9, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
-            }
-        }
-    } else {
     // Right-aligned once it outgrows the window, so the END of the text --
     // the part being typed -- is always the part you can see.
-    // An empty name board shows the curated name he has now, dimmed: that
-    // is what OK keeps, and what SHUFFLE changes.
+    // An empty name board shows the name the board has now, dimmed: that is
+    // what OK keeps, and what DEFAULT goes back to.
     const bool curated = !msg() && s_len == 0;
-    const char* shown = curated ? Squachy::nickname() : s_buf;
+    const char* shown = curated ? BoardName::get() : s_buf;
     const int tw = t.textWidth(shown);
     int tx = dX + 7;
     if (tw > dW - 20) tx = dX + dW - 13 - tw;
@@ -740,7 +713,6 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         t.setTextColor(s_liveKey >= 0 ? Theme::VAPOR_YELLOW : Theme::GREEN);
         t.print("_");
     }
-    }   // end of the readout (TH3 0N3's call takes it first)
     // A message has a limit worth seeing coming; a name's twelve is its own
     // readout.
     char rem[8];
@@ -792,7 +764,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     } else {
         if (msg()) {
             t.setTextSize(1);
-            t.setTextColor(STEEL_DK);
+            t.setTextColor(STEEL_LT);
             t.setCursor(caseX() + UW - 12 - t.textWidth(rem), dY + dH + 6);
             t.print(rem);
         }
@@ -802,7 +774,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
             const int ky = KY + (i / 3) * (KH + KGAP);
             const bool lit = (s_liveKey == i);
             bevel(t, kx, ky, KW, KH, lit ? Theme::PURPLE : Theme::TASKBAR,
-                  STEEL_LT, STEEL, STEEL_DK, STEEL_SH, false);
+                  STEEL_HI, STEEL, STEEL_HI, STEEL, false);
             t.setTextSize(2);
             t.setTextColor(Theme::WHITE);
             t.setCursor(kx + (KW - t.textWidth(KEY_D[i])) / 2, ky + 5);
@@ -820,9 +792,9 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         const int pY = KY + 4 * (KH + KGAP) + 4;
         steel(t, caseX() + 30, pY, UW - 60, 9, true);
         t.setTextSize(1);
-        t.setTextColor(STEEL_DK);
-        t.setCursor(caseX() + (UW - t.textWidth("CYBERDELIA")) / 2, pY + 12);
-        t.print("CYBERDELIA");
+        t.setTextColor(STEEL_LT);
+        t.setCursor(caseX() + (UW - t.textWidth(BRAND_OWNER)) / 2, pY + 12);
+        t.print(BRAND_OWNER);
     }
 
     // ---- back -------------------------------------------------------------

@@ -13,12 +13,10 @@ under the cursor and loop, so you never page.
 | Back | Side button, click |
 | Home | Side button, hold |
 
-- **Shake** tosses Squachy. **Knock** (a tap or double tap on the case) pokes him.
 - **Wiggle** wakes the screen. POWER SAVER is on by default and the screen goes dark after a minute.
-- **FOB MODE** takes DESK's place on the home bar: big Squachy and alerts, no chrome, dark after a minute.
-- **NEWSROOM**, Squachy's TV show, is Settings > BEHAVIOR > NEWSROOM. Front click is the TV remote (click steps its keys, hold presses one). Front hold opens the card of the device on screen, calls in when the desk shows CALL, or else skips ahead. Side click leaves.
+- **FOB MODE** takes DESK's place on the home bar: a plain screen and alerts, dark after a minute.
 - No SECURITY menu and no typing. A PIN set by an older build never locks it.
-- Updates go over Bluetooth only (Settings > SYSTEM > UPDATE FIRMWARE, then [squachwatch.com/update](https://squachwatch.com/update/)), or by USB. With no way to type a WiFi password, there is no WiFi update and no WIFI NETWORKS row.
+- New versions go on over USB. There is no way to type a WiFi password, so no WIFI NETWORKS row.
 - It has a speaker: Settings > SOUND has the volume, six sound sets, a pick for each alert and how often it may speak.
 - No GPS, no SD card, no wardriving.
 
@@ -38,12 +36,10 @@ Hotkeys (not while typing):
 | Key | Where | What |
 |-----|-------|------|
 | E | anywhere | EXT screen on or off |
-| B | anywhere | next background |
-| S | home | SCAN: Bluetooth, then WiFi, then a list. In SERIOUS MODE it opens a picker instead: B is BLE, W is WIFI, S closes it |
+| S | home | SCAN picker. In it, B is BLE, W is WIFI, S closes it. On the WiFi scan, B is BLE |
 | L | home | LOG |
 | D | home | DESK |
-| M | home | MODE: NEWSROOM, then TERMINAL MODE, then the desk |
-| ENTER, right arrow, ESC | NEWSROOM | the TV remote, skip ahead, leave |
+| M | home | MODE: the summary, the live log, then the desk |
 | any letter | other screens | presses the button whose label starts with it. Two matches: the key steps between them and ENTER presses |
 
 Every screen's letters, and the quick ways around without the EXT screen:
@@ -59,9 +55,9 @@ Every screen's letters, and the quick ways around without the EXT screen:
 The 2.8" ILI9341 wired to the EXT header as in the XL mod. Turn it on with
 **E** or Settings > EXT SCREEN.
 
-- Squachy and the full home screen move to the big screen.
+- The full home screen moves to the big screen.
 - The built-in screen becomes a still home: the counts, the wardrive line and the hotkeys, including E to turn the big screen off.
-- Turning it off leaves a card on the big screen: EXT SCREEN OFF, press E to bring Squachy back.
+- Turning it off leaves a card on the big screen: EXT SCREEN OFF, press E to bring it back.
 - When POWER SAVER dims the built-in screen, the big screen goes black and stops drawing until a key or a wiggle wakes it. Its backlight is wired to 5 V in the mod, so it stays lit.
 - The panel cannot be detected (the mod does not wire its SDO), so the setting decides.
 

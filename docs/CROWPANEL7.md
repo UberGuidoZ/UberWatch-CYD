@@ -72,17 +72,19 @@ Two board-specific behaviours, both measured rather than assumed:
   the tested unit out into a power-on reset. The update flow turns the
   backlight down and transmits at 8.5 dBm on this board; the boot check
   already did. Run it from a supply that gives two amps, not a laptop port.
+  (UberWatch ships with updates off; CLOCK SYNC still joins at boot.)
 
 ## The buzzer
 
 The board has a passive buzzer behind the same STC8 helper that runs the
 backlight (byte 246 on, 247 off). It is **off by default**. SETTINGS >
-ALERTS > BUZZER turns it to NEW ONLY, and that is all it ever does: one
+ALERTS > BUZZER turns it to NEW ONLY: one
 chirp of about a tenth of a second when the alert card goes up for a device
-this board has not logged before. It does not chirp for a device coming
-back into range, not while the power saver has dimmed the screen, not
-between eleven at night and five in the morning by a set clock, not at
-boot, and not through a wipe. Switching the row on plays the chirp once so
+this board has not logged before. Police gear is the exception: it chirps when it
+comes back too, and twice more while its card is up. Nothing else chirps for coming
+back into range. It never chirps while the power saver has dimmed the screen, nor
+between eleven at night and five in the morning by a set clock, nor at
+boot, nor through a wipe. Switching the row on plays the chirp once so
 you know what it sounds like; that is the test. There is no alarm mode, and
 no other board has a buzzer -- the rule elsewhere stands. The firmware
 silences the buzzer at every boot, because the helper keeps its state

@@ -77,10 +77,10 @@ int main() {
     {
         const uint32_t now = 2000;
         ck("queued", Mc::send(B, "anyone at the fire tower?", 0x1001, now) == 0x1001 && s_lastState == Mc::ST_SENDING);
-        ck("our advert goes first", Mc::next(now, 1792700100u, "SQUACHY", o) && o.job == Mc::J_ADVERT);
+        ck("our advert goes first", Mc::next(now, 1792700100u, "UBERWATCH", o) && o.job == Mc::J_ADVERT);
         load(o.frame, o.len, d);
-        ck("signed, named, ours", d.haveAdvert && !memcmp(d.adv.pubkey, ourPub, 32) && !strcmp(d.adv.name, "SQUACHY"));
-        ck("then the DM", Mc::next(now, 1792700100u, "SQUACHY", o) && o.job == Mc::J_DM && o.to == B && o.id == 0x1001);
+        ck("signed, named, ours", d.haveAdvert && !memcmp(d.adv.pubkey, ourPub, 32) && !strcmp(d.adv.name, "UBERWATCH"));
+        ck("then the DM", Mc::next(now, 1792700100u, "UBERWATCH", o) && o.job == Mc::J_DM && o.to == B && o.id == 0x1001);
         // They open it.
         ck("decodes as a TXT_MSG to them from us", load(o.frame, o.len, d) && d.f.type == TYPE_TXT_MSG &&
            d.destHash == bPub[0] && d.srcHash == ourPub[0] && d.f.route == ROUTE_FLOOD);
@@ -92,12 +92,12 @@ int main() {
         uint8_t ack[6] = {0};
         ackFor(plain, (size_t)(5 + t.textLen), ourPub, ack);
         ack[5] = 0x77;
-        ck("still SENDING until they answer", Mc::state(0x1001) == Mc::ST_SENDING && !Mc::next(now + 100, 1792700101u, "SQUACHY", o));
+        ck("still SENDING until they answer", Mc::state(0x1001) == Mc::ST_SENDING && !Mc::next(now + 100, 1792700101u, "UBERWATCH", o));
         const uint16_t pn = buildPathReturn(bSecret, ourPub[0], bPub[0], 0x00, nullptr, ack, f);
         load(f, pn, d);
         Mc::onFrame(d, now + 3000);
         ck("their PATH return's ACK: DELIVERED", Mc::state(0x1001) == Mc::ST_DELIVERED && s_lastState == Mc::ST_DELIVERED);
-        ck("and nothing is resent", !Mc::next(now + 30000, 1792700130u, "SQUACHY", o));
+        ck("and nothing is resent", !Mc::next(now + 30000, 1792700130u, "UBERWATCH", o));
     }
 
     suite("A DM nobody answers, and one answered late");
@@ -106,7 +106,7 @@ int main() {
         Mc::send(B, "hello?", 0x1002, now);
         int sends = 0; uint8_t acks[3][4]; uint8_t lastPlainAttempt = 9;
         for (uint32_t t = now; t < now + 60000; t += 1000)
-            while (Mc::next(t, 1792800000u + t / 1000, "SQUACHY", o)) {
+            while (Mc::next(t, 1792800000u + t / 1000, "UBERWATCH", o)) {
                 if (o.job != Mc::J_DM || o.id != 0x1002) continue;
                 load(o.frame, o.len, d);
                 uint8_t plain[192], pl = 0; DirectText dt;
@@ -125,7 +125,7 @@ int main() {
         Mc::send(B, "late one", 0x1003, now);
         uint8_t first[4] = {0};
         for (int k = 0; k < 2; k++) {
-            while (Mc::next(now, 1792900000u + k, "SQUACHY", o)) {
+            while (Mc::next(now, 1792900000u + k, "UBERWATCH", o)) {
                 if (o.job != Mc::J_DM) continue;
                 load(o.frame, o.len, d);
                 uint8_t plain[192], pl = 0; DirectText dt;
@@ -154,7 +154,7 @@ int main() {
         ck("decodes, two hops", d.f.type == TYPE_TXT_MSG && d.f.hops == 2);
         Mc::onFrame(d, now);
         ck("handed on: from them, the text", s_texts == 1 && s_gotPeer == B && !strcmp(s_gotText, "meet at the big rock"));
-        ck("a PATH return is owed", Mc::next(now, 1792710001u, "SQUACHY", o) && o.job == Mc::J_PATH && o.to == B);
+        ck("a PATH return is owed", Mc::next(now, 1792710001u, "UBERWATCH", o) && o.job == Mc::J_PATH && o.to == B);
         load(o.frame, o.len, d);
         uint8_t plain[192], pl = 0; PathReturn pr;
         ck("they open it: the path it came by, and our ACK",
@@ -164,7 +164,7 @@ int main() {
            !memcmp(pr.extra, ack, 4));
         load(g, (uint16_t)(n + 2), d);
         Mc::onFrame(d, now + 1000);
-        ck("a relay's second copy is not answered twice", s_texts == 1 && !Mc::next(now + 1000, 1792710002u, "SQUACHY", o));
+        ck("a relay's second copy is not answered twice", s_texts == 1 && !Mc::next(now + 1000, 1792710002u, "UBERWATCH", o));
 
         // Sent direct (they learned a path to us): a bare ACK.
         n = buildDirectText(bSecret, ourPub, bPub, 1792710100u, 0, "direct now", f, ack);
@@ -172,7 +172,7 @@ int main() {
         load(f, n, d);
         Mc::onFrame(d, now + 10000);
         ck("a direct one gets a bare ACK with the same four bytes", s_texts == 2 &&
-           Mc::next(now + 10000, 1792710101u, "SQUACHY", o) && o.job == Mc::J_ACK && load(o.frame, o.len, d) &&
+           Mc::next(now + 10000, 1792710101u, "UBERWATCH", o) && o.job == Mc::J_ACK && load(o.frame, o.len, d) &&
            d.f.type == TYPE_ACK && !memcmp(d.ackCrc, ack, 4));
     }
 
@@ -185,7 +185,7 @@ int main() {
         load(f, buildDirectText(xSecret, ourPub, xPub, 1, 0, "who dis", f, ack), d);
         const int before = s_texts;
         Mc::onFrame(d, 400000);
-        ck("a DM from somebody who is not a contact is not opened", s_texts == before && !Mc::next(400000, 2, "SQUACHY", o));
+        ck("a DM from somebody who is not a contact is not opened", s_texts == before && !Mc::next(400000, 2, "UBERWATCH", o));
         load(f, buildDirectText(bSecret, xPub, bPub, 1, 0, "not for you", f, ack), d);
         Mc::onFrame(d, 400000);
         ck("nor one to somebody else", s_texts == before);

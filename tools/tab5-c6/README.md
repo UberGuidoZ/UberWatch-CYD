@@ -80,7 +80,7 @@ the bench scripts. The P4 side (the app) is `[env:tab5]` in platformio.ini and
 - Write tool: `~/tab5-c6/ota54` (shadowlab's tool, built on IDF 5.4.2, with
   the two patches). Put the image at `firmware/network_adapter.bin`,
   `idf.py build`, write its three files to the P4 at 0x2000 / 0x8000 /
-  0x10000 (after `tools/flash_known.py COM15 --check`), read the console.
+  0x10000, read the console.
 - To start over from nothing: fetch `espressif/esp_hosted==2.12.13` with the
   component manager into any IDF project, copy its `slave/` folder, add the
   two settings from `slave_sdkconfig.defaults.esp32c6`, and hook in

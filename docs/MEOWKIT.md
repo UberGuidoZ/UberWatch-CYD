@@ -4,19 +4,10 @@ The retail MeowKit (MeowKit-S3, the Kickstarter unit): an ESP32-S3 handheld
 with a 320×240 IPS screen, capacitive touch, a joystick, two buttons, a
 speaker, an SD slot and a battery. It builds as `meowkit`.
 
-**Status: on the web flasher** from the release after v1.51.2 (BETA until v1.53.0). Runs on a
-retail unit: screen, touch, joystick, buttons, power button, SD card and
+**Status: build it yourself.** The original firmware runs on a retail unit: screen, touch, joystick, buttons, power button, SD card and
 detection all work. See [What works](#what-works).
 
 ## Build and install
-
-**From the web flasher:** pick **MeowKit-S3**, and when the browser lists two
-ports, pick the **CH340** one (USB-SERIAL CH340K). It resets the S3 into
-install mode by itself, no BOOT button: tested 2026-12-06 with SquachWatch
-running. If it does not answer from the maker's firmware, use the BOOT-button
-steps below and try again.
-
-**From source:**
 
 ```bash
 pio run -e meowkit -t upload --upload-port COMxx
@@ -30,16 +21,16 @@ firmware, put it in download mode first (the maker's steps): power it off,
 unplug it, hold the BOOT button through the hole on the back (a jumper wire
 fits), hold the power button for 1–2 s, let go of power and then BOOT, and
 plug the USB-C in. The screen stays dark, and a new COM port appears whose
-serial number is the board's MAC (not the CH340K's). Once SquachWatch is on it,
+serial number is the board's MAC (not the CH340K's). Once UberWatch is on it,
 uploads reset it into download mode by themselves.
 
 **The first boot cleans up after the maker's firmware.** An install only writes
-SquachWatch's own regions, and the maker's firmware keeps its settings in the
-same place SquachWatch does: its own config, the WiFi store (the network and
+UberWatch's own regions, and the maker's firmware keeps its settings in the
+same place UberWatch does: its own config, the WiFi store (the network and
 password it was given, in the clear) and radio calibration. On its first boot
-SquachWatch finds none of its own settings there, erases all of it once, along
+UberWatch finds none of its own settings there, erases all of it once, along
 with its black box and crash summary areas, and leaves a mark so it never does
-it again (`MeowKit::firstInstallClean()`). A board already running SquachWatch
+it again (`MeowKit::firstInstallClean()`). A board already running UberWatch
 keeps its settings. Tested 2026-11-29 by writing the maker's settings area
 back from a backup: 27 entries found and erased, a clean start.
 
@@ -154,7 +145,7 @@ and finger on the unit.
   library's own push included: lit and black (found 2026-11-29 by reading
   `GPIO_FUNC40_OUT_SEL` before and after, 0x67 then 0x66).
 - **Uploading.** The USB-C goes through a small hub with a CH340K on it as
-  well; the CH340K is not the way in, the S3's own USB is. From SquachWatch,
+  well; the CH340K is not the way in, the S3's own USB is. From UberWatch,
   esptool's USB reset reaches the bootloader by itself. Its RTS "hard reset"
   afterwards does not always start the app: if the board stays dark after an
   upload, `python -m esptool --chip esp32s3 --port COMxx --before no-reset
@@ -162,4 +153,4 @@ and finger on the unit.
 - **Serial monitors must open the port with DTR and RTS off**, or the
   console goes quiet.
 - The rest of the board (microphones, RTC, IMU, IR, NFC, the W25Q64) is not
-  used by SquachWatch.
+  used by UberWatch.

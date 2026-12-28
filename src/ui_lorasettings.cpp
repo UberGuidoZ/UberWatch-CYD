@@ -15,7 +15,7 @@
 #include "lora_channels.h"
 #include "settings.h"
 #include "theme.h"
-#include "squachy.h"
+#include "board_name.h"
 #include <Arduino.h>
 #include <string.h>
 #include <stdio.h>
@@ -264,7 +264,7 @@ void buildMain() {
 
     section("DETECTIONS");
     {
-        Row& r = add(DETECT, "SQUACHWATCH DETECTIONS");
+        Row& r = add(DETECT, "MY DETECTIONS");
         const uint8_t d = Settings::loraDetect();
         snprintf(r.value, sizeof r.value, "%s", Settings::loraDetectName());
         r.valCol = d == 0 ? Theme::GREEN : d == 1 ? Theme::AMBER : Theme::RED;
@@ -430,7 +430,7 @@ void drawEditLine(TFT_eSPI& t, const Row& r, int y) {
     small(t, x0 + 4, y + 5, p, Theme::WHITE, dim(Theme::WHITE, 22));
     char hint[48];
     switch (s_edit) {
-        case Edit::NAME:      snprintf(hint, sizeof hint, "ENTER SAVES. EMPTY = %s", Squachy::nickname() && *Squachy::nickname() ? "THE NICKNAME" : "SQUACHY"); break;
+        case Edit::NAME:      snprintf(hint, sizeof hint, "ENTER SAVES. EMPTY = %s", "THE BOARD NAME"); break;
         case Edit::SHORTNAME: snprintf(hint, sizeof hint, "UP TO 4. ENTER SAVES. EMPTY = DEFAULT"); break;
         case Edit::CUSTOM:    snprintf(hint, sizeof hint, "MHz, OR MHz BW SF CR. EMPTY = OFF"); break;
         case Edit::CH_NAME:   snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "#TAG OR A NAME, THEN ENTER" : "THE CHANNEL'S NAME, THEN ENTER"); break;
@@ -691,7 +691,7 @@ void uiLoraSettingsNextPreset() {
 }
 
 const char* uiLoraMyName() {
-    return Lora::MyName::longName(Settings::loraName(), Squachy::nickname());
+    return Lora::MyName::longName(Settings::loraName(), BoardName::get());
 }
 
 void uiLoraSettingsInit(TFT_eSPI& t, bool fresh) {

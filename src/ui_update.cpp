@@ -3,28 +3,20 @@
 #include "ota_core.h"
 #include "ota_ble.h"
 #include "ota_wifi.h"
-#include "ota_move.h"
+#include "updates.h"
+#include "brand.h"
 #include "theme.h"
 #include "privacy.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
 
-// This board's own flasher link, squachwatch.com/?board=<env>, as a QR code
-// made by tools/boards.py qr. The emulator has no SQW_ENV: it shows the link
-// for the board it is pretending to be.
-#if defined(SQW_ENV)
-#define SQW_QR_ENV SQW_ENV
-#elif defined(TDECK_PLUS)
-#define SQW_QR_ENV "tdeck-plus"
-#elif defined(TWATCH_S3)
-#define SQW_QR_ENV "twatch-s3"
-#else
-#define SQW_QR_ENV "cyd-fast"
-#endif
 #include "board_qr.h"
 
 namespace {
+
+const bool WIFI_ON = UW_UPDATES;
+#define BT_ON (UW_UPDATES && OtaBle::available())
 
 bool s_askSwitch = false;
 bool s_showQr    = false;
@@ -65,7 +57,7 @@ Geom geom(TFT_eSPI& t) {
     int above = g.squadY;
 #endif
     g.btY     = above;
-    if (OtaBle::available()) above -= btnH() + 8;
+    if (BT_ON) above -= btnH() + 8;
     g.wifiY   = above;
     g.mw = g.w; g.mh = btnH();
     g.wifiX = g.btX = g.squadX = g.goX = g.x;
@@ -76,11 +68,11 @@ Geom geom(TFT_eSPI& t) {
         int k = 0;
         auto put = [&](int& bx, int& by) { bx = 8 + (k % 2) * (g.mw + 6); by = 38 + (k / 2) * (g.mh + 5); k++; };
 #if !defined(STICKS3)
-        put(g.wifiX, g.wifiY);
+        if (WIFI_ON) put(g.wifiX, g.wifiY);
 #endif
-        if (OtaBle::available()) put(g.btX, g.btY);
+        if (BT_ON) put(g.btX, g.btY);
 #if SQUACH_MESH
-        put(g.squadX, g.squadY);
+        if (WIFI_ON) put(g.squadX, g.squadY);
 #endif
         if (OtaCore::otherVersion()) put(g.goX, g.goY);
     }
@@ -191,15 +183,26 @@ void drawMenu(TFT_eSPI& t) {
         pair(t, y, "RUNNING", OtaCore::runningVersion());
         y += lineH(t);
         pair(t, y, "KEPT TOO", other ? other : "nothing to go back to");
+        if (!UW_UPDATES) {
+            // What the buttons would have said, and whose it is.
+            const int two = t.textWidth(BRAND_CREDIT) > t.width() - 8;   // upright, the credit takes two lines
+            const int y0 = Theme::titleBarH() + 2 * lineH(t) + 20, y1 = (other ? g.goY : g.backY) - 8, room = y1 - y0 - lineH(t) * (3 + two) - 6;
+            const int f = room > 140 ? 140 : room;
+            if (f >= 32) Brand::figure(t, t.width() / 2, y0 + f / 2, f);
+            centred(t, y1 - (3 + two) * lineH(t), Theme::WHITE, BRAND_NAME ", " BRAND_OWNER " EDITION");
+            if (two) centred(t, y1 - 3 * lineH(t), Theme::WHITE, BRAND_CREDIT_A);
+            centred(t, y1 - 2 * lineH(t), Theme::WHITE, two ? BRAND_CREDIT_B : BRAND_CREDIT);
+            centred(t, y1 - lineH(t), Theme::VAPOR_PINK, "New versions go on over USB.");
+        }
     }
 
 #if !defined(STICKS3)   // the StickS3 has no way to type a WiFi password: Bluetooth only
-    Theme::drawPageButton(t, g.wifiX, g.wifiY, g.mw, g.mh, small ? "OVER WIFI" : "UPDATE OVER WIFI", false, 'w');
+    if (WIFI_ON) Theme::drawPageButton(t, g.wifiX, g.wifiY, g.mw, g.mh, small ? "OVER WIFI" : "UPDATE OVER WIFI", false, 'w');
 #endif
-    if (OtaBle::available())
+    if (BT_ON)
         Theme::drawPageButton(t, g.btX, g.btY, g.mw, g.mh, small ? "BLUETOOTH" : "UPDATE OVER BLUETOOTH", false, 'b');
 #if SQUACH_MESH
-    Theme::drawPageButton(t, g.squadX, g.squadY, g.mw, g.mh, small ? "THE SQUAD" : "UPDATE THE SQUAD", false, 's');
+    if (WIFI_ON) Theme::drawPageButton(t, g.squadX, g.squadY, g.mw, g.mh, small ? "UMESH" : "UPDATE UBERMESH", false, 's');
 #endif
     if (other) {
         char b[40];
@@ -209,7 +212,7 @@ void drawMenu(TFT_eSPI& t) {
     if (boardQr().n) {
         const Row r = bottomRow(t, 2);
         Theme::drawPageButton(t, r.x[0], r.y, r.w, btnH(), "BACK", false);
-        Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), "USB LINK", false);
+        Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), UW_UPDATES ? "USB LINK" : "WEB LINK", false);
     } else {
         backButton(t, "BACK");
     }
@@ -232,7 +235,7 @@ void drawQrPanel(TFT_eSPI& t) {
     if (sc < 1) sc = 1;
     const int side = (q.n + 2 * quiet) * sc;
     const int x0 = (w - side) / 2, y0 = top + (bottom - top - side) / 2;
-    centred(t, 4, Theme::VAPOR_PINK, "INSTALL OVER USB");
+    centred(t, 4, Theme::VAPOR_PINK, "SOURCE AND BUILDS");
     t.fillRect(x0, y0, side, side, 0xFFFF);
     const int rowBytes = (q.n + 7) / 8;
     for (int yy = 0; yy < q.n; yy++) {
@@ -243,7 +246,7 @@ void drawQrPanel(TFT_eSPI& t) {
     }
     const char* link = q.url;
     if (!strncmp(link, "https://", 8)) link += 8;
-    if (t.textWidth(link) > w - 8) link = strchr(link, '=') ? strchr(link, '=') + 1 : link;
+    if (t.textWidth(link) > w - 8 && strchr(link, '/')) link = strchr(link, '/') + 1;
     centred(t, h - 2 * lh - 4, Theme::WHITE, link);
     centred(t, h - lh - 2, Theme::CYAN, "TAP TO CLOSE");
 }
@@ -328,7 +331,7 @@ void drawBtWaiting(TFT_eSPI& t, bool connected) {
     y += lineH(t);
     label(t, y, Theme::WHITE, "open");
     t.setTextColor(Theme::CYAN, Theme::BG);
-    t.print(" squachwatch.com/update");
+    t.print(" " BRAND_SITE);
     y += lineH(t);
     label(t, y, Theme::WHITE, "press CONNECT and pick");
     y += lineH(t);
@@ -428,42 +431,9 @@ void drawPick(TFT_eSPI& t) {
     Theme::drawPageButton(t, r.x[r.n - 1], r.y, r.w, btnH(), "CANCEL", false);
 }
 
-// The WiFi move's warnings (ota_move.h). Before: what is about to happen and
-// the one moment not to pull the plug. During that moment: the whole screen.
-void drawMoveReady(TFT_eSPI& t) {
-    const Geom g = geom(t);
-    int y = 22;
-    label(t, y, Theme::VAPOR_PINK, "UPDATE + MORE ROOM");
-    y += lineH(t) + 6;
-    pair(t, y, "LATEST", OtaWifi::latestVersion());
-    y += lineH(t) + 6;
-    y = para(t, y, Theme::WHITE, OtaMove::downloadsAfter()
-        ? "This update moves the board to a roomier layout. About 3 minutes. Settings stay."
-        : "This update moves the board to a roomier layout. About a minute. Settings stay.");
-    y += 4;
-    y = para(t, y, Theme::RED, "KEEP IT PLUGGED IN. For a tenth of a second it rewrites its storage map. "
-                               "Losing power at that exact moment means a USB reinstall at squachwatch.com.");
-    Theme::drawPageButton(t, g.x, g.switchY, g.w, btnH(), "MOVE + UPDATE", false);
-    backButton(t, "CANCEL");
-}
 
-void drawMoveMap(TFT_eSPI& t) {
-    const int w = t.width(), h = t.height(), sz = w >= 480 ? 3 : 2;
-    t.fillScreen(Theme::RED);
-    t.setTextColor(Theme::WHITE, Theme::RED);
-    // centred by hand: 6 px a character at size 1, as everywhere else here
-    auto centre = [&](const char* s, int size, int y) {
-        t.setTextSize(size);
-        t.setCursor(w / 2 - (int)strlen(s) * 6 * size / 2, y);
-        t.print(s);
-    };
-    centre("DO NOT UNPLUG", sz + 1, h / 2 - 12 * (sz + 1));
-    centre("Rewriting the storage map", sz - 1 > 0 ? sz - 1 : 1, h / 2 + 12 * sz);
-    t.setTextSize(1);
-}
 
 void drawReady(TFT_eSPI& t) {
-    if (OtaWifi::moving()) { drawMoveReady(t); return; }
     const Geom g = geom(t);
     const bool same = OtaWifi::upToDate();
     int y = 22;
@@ -473,11 +443,6 @@ void drawReady(TFT_eSPI& t) {
     y += lineH(t);
     pair(t, y, "RUNNING", OtaCore::runningVersion());
     y += lineH(t);
-    // What the art packs did on the way here (art_packs.h), on boards that have them.
-    if (OtaWifi::packsNote()[0]) {
-        pair(t, y, "ART PACKS", OtaWifi::packsNote());
-        y += lineH(t);
-    }
     y += 6;
     para(t, y, Theme::W95_SHADOW, "Bluetooth and detection stay off until the board restarts.");
     char b[40];
@@ -508,33 +473,19 @@ void drawWifi(TFT_eSPI& t) {
             label(t, 24, Theme::AMBER, "CHECKING FOR UPDATES...");
             backButton(t, "CANCEL");
             break;
-        case OtaWifi::State::PACKS:
-            if (!OtaWifi::bytesExpected()) {
-                label(t, 24, Theme::AMBER, "CHECKING ART PACKS...");
-                backButton(t, "CANCEL");
-            } else {
-                char b[40];
-                snprintf(b, sizeof b, "GETTING %.24s", OtaWifi::packsName());
-                drawProgress(t, b, OtaWifi::bytesReceived(), OtaWifi::bytesExpected(),
-                             OtaWifi::percent(), "Art for the SD card. Nothing on the board changes until it is all in.");
-            }
-            break;
         case OtaWifi::State::READY:
             drawReady(t);
             break;
         case OtaWifi::State::DOWNLOADING:
-            drawProgress(t, OtaWifi::moving() ? "DOWNLOADING THE UPDATER" : "DOWNLOADING UPDATE",
+            drawProgress(t, "DOWNLOADING UPDATE",
                          OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent(),
-                         OtaWifi::refreshing() ? "The updater first, once. SquachWatch itself is not touched."
-                         : OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
+                         OtaWifi::refreshing() ? "The updater first, once. UberWatch itself is not touched."
                                              : "Keep it plugged in and near your WiFi. Alerts pause until it restarts.");
             break;
         case OtaWifi::State::VERIFYING:
-            if (OtaMove::phase() == OtaMove::Phase::MAP) drawMoveMap(t);
-            else drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false);
+            drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false);
             break;
-        case OtaWifi::State::DONE:      drawFinishing(t, OtaWifi::moving() ? "MOVED. RESTARTING..."
-                                                      : OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
+        case OtaWifi::State::DONE:      drawFinishing(t, OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
                                                       Theme::CYAN, true); break;
         case OtaWifi::State::FAILED:    drawFailed(t, OtaWifi::failureText(), OtaWifi::canTryAgain()); break;
         default: break;
@@ -577,10 +528,10 @@ static void tickBody(TFT_eSPI& t, uint32_t now, bool full) {
     // The scene is for the menu alone: once a radio is up for the download,
     // every byte and every frame belongs to that.
     if (OtaWifi::state() == OtaWifi::State::OFF && OtaBle::state() == OtaBle::State::OFF && !OtaCore::restartPending() && !s_showQr)
-        Theme::pageBackdrop(t, now);
+        Theme::pageGround(t);
     else t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
-    Theme::drawTitleBar(t, ">> UPDATE FIRMWARE <<");
-    Theme::titleStrip(t, "UPDATE FIRMWARE");
+    Theme::drawTitleBar(t, ">> FIRMWARE <<");
+    Theme::titleStrip(t, "FIRMWARE");
     Theme::bodyFontOn(t);   // the title bar leaves the system font behind
     t.setTextWrap(false);
 
@@ -640,7 +591,6 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
             case OtaWifi::State::SCANNING:
             case OtaWifi::State::CONNECTING:
             case OtaWifi::State::CHECKING:
-            case OtaWifi::State::PACKS:
             case OtaWifi::State::DOWNLOADING:
                 return onBack ? UpdateHit::CANCEL : UpdateHit::NONE;
             default:
@@ -658,11 +608,11 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
                 return UpdateHit::NONE;
             }
 #if !defined(STICKS3)
-            if (in(x, y, g.wifiX, g.wifiY, g.mw, g.mh)) return UpdateHit::WIFI_START;
+            if (WIFI_ON && in(x, y, g.wifiX, g.wifiY, g.mw, g.mh)) return UpdateHit::WIFI_START;
 #endif
-            if (OtaBle::available() && in(x, y, g.btX, g.btY, g.mw, g.mh)) return UpdateHit::BT_START;
+            if (BT_ON && in(x, y, g.btX, g.btY, g.mw, g.mh)) return UpdateHit::BT_START;
 #if SQUACH_MESH
-            if (in(x, y, g.squadX, g.squadY, g.mw, g.mh)) return UpdateHit::SQUAD_START;
+            if (WIFI_ON && in(x, y, g.squadX, g.squadY, g.mw, g.mh)) return UpdateHit::SQUAD_START;
 #endif
             if (OtaCore::otherVersion() && in(x, y, g.goX, g.goY, g.mw, g.mh)) return UpdateHit::SWITCH;
             if (boardQr().n) {

@@ -69,4 +69,29 @@ const char* trendWord(int way, bool brief) {
     return brief ? "STEADY" : "HOLDING STEADY";
 }
 
+const char* columnName(DetectionType t) {
+    switch (t) {
+        case DetectionType::FLOCK: return "FLOCK";
+        case DetectionType::AXON: return "AXON";
+        case DetectionType::META: return "GLASS";
+        case DetectionType::SKIMMER: return "SKIM";
+        case DetectionType::RAVEN: return "RAVEN";
+        case DetectionType::AIRTAG: return "TAG";
+        case DetectionType::DRONE: return "DRONE";
+        case DetectionType::ALPR: return "ALPR";
+        case DetectionType::CAMERA: return "CAM";
+        case DetectionType::SAMSUNG_TAG: return "STAG";
+        case DetectionType::GOOGLE_TAG: return "GTAG";
+        case DetectionType::TILE: return "TILE";
+        case DetectionType::RING: return "RING";
+        case DetectionType::DEAUTH: return "DEAUTH";
+        case DetectionType::EVILTWIN: return "TWIN";
+        case DetectionType::IBEACON: return "BEACON";
+        case DetectionType::HACKER: return "HACK";
+        case DetectionType::LORAWAN: return "LWAN";
+        case DetectionType::LISTENER: return "MIC";
+        case DetectionType::MINE: return "MINE";
+        default: return "?";
+    }
+}
 }  // namespace Plain

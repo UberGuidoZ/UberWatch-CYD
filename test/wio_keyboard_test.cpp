@@ -12,7 +12,7 @@ void bodyFontOn(TFT_eSPI&) {}
 void bodyFontOff(TFT_eSPI&) {}
 void drawSteelPanel(TFT_eSPI&, int, int, int, int, bool) {}
 void drawSteelKey(TFT_eSPI&, int, int, int, int, bool) {}
-void drawWin95Button(TFT_eSPI&, int, int, int, int, const char*, bool, bool) {}
+void drawButton(TFT_eSPI&, int, int, int, int, const char*, bool, uint8_t) {}
 }
 namespace Settings { bool privacyMode() { return false; } }
 

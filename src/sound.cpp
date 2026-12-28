@@ -41,7 +41,6 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
-#include "film_sound.h"
 #include "sound_kit.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
@@ -65,6 +64,15 @@ namespace Sound {
 // The NM-CYD-C5: an SC8002B amp straight on one pin (GPIO26), always awake,
 // into the board's SPEAK socket. No codec and no clocks: the chip turns the
 // samples into a fast stream of ones and zeros and the amp hears the average.
+static const int PIN_AMP = -1;
+#define SOUND_NO_CODEC 1
+#elif defined(SQW_DAC_SPEAKER)
+// The ESP32-2432S032C: the ESP32's own 8-bit DAC on GPIO26, into an FM8002A /
+// PAM8002A amp that is always awake, into the 2-pin SPEAK socket. Only GPIO26:
+// the other DAC pin, 25, is the touch chip's reset on this board.
+#if SQW_DAC_SPEAKER != 26
+#error the left channel of the built-in DAC is GPIO26
+#endif
 static const int PIN_AMP = -1;
 #define SOUND_NO_CODEC 1
 #elif defined(FREENOVE_S3_35)
@@ -127,7 +135,11 @@ static const int PIN_AMP = 1;
 #endif
 static const uint8_t    CODEC   = 0x18;
 static const i2s_port_t PORT    = I2S_NUM_0;
+#if defined(SQW_DAC_SPEAKER)
+static const int        CHUNK   = 128;        // no PSRAM and little RAM: 8 ms
+#else
 static const int        CHUNK   = 256;        // frames per write, 16 ms
+#endif
 
 static bool          s_ok      = false;
 static bool          s_ampLow  = true;        // the amp plays with the pin LOW
@@ -283,6 +295,7 @@ static void playTicks() {
     ledcWrite(PIN_PWM, 0);
     amp(false);
 }
+static inline bool wakeUp() { return true; }
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
@@ -320,7 +333,7 @@ void begin() {
     );
 }
 void ticking(uint16_t everyMs, uint16_t hz) {
-    if (!s_ok) return;
+    if (!s_ok || (everyMs && !wakeUp())) return;
     const bool start = everyMs && !s_tickEvery;
     s_tickHz    = hz;
     s_tickEvery = everyMs;
@@ -550,7 +563,45 @@ static bool pdmBegin() {
     return i2s_channel_init_pdm_tx_mode(s_tx, &pc) == ESP_OK;
 }
 #endif
+#if defined(SQW_DAC_SPEAKER)
+// The DAC takes the top eight bits, counted from 0 V. As on the bare pin above,
+// it rests at 0 V and climbs to the middle before a sound and back down after,
+// because the jump is a loud pop in an amp that never sleeps.
+static int16_t climb(int i) { const int k = 1024 - i; return (int16_t)-((32767LL * k * k * (3072 - 2 * k)) >> 30); }   // 0..1024: low to the middle
+static void dacWriteFrames(const int16_t* one, int frames) {     // one sample a frame, around zero
+    uint16_t b[CHUNK * 2];
+    for (int i = 0; i < frames; i++) b[i * 2] = b[i * 2 + 1] = (uint16_t)((int32_t)one[i] + 32768);
+    size_t done = 0;
+    i2s_write(PORT, b, (size_t)frames * 4, &done, portMAX_DELAY);
+}
+static void dacStart() {
+    int16_t b[CHUNK];
+    i2s_zero_dma_buffer(PORT);
+    i2s_start(PORT);
+    for (int at = 0; at < 1024; at += CHUNK) {
+        for (int i = 0; i < CHUNK; i++) b[i] = climb(at + i);
+        dacWriteFrames(b, CHUNK);
+    }
+}
+static void dacStop() {
+    int16_t b[CHUNK];
+    for (int at = 0; at < 1024 + CHUNK * 5; at += CHUNK) {       // down, then low until every buffer is
+        for (int i = 0; i < CHUNK; i++) b[i] = at < 1024 ? climb(1024 - at - i) : -32768;
+        dacWriteFrames(b, CHUNK);
+    }
+    i2s_stop(PORT);
+}
+#define i2s_start(port) dacStart()
+#define i2s_stop(port)  dacStop()
+#define i2s_zero_dma_buffer(port) ((void)0)
+#endif
 static void writeFrames(int16_t* buf, int frames) {
+#if defined(SQW_DAC_SPEAKER)
+    int16_t one[CHUNK];
+    for (int i = 0; i < frames; i++) one[i] = buf[i * 2];
+    dacWriteFrames(one, frames);
+    return;
+#endif
     size_t done = 0;
     i2s_write(PORT, buf, (size_t)frames * 4, &done, portMAX_DELAY);
 }
@@ -566,11 +617,20 @@ static void* bigAlloc(size_t bytes) {
     return p ? p : malloc(bytes);
 }
 
-#if defined(CARDPUTER_ADV)
+#if defined(CARDPUTER_ADV) || defined(SQW_DAC_SPEAKER)
 // Made as they play: no whole-sound buffer (no PSRAM here). Each part is on
 // its own: a TONE as written, a VOICE as a triangle through the same pitches,
 // a BELL or a plucked string as a ringing sine, AIR as noise through a simple
 // resonance. The echo is left out. Parts that overlap are added.
+#if defined(SQW_DAC_SPEAKER)
+static volatile bool s_cut = false;       // a newer sample is waiting: this one makes way
+// LATE NIGHT, TOONS and CONTROL ROOM are strings, bells and hiss, which the
+// stand-ins below spoil: those three are made properly (SoundKit::Stream). The
+// other sets sound right as they are, on the speaker, and are left alone.
+static bool wantsStream(const Recipe* r) {
+    return r >= &SoundKit::recipe(SoundKit::SET_NIGHT, 0) && r <= &SoundKit::recipe(SoundKit::SET_CONTROL, SoundKit::EV_COUNT - 1);
+}
+#endif
 static void playNow(uint8_t id) {
     using namespace SoundKit;
     static const float TAU_F = 6.2831853f;
@@ -588,9 +648,15 @@ static void playNow(uint8_t id) {
         len[i] = snd.p[i].ms * (int)RATE / 1000;
     }
     const int total = (t + 30) * (int)RATE / 1000;
-    const float pct = (float)Settings::soundVolume() / 100.0f;
-    const float vol = pct * pct * 32000.0f, g = snd.gain > 0 ? snd.gain : 1.0f;
+    float pct = (float)Settings::soundVolume() / 100.0f;
+    float vol = pct * pct * 32000.0f;
+    const float g = snd.gain > 0 ? snd.gain : 1.0f;
     int16_t buf[CHUNK * 2];
+#if defined(SQW_DAC_SPEAKER)
+    s_cut = false;
+    SoundKit::Stream made;
+    const bool stream = wantsStream(sp) && made.begin(snd, mul, malloc);
+#endif
 
     i2s_start(PORT);
     silence(buf, 24);
@@ -598,6 +664,16 @@ static void playNow(uint8_t id) {
     silence(buf, 16);
     for (int s = 0; s < total; ) {
         const int n = (total - s) < CHUNK ? (total - s) : CHUNK;
+#if defined(SQW_DAC_SPEAKER)
+        pct = (float)Settings::soundVolume() / 100.0f; vol = pct * pct * 32000.0f;      // the slider is heard as it moves
+        const bool last = s_cut;
+        if (stream) {
+            float mix[CHUNK];
+            made.block(mix, CHUNK);
+            for (int k = 0; k < n; k++) buf[k * 2] = buf[k * 2 + 1] = (int16_t)(soft(mix[k]) * vol);
+            s += n;
+        } else
+#endif
         for (int k = 0; k < n; k++, s++) {
             float v = 0;
             for (uint8_t i = 0; i < parts; i++) {
@@ -643,8 +719,17 @@ static void playNow(uint8_t id) {
             const int16_t q = (int16_t)(soft(v) * vol);
             buf[k * 2] = q; buf[k * 2 + 1] = q;
         }
+#if defined(SQW_DAC_SPEAKER)
+        if (last) for (int k = 0; k < n; k++) buf[k * 2] = (int16_t)(buf[k * 2] * (n - k) / n);
+#endif
         writeFrames(buf, n);
+#if defined(SQW_DAC_SPEAKER)
+        if (last) break;
+#endif
     }
+#if defined(SQW_DAC_SPEAKER)
+    made.end(free);
+#endif
     silence(buf, 16);
     amp(false);
     silence(buf, 24);
@@ -702,45 +787,6 @@ static void playNow(uint8_t id) {
     i2s_stop(PORT);
 }
 
-#if SQW_FILM_SOUND
-// A film's soundtrack, for as long as the film asks for it. The board's own
-// sounds play over it, and it steps back for them.
-static void playFilm() {
-    int16_t buf[CHUNK * 2], film[CHUNK];
-    float* fx = nullptr; int fxN = 0, fxAt = 0; float fxG = 1.0f, level = 0.0f;
-    i2s_start(PORT);
-    silence(buf, 24);
-    amp(true);
-    silence(buf, 16);
-    FilmSound::started();
-    while (FilmSound::wanted()) {
-        const int got = FilmSound::pull(film, CHUNK);
-        if (got < CHUNK) memset(film + got, 0, (size_t)(CHUNK - got) * sizeof(int16_t));
-        uint8_t id;
-        if (!fx && xQueueReceive(s_q, &id, 0) == pdTRUE && id != WAKE) { fx = renderSound(id, fxN, fxG); fxAt = 0; }
-        // Two volumes: the film's own, and the board's for its sounds over it.
-        const float pct = (float)Settings::showVolume() / 100.0f, vol = pct * pct;
-        const float own = (float)Settings::soundVolume() / 100.0f;
-        const float to = fx ? 0.3f : 1.0f;
-        for (int i = 0; i < CHUNK; i++) {
-            level += (to - level) * 0.002f;                 // about 30 ms to step back, or up
-            float v = film[i] / 32768.0f * level * vol;
-            if (fx) { v += SoundKit::soft(fx[fxAt] * fxG) * own * own; if (++fxAt >= fxN) { free(fx); fx = nullptr; } }
-            const int16_t s = (int16_t)(SoundKit::soft(v) * 32000.0f);
-            buf[i * 2] = s; buf[i * 2 + 1] = s;
-        }
-        writeFrames(buf, CHUNK);
-        FilmSound::wrote(got);
-    }
-    free(fx);
-    silence(buf, 16);
-    amp(false);
-    silence(buf, 24);
-    i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
-    FilmSound::stopped();
-}
-#endif
 
 #endif
 
@@ -787,13 +833,52 @@ static void soundTask(void*) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
         if (id != WAKE) playNow(id);
         if (s_tickEvery) playTicks();
-#if SQW_FILM_SOUND
-        if (FilmSound::wanted()) playFilm();                // woken for it (0xFF), or a sound got in first
-#endif
     }
 }
 
 // ---- the API ---------------------------------------------------------------
+#if defined(SQW_DAC_SPEAKER)
+#undef i2s_start
+#undef i2s_stop
+#undef i2s_zero_dma_buffer
+// The driver and its task take about 8 KB, which this board would rather keep
+// for the radios: they are made at start-up with SOUND on, and otherwise for
+// the first sound anybody asks for. False:
+// no memory just now, and the next sound tries again.
+static bool wakeUp() {
+    if (s_task) return true;
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 20000) { Serial.println("[sound] too little memory for a sound"); return false; }
+    static bool driver = false;
+    if (!driver) {
+        i2s_config_t cfg = {};
+        cfg.mode                 = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_DAC_BUILT_IN);
+        cfg.sample_rate          = RATE;
+        cfg.bits_per_sample      = I2S_BITS_PER_SAMPLE_16BIT;
+        cfg.channel_format       = I2S_CHANNEL_FMT_RIGHT_LEFT;
+        cfg.communication_format = I2S_COMM_FORMAT_STAND_MSB;
+        cfg.intr_alloc_flags     = ESP_INTR_FLAG_LEVEL1;
+        cfg.dma_buf_count        = 4;
+        cfg.dma_buf_len          = CHUNK;
+        cfg.tx_desc_auto_clear   = true;                     // starved, it falls to 0 V: where it rests
+        if (i2s_driver_install(PORT, &cfg, 0, nullptr) != ESP_OK) { Serial.println("[sound] I2S driver refused"); return false; }
+        i2s_zero_dma_buffer(PORT);
+        // Not i2s_set_pin(nullptr): that takes GPIO25 as well.
+        if (i2s_set_dac_mode(I2S_DAC_CHANNEL_LEFT_EN) != ESP_OK) { i2s_driver_uninstall(PORT); Serial.println("[sound] DAC refused"); return false; }
+        i2s_stop(PORT);
+        driver = true;
+    }
+    if (xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, 1) != pdPASS) { s_task = nullptr; Serial.println("[sound] no memory for the task"); return false; }
+    Serial.printf("[sound] speaker awake on GPIO%d, %u bytes free\n", SQW_DAC_SPEAKER, (unsigned)ESP.getFreeHeap());
+    return true;
+}
+void begin() {
+    s_q  = xQueueCreate(4, sizeof(uint8_t));
+    s_ok = s_q != nullptr;
+    if (s_ok && Settings::soundMode()) wakeUp();              // while the heap is still in one piece
+    Serial.println(s_ok ? "[sound] speaker socket on GPIO26 (Settings > ALERTS > SOUND)" : "[sound] no memory for the speaker");
+}
+#else
+static inline bool wakeUp() { return true; }
 void begin() {
     if (PIN_AMP >= 0) pinMode(PIN_AMP, OUTPUT);
     amp(false);
@@ -865,6 +950,7 @@ void begin() {
 #endif
 }
 #endif  // defined(SQW_PDM_SPEAKER)
+#endif  // defined(SQW_DAC_SPEAKER)
 
 
 void ticking(uint16_t everyMs, uint16_t hz) {
@@ -898,7 +984,7 @@ static bool mayNow(bool alert, bool evenAtNight) {
     if (!s_ok || mode == 0 || (!alert && mode < 2) || s_hush) return false;
     return evenAtNight || !Clock::night();
 }
-static void ask(uint8_t b) { if (s_ok) xQueueSend(s_q, &b, 0); }   // a full queue drops the sound, not the frame
+static void ask(uint8_t b) { if (s_ok && wakeUp()) xQueueSend(s_q, &b, 0); }   // a full queue drops the sound, not the frame
 void play(Id id, bool sample) {
     if (id >= Id::COUNT) return;
     const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY || id == Id::HEADS_UP;
@@ -911,11 +997,11 @@ void newDevice(uint8_t type, bool mustHear) {
     if (Settings::soundPick(ev) == SoundKit::PICK_OFF || !mayNow(true, false)) return;
     if (SoundKit::mayPlay(gate, Settings::soundOften(), ev, mustHear, millis())) ask((uint8_t)(EVENT + ev));
 }
-void sampleEvent(uint8_t ev) { if (ev < SoundKit::EV_COUNT) ask((uint8_t)(EVENT + ev)); }
-#if SQW_FILM_SOUND
-// Its own switch: the show can have sound with the board's own sounds OFF.
-bool showMay() { return s_ok && Settings::bumperSound() && !s_hush && !Clock::night(); }
-void filmWake() { ask(WAKE); }
+void sampleEvent(uint8_t ev) {
+#if defined(SQW_DAC_SPEAKER)
+    if (s_ok) { xQueueReset(s_q); s_cut = true; }        // the newest press is the one to hear
 #endif
+    if (ev < SoundKit::EV_COUNT) ask((uint8_t)(EVENT + ev));
+}
 }  // namespace Sound
 #endif  // SQW_SPEAKER

@@ -15,7 +15,7 @@ the blit, the touch, the radio's pins and the console.
 | Flash / PSRAM | 16 MB / 32 MB | 16 MB / 32 MB |
 | USB | the P4's USB-serial-JTAG | **CH340** on UART0 (GPIO 37/38) |
 
-**Status: BETA, build it yourself.** Not on the web flasher. Brought up on one
+**Status: BETA, build it yourself.** Brought up on one
 V1.2 board (2026-12-08): the whole UI, touch, WiFi detection, Bluetooth
 detection and HUMAN SENSING work.
 
@@ -28,8 +28,8 @@ detection and HUMAN SENSING work.
 | WiFi detection | Works, through the C6 (the Tab5's sniff extension, unchanged) |
 | Bluetooth detection | Works, through the C6 |
 | Radio update | The C6 takes our firmware over the same ESP-Hosted OTA the Tab5 uses (written and checked on the bench with `crowpanel-p4-c6write`); the in-app RADIO UPDATE screen is the same code but has not been run on this board yet |
-| HUMAN SENSING | Works, on the C6, the Tab5's pages as they are. Joined a saved network and pinged the router 50 times a second with none lost; with no network saved it parks on the loudest channel and listens. All four pages (SENSING, SCOPE, SNEAK, VITALS) draw and fit; VITALS locks a chest signal and records, but a full breathing read (a still minute) has not been done yet |
-| SquachMesh | Built in, not checked yet |
+| HUMAN SENSING | Works, on the C6, the Tab5's pages as they are. Joined a saved network and pinged the router 50 times a second with none lost; with no network saved it parks on the loudest channel and listens. All three pages (SENSING, SCOPE, VITALS) draw and fit; VITALS locks a chest signal and records, but a full breathing read (a still minute) has not been done yet |
+| UberMesh | Built in, not checked yet |
 | Monster C5 | Off. The Tab5 looks for one on its M5-Bus UART (GPIO 37/38); on this board those pins are the console |
 | SD card, speaker, LoRa header | Not driven |
 | Updates over WiFi or Bluetooth | Not yet, as on the Tab5 |

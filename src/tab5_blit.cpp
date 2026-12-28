@@ -104,9 +104,7 @@ void begin() {
         // word wants the plain value.
         const uint16_t wire = FramePush::rgb332Wire((uint8_t)i);
         uint16_t c = (uint16_t)((wire >> 8) | (wire << 8));
-#if SQW_SERIOUS
         c = Serious::look(c);        // night red and daylight, in SERIOUS MODE
-#endif
         s_lut[i] = c;
     }
     s_lutReady = true;

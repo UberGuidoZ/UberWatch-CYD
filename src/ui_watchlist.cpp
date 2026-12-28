@@ -17,7 +17,7 @@ int  s_first = 0;       // the top row on screen
 bool s_when  = false;   // the three switches, for s_pick
 
 int watched() { return WatchList::count(); }
-int rowsAll() { return watched() + (Settings::serious() ? 0 : Regulars::count()); }
+int rowsAll() { return watched() + Regulars::count(); }
 
 struct Rect { int x, y, w, h; };
 // btnY is the top of the buttons, two rows of them on a panel under 200 wide.

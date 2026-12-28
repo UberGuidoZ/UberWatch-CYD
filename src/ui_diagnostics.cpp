@@ -252,17 +252,15 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
                      (unsigned long)((info.pushUs % 1000) / 100));
         // FRAME above is this screen, which has no backdrop. LAST is the
         // screen you came from -- its whole frame, which is the frame rate
-        // you actually saw there -- and the part of it its background took.
+        // you actually saw there.
         if (info.lastScreenName && info.lastScreenUs) {
             const uint32_t lus = info.lastScreenUs;
-            y = drawLine(t, y, Theme::AMBER, "LAST:", "%s %lu.%lu ms (%lu fps), bg %lu.%lu",
+            y = drawLine(t, y, Theme::AMBER, "LAST:", "%s %lu.%lu ms (%lu fps)",
                          info.lastScreenName,
                          (unsigned long)(lus / 1000), (unsigned long)((lus % 1000) / 100),
-                         (unsigned long)(1000000UL / lus),
-                         (unsigned long)(info.bgUs / 1000), (unsigned long)((info.bgUs % 1000) / 100));
+                         (unsigned long)(1000000UL / lus));
         } else {
-            y = drawLine(t, y, Theme::AMBER, "LAST:", "no screen timed yet, bg %lu.%lu",
-                         (unsigned long)(info.bgUs / 1000), (unsigned long)((info.bgUs % 1000) / 100));
+            y = drawLine(t, y, Theme::AMBER, "LAST:", "no screen timed yet");
         }
     }
     y += 4;

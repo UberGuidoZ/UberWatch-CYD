@@ -88,7 +88,7 @@ static const Part LAND_YETI[]  = {
 #define BLIPS { SND(NEW_DEVICE), 0, 0, 0, 0, "THREE BLIPS" }
 static const Recipe CLASSIC[EV_COUNT] = {
     BLIPS, BLIPS, BLIPS, BLIPS, BLIPS, BLIPS,
-    { SND(WATCH_HIT), 190, 0.38f, 0.45f, 0.75f, "BIGFOOT WHOOPS" }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f, "ONE WHOOP" },
+    { SND(WATCH_HIT), 190, 0.38f, 0.45f, 0.75f, "RISING WHOOPS" }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f, "ONE WHOOP" },
     { SND(LOW_BATT), 0, 0, 0, 0, "WINDING DOWN" }, { SND(MESSAGE), 0, 0, 0, 0, "GLASS CHIMES" },
     { SND(VISITOR), 70, 0.2f, 0.25f, 0, "TWO KNOCKS" }, { SND(THROW), 0, 0, 0, 0, "RISING SLIDE" }, { SND(LAND), 0, 0, 0, 0, "SPLAT" },
     { SND(PLUG_IN), 90, 0.3f, 0.35f, 0, "WARM SWOOP" }, { SND(UNPLUG), 90, 0.3f, 0.35f, 0, "WARM FALL" },
@@ -111,7 +111,7 @@ const Recipe& extra(uint8_t x) { return EXTRAS[x < X_COUNT ? x : 0]; }
 const char* soundName(uint8_t set, uint8_t ev) { return set == PICK_OFF ? "SILENT" : recipe(set, ev).name; }
 
 const char* setName(uint8_t set) {
-    static const char* const N[SET_COUNT] = { "SQUACHY TALKS", "DEEP WOODS", "LATE NIGHT", "TOONS", "CONTROL ROOM", "CLASSIC" };
+    static const char* const N[SET_COUNT] = { "CHATTER", "DEEP WOODS", "LATE NIGHT", "TOONS", "CONTROL ROOM", "CLASSIC" };
     return set < SET_COUNT ? N[set] : "SILENT";
 }
 
@@ -330,6 +330,102 @@ int layOut(const Recipe& s, int* start) {
         if (start[i] + st.ms + st.gap > t) t = start[i] + st.ms + st.gap;
     }
     return t;
+}
+
+// ---- a block at a time -----------------------------------------------------
+// sin(2 pi x) for any x, with no library call: good to a ten-thousandth.
+static inline float sinTurn(float x) {
+    x -= (float)(int)x;                               // -1..1
+    if (x > 0.5f) x -= 1; else if (x < -0.5f) x += 1;
+    if (x > 0.25f) x = 0.5f - x; else if (x < -0.25f) x = -0.5f - x;
+    const float q = x * x;
+    return x * (6.2831853f - q * (41.341702f - q * (81.605249f - q * 76.705860f)));
+}
+bool Stream::begin(const Recipe& s, float mul, void* (*alloc)(size_t)) {
+    const uint8_t parts = s.n < PARTS_MAX ? s.n : PARTS_MAX;
+    int start[PARTS_MAX], room = 0;
+    total = (layOut(s, start) + 30) * (int)RATE / 1000;
+    gain_ = s.gain > 0 ? s.gain : 1.0f; pos_ = nv_ = 0;
+    v_ = (Voice*)alloc(sizeof(Voice) * parts * 2);     // a KALIMBA is two of them
+    if (!v_) return false;
+    memset(v_, 0, sizeof(Voice) * parts * 2);
+    auto add = [&](const Part& st, int at) -> Voice& { Voice& v = v_[nv_++]; v.st = st; v.at = at; v.seed = 4242; v.len = st.ms * (int)RATE / 1000; return v; };
+    for (uint8_t i = 0; i < parts; i++) {
+        Part st = s.p[i];
+        const int at = start[i] * (int)RATE / 1000;
+        if (at < 0 || !st.ms || !st.lv) continue;
+        if (mul != 1.0f && st.kind != AIR && st.kind != NOISE) for (uint16_t& p : st.p) p = (uint16_t)(p * mul + 0.5f);
+        Voice& v = add(st, at);
+        if (st.kind == PLUCK || st.kind == KALIMBA) {
+            int L = (int)((float)RATE / st.p[0] + 0.5f);
+            v.L = (int16_t)(L < 2 ? 2 : L > 256 ? 256 : L); room += v.L;
+        }
+        if (st.kind == KALIMBA) add({ BELL, 0, 0, 0, 300, 0, 2, 0, (uint8_t)(st.lv * 35 / 100), { (uint16_t)(st.p[0] * 2) }, {}, { 1, 0.4f, 110 } }, at);
+    }
+    if (!room) return true;
+    pool_ = (float*)alloc(sizeof(float) * room);
+    if (!pool_) return false;
+    float* at = pool_;
+    for (int k = 0; k < nv_; k++) if (v_[k].L) {
+        Rng r = { 99 }; float lp = 0; Voice& v = v_[k];
+        v.ring = at; at += v.L;
+        for (int i = 0; i < v.L; i++) { lp += v.st.k[1] * (r.next() - lp); v.ring[i] = lp; }
+    }
+    return true;
+}
+void Stream::end(void (*release)(void*)) { if (v_) release(v_); if (pool_) release(pool_); v_ = nullptr; pool_ = nullptr; nv_ = 0; }
+
+void Stream::block(float* out, int n) {
+    // Pitch, loudness and brightness are worked out every STEP samples, a
+    // millisecond, and glide in between.
+    constexpr int STEP = 16; constexpr float IN = 1.0f / STEP, SR = 1.0f / (float)RATE;
+    memset(out, 0, sizeof(float) * n);
+    for (int k = 0; k < nv_; k++) {
+        Voice& v = v_[k]; const Part& st = v.st; const int N = v.len; const float lv = st.lv / 100.0f;
+        int o = v.at > pos_ ? v.at - pos_ : 0, j = pos_ + o - v.at;
+        const bool str = st.kind == PLUCK || st.kind == KALIMBA, bell = st.kind == BELL, air = st.kind == AIR || st.kind == NOISE;
+        auto env   = [&](int at) { return at >= N ? 0.0f : str ? envLin(st, at, N) : envelope(st, at, N); };
+        auto pitch = [&](int at) {
+            float f = bell ? (float)st.p[0] : air && !st.p[0] ? 900.0f : along(st.p, (float)(at < N ? at : N) / N);
+            const float tt = at * SR;
+            if (st.kind == VOICE) { if (st.k[3] > 0) f *= 1 + st.k[3] * sinTurn(6 * tt); }
+            else if (st.kind == TONE && st.k[0] > 0) f *= 1 + st.k[0] * sinTurn(st.k[1] * tt) * (st.k[2] > 0 ? expf(-tt * 1000 / st.k[2]) : 1);
+            return f;
+        };
+        auto flut  = [&](int at) { const float hz = st.kind == TONE ? st.k[3] : st.kind == AIR ? st.k[1] : 0; return hz > 0 ? 0.5f + 0.5f * sinTurn(hz * at * SR) : 1.0f; };
+        auto brite = [&](int at) { return bell ? st.k[1] * 0.15915494f * expf(-(at * SR) / (st.k[2] / 1000.0f * (st.k[3] > 0 ? st.k[3] : 0.5f))) : 0.0f; };
+        const float iq = st.k[0] > 0 ? 1.0f / st.k[0] : 1.0f;
+        for (; o < n && j < N; o++, j++) {
+            if (!(j & (STEP - 1))) {
+                if (!j) { v.f = str ? 0 : pitch(0) * SR; v.e = env(0); v.m = flut(0); v.ix = brite(0); }
+                const int t = j + STEP;
+                if (!str) v.df = (pitch(t) * SR - v.f) * IN;
+                v.de = (env(t) - v.e) * IN; v.dm = (flut(t) - v.m) * IN; if (bell) v.dix = (brite(t) - v.ix) * IN;
+            }
+            float x;
+            if (str) {
+                const int q = v.i, r = q + 1 == v.L ? 0 : q + 1;
+                x = v.ring[q] * 1.1f; v.ring[q] = st.k[0] * 0.5f * (v.ring[q] + v.ring[r]); v.i = (int16_t)r;
+            } else if (bell) {
+                x = sinTurn(v.ph + v.ix * sinTurn(v.ph2)) * 0.55f; v.ix += v.dix;
+                v.ph2 += v.f * st.k[0]; v.ph2 -= (float)(int)v.ph2;
+            } else if (air) {
+                if (!(j & (STEP - 1))) { const float fc = v.f * (float)RATE; bpSet(v.c, fc, fc * iq); }
+                v.seed = v.seed * 1664525u + 1013904223u;
+                x = bpRun(v.c, v.z, (float)(v.seed >> 8) / 8388608.0f - 1.0f) * 1.4f;
+            } else if (st.kind == VOICE) x = (v.ph < 0.5f ? v.ph * 4.0f - 1.0f : 3.0f - v.ph * 4.0f) * 0.8f;
+            else switch (st.wave) {
+                case SQ:  x = v.ph < 0.5f ? 0.35f : -0.35f; break;
+                case TRI: x = (v.ph < 0.5f ? v.ph * 4.0f - 1.0f : 3.0f - v.ph * 4.0f) * 0.7f; break;
+                case SIN: x = sinTurn(v.ph) * 0.7f; break;
+                default:  x = (v.ph * 2.0f - 1.0f) * 0.4f; break;
+            }
+            out[o] += x * v.e * v.m * lv * gain_;
+            v.ph += v.f; if (v.ph >= 1.0f) v.ph -= 1.0f;
+            v.f += v.df; v.e += v.de; v.m += v.dm;
+        }
+    }
+    pos_ += n;
 }
 
 float* render(const Recipe& snd, float mul, int& total, void* (*alloc)(size_t), void (*release)(void*)) {

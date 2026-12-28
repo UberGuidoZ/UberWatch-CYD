@@ -1,5 +1,5 @@
 @echo off
-REM SquachWatch-Sim -- Windows wrapper.
+REM UberWatch emulator -- Windows wrapper.
 REM
 REM Builds (if needed) and runs the emulator inside WSL, so you can just
 REM do `squachsim clear out\clear.png` from a normal Windows prompt
@@ -12,7 +12,7 @@ REM   squachsim --list
 setlocal enabledelayedexpansion
 
 if "%~1"=="--list" (
-    echo screens: clear log alert settings diary hunt rawscan watchalert colorcheck boot
+    echo screens: boot clear alert log hunt settings detfilter power rawscan watchalert desk squad compose meshmenu meshwarn phone spectrum sensing update diagnostics colorcheck battery
     echo options: --portrait  --bg N  --theme N  --frames N  --onboard
     exit /b 0
 )
