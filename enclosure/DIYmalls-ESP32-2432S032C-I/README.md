@@ -93,8 +93,8 @@ The back also uses some of both colors for the prime tower and for flushing the 
 1. Import `UberWatch_RC4_Rear-R+B.3mf`. Its two parts are already lined up, so do not
    move them apart. If the slicer asks whether to load them as one object with several
    parts, say yes.
-2. Give the rear body (`RED rear cover`) red PLA and the branding
-   (`BLACK logo and UberWatch inlays`) black PLA.
+2. The two parts share a name, and the branding's ends in `_2`. Give the rear body
+   (`rear - two parts`) red PLA and the branding (`rear - two parts_2`) black PLA.
 3. Turn the **prime tower** on.
 4. Leave **flush into object's infill** and **supports** off.
 5. Use the **calibrated flushing volumes**.

@@ -37,7 +37,8 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 | Portrait | Not yet. The picture is locked landscape |
 | SD card | Works. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
 | Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > ALERTS > SOUND**. |
-| Battery, power button | Not driven yet |
+| Battery | Built in: the percent, the voltage and whether it is on the cable, from the INA226 (0x41) that measures the pack. Shown under **SETTINGS > SYSTEM > BATTERY**. Not checked on a real board yet |
+| Power button | Not driven yet |
 | HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All three pages (SENSING, plus SCOPE and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
 | Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
 | Radio update | The app updates the C6 itself on first boot (proven on the bench from Espressif's stock 2.12.13; not yet from M5Stack's factory 1.4.1) |
@@ -289,4 +290,4 @@ seconds; it was missed once and caught on a rerun.
 
 ## Not done yet
 
-Battery and power button, portrait, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)
+Power button, portrait, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)
