@@ -5,7 +5,9 @@ A two-part case for the Sunton / DIYmalls ESP32-2432S032C-I, the board the
 with the hooded figure and the UberWatch name set into it in black. Closed, it is
 108.1 × 63.1 × 21.6 mm.
 
-![Front and back, apart](preview_assembly.png)
+![Front and back, apart, from behind](preview_assembly_back.png)
+
+![Front and back, apart, showing the inside of the back](preview_assembly.png)
 
 | Closed | Back |
 |---|---|
