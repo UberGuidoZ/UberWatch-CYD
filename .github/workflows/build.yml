@@ -1,14 +1,35 @@
 # Tests, the emulator and one firmware build on every push. Add environments to
 # the matrix for other boards on the classic ESP32 or the S3.
+#
+# Releases: push a tag that matches version.txt (v1.56.28-Uber, say) and the
+# same run makes a GitHub Release with ready-made flash files for every board
+# in the matrix, so nobody needs PlatformIO to flash one:
+#
+#   uberwatch-<env>-full.bin        one image, written at 0x0 (erases settings)
+#   uberwatch-<env>-bootloader.bin  0x1000  \
+#   uberwatch-<env>-partitions.bin  0x8000   | in parts, which keeps the
+#   uberwatch-<env>-boot_app0.bin   0xe000   | settings on the board
+#   uberwatch-<env>-firmware.bin    0x10000 /
+#   SHA256SUMS.txt
+#
+# A tag that does not match version.txt stops the release, so the version the
+# board shows is always the one on the release page.
 name: Build
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
+    # Not checked for tag pushes (GitHub skips path filters on tags), so a
+    # release always builds.
     paths-ignore:
       - '**.md'
       - 'docs/**'
   pull_request:
   workflow_dispatch: {}
+
+permissions:
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -45,10 +66,112 @@ jobs:
           python-version: '3.12'
       - run: pip install platformio
       - run: pio run -e ${{ matrix.env }}
+
+      - name: Collect flash files
+        env:
+          ENV: ${{ matrix.env }}
+        run: |
+          set -euo pipefail
+          B=".pio/build/$ENV"
+          OUT="dist"
+          mkdir -p "$OUT"
+          # boot_app0 fills otadata (0xe000) so the board starts from app0.
+          # It comes with the Arduino framework the build just installed.
+          BOOT_APP0="$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)"
+          test -n "$BOOT_APP0" || { echo "::error::boot_app0.bin not found"; exit 1; }
+          cp "$B/bootloader.bin" "$OUT/uberwatch-$ENV-bootloader.bin"
+          cp "$B/partitions.bin" "$OUT/uberwatch-$ENV-partitions.bin"
+          cp "$BOOT_APP0"        "$OUT/uberwatch-$ENV-boot_app0.bin"
+          cp "$B/firmware.bin"   "$OUT/uberwatch-$ENV-firmware.bin"
+          # One image for 0x0, made with the esptool PlatformIO used for this
+          # build, called the same way its elf2image step was. dio / 40m / 4MB
+          # is what the esp32dev board builds with (platform 6.5.0's
+          # boards/esp32dev.json). The 0xFF padding between the parts covers
+          # NVS (0x9000), which is why the full image erases settings and the
+          # parts do not.
+          ESPTOOL="$HOME/.platformio/packages/tool-esptoolpy/esptool.py"
+          test -f "$ESPTOOL" || { echo "::error::esptool.py not found at $ESPTOOL"; exit 1; }
+          python "$ESPTOOL" --chip esp32 merge_bin \
+            -o "$OUT/uberwatch-$ENV-full.bin" \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            0x1000  "$OUT/uberwatch-$ENV-bootloader.bin" \
+            0x8000  "$OUT/uberwatch-$ENV-partitions.bin" \
+            0xe000  "$OUT/uberwatch-$ENV-boot_app0.bin" \
+            0x10000 "$OUT/uberwatch-$ENV-firmware.bin"
+          ls -l "$OUT"
+
       - uses: actions/upload-artifact@v4
         with:
           name: uberwatch-${{ matrix.env }}
-          path: |
-            .pio/build/${{ matrix.env }}/bootloader.bin
-            .pio/build/${{ matrix.env }}/partitions.bin
-            .pio/build/${{ matrix.env }}/firmware.bin
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, emulator, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the Release and attach the files
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag must match version.txt
+        run: |
+          set -euo pipefail
+          WANT="$(tr -d '[:space:]' < version.txt)"
+          if [ "$GITHUB_REF_NAME" != "$WANT" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version.txt ($WANT). Raise version.txt, commit, then tag that commit."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: uberwatch-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum *.bin > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      # The flashing text names the cyd32c files. Add lines here when the
+      # matrix gets more boards.
+      - name: Create or update the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          ## Flashing
+
+          `cyd32c` is the 3.2" capacitive ESP32-2432S032C. If the board does not
+          connect, hold **BOOT** while plugging in the cable.
+
+          Everything in one file. This also erases the settings on the board:
+
+          ```sh
+          esptool.py --chip esp32 --baud 921600 write_flash 0x0 uberwatch-cyd32c-full.bin
+          ```
+
+          Or in parts, which keeps the settings:
+
+          ```sh
+          esptool.py --chip esp32 --baud 921600 write_flash 0x1000 uberwatch-cyd32c-bootloader.bin 0x8000 uberwatch-cyd32c-partitions.bin 0xe000 uberwatch-cyd32c-boot_app0.bin 0x10000 uberwatch-cyd32c-firmware.bin
+          ```
+
+          `SHA256SUMS.txt` has a checksum for every file.
+          EOF
+          # Hand-written notes for this version, if there are any, go first.
+          if [ -f ".github/release-notes/$TAG.md" ]; then
+            { cat ".github/release-notes/$TAG.md"; echo; cat notes.md; } > body.md
+          else
+            cp notes.md body.md
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Already there (a re-run, or a Release made on the website):
+            # replace the files, leave the text alone.
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "UberWatch $TAG" --notes-file body.md --verify-tag
+          fi
