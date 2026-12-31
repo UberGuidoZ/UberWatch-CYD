@@ -134,7 +134,9 @@ A printable red and black case for the ESP32-2432S032C, with PWR, BOOT and RESET
 buttons and room for a speaker and a battery, is in
 [enclosure/DIYmalls-ESP32-2432S032C-I](enclosure/DIYmalls-ESP32-2432S032C-I/README.md).
 
-![The UberWatch case](enclosure/DIYmalls-ESP32-2432S032C-I/preview_assembly.png)
+| Back | Inside |
+|---|---|
+| ![The UberWatch case from behind, with the logo and name](enclosure/DIYmalls-ESP32-2432S032C-I/preview_assembly_back.png) | ![The UberWatch case, showing the inside of the back](enclosure/DIYmalls-ESP32-2432S032C-I/preview_assembly.png) |
 
 There are also cases from the original project for the
 [Freenove ESP32-S3 2.8"](enclosure/freenove-s3-28/README.md) and the
