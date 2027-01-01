@@ -259,7 +259,9 @@ now. Parrot's drones send the same thing in a WiFi beacon under their own
 code (`90:3A:E6`), which is read too. Drones also put Remote ID in their **WiFi beacons**, as an
 ASD-STAN vendor element (`FA:0B:BC`, type `0x0D`) carrying a pack of
 messages; since v1.24.0 those are logged as `DRONE` too, named by the
-serial in the pack.
+serial in the pack. A third kind speaks over **WiFi NAN** (also called
+WiFi Aware) on channel 6: a service discovery frame for
+`org.opendroneid.remoteid` with the same pack inside. That one is read too.
 
 **Source:** [ASTM F3411 spec](https://www.astm.org/f3411-22.html) +
 [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance-detector-esp32-2026/).
@@ -274,14 +276,16 @@ Offsets and scaling taken from
 [opendroneid-core-c](https://github.com/opendroneid/opendroneid-core-c);
 coordinates are degrees x 10^7, altitude is half-metres offset by 1000.
 
-The full decode — position, altitude, the operator — comes from the
-Bluetooth form. A WiFi beacon names the drone by its serial in the log.
+Every form gets the full decode — position, altitude, the operator —
+on the drone's INFO page. The last three aircraft are remembered, so one
+drone talking over WiFi and Bluetooth at once does not wipe its own
+record.
 
 **What it cannot reach:** Bluetooth 5 Long Range. That is out of scope
 permanently on the original board — the ESP32-WROOM is BLE 4.2 and
 Espressif document no hardware support for Coded PHY or extended
 advertising — and no build listens for it on the newer chips either.
-Bluetooth *Legacy* and WiFi beacons are both heard.
+Bluetooth *Legacy*, WiFi beacons and WiFi NAN are all heard.
 
 **Confidence:** **Medium**. Compliance is rolling out so detection is
 opportunistic, and the Long Range transport is unreachable per above.

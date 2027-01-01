@@ -468,6 +468,21 @@ static void wardriveAdFields(const uint8_t* p, size_t n, char* name /* [33] */, 
 }
 #endif
 
+// The detection log is written from two tasks on two cores: the NimBLE host
+// task (postBle) and the loop (the WiFi and deauth queues, expireStale,
+// CLEAR LOG). Unlocked, two new rows in the same instant could take the same
+// slot -- one catch overwrote the other, a LOG row came out blank, latest()
+// pointed at the wrong row and a type counter drifted. Every writer takes
+// this; readers (the screens) do not, and a torn read there is one frame of
+// one row. Recursive, because the merges call pushLog() with it held.
+static SemaphoreHandle_t s_logMx = nullptr;
+namespace {
+struct LogLock {
+    LogLock()  { if (s_logMx) xSemaphoreTakeRecursive(s_logMx, portMAX_DELAY); }
+    ~LogLock() { if (s_logMx) xSemaphoreGiveRecursive(s_logMx); }
+};
+}
+
 #if SQW_BLE
 class BleScanCallbacks : public NimBLEScanCallbacks {
     // First sight of every advert, before any reply. The counts live here
@@ -871,11 +886,12 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // Decode it before the entry is posted so the log row can be named
         // after the actual aircraft rather than after a service UUID.
         if (det.type == DetectionType::DRONE) {
+            LogLock lock;   // the loop writes the same records for a WiFi drone
             g_engine->mergeRemoteId(mac, adv->getPayload().data(),
-                                    (uint8_t)adv->getPayload().size());
-            const RemoteId::Info& rid = g_engine->remoteId();
-            if (rid.haveBasic && rid.serial[0]) {
-                strncpy(det.name, rid.serial, sizeof(det.name) - 1);
+                                    (uint16_t)adv->getPayload().size());
+            const RemoteId::Info* rid = g_engine->remoteId(mac);
+            if (rid && rid->haveBasic && rid->serial[0]) {
+                strncpy(det.name, rid->serial, sizeof(det.name) - 1);
                 det.name[sizeof(det.name) - 1] = '\0';
             }
         }
@@ -1063,12 +1079,19 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         if (probeResp) {
             g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc, false, false, true);
         } else if (ieLen && RemoteId::mergeBeacon(ies, ieLen, rid, 0)) {
-            g_engine->postWiFi(frame + 10, rssi, channel, rid.haveBasic ? rid.serial : "", false, false, true);
+            g_engine->postDrone(frame + 10, rssi, channel, rid);
         } else if (pwnagotchiRead(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwn)) {
             g_engine->postWiFi(pwn.mac, rssi, channel, pwn.name, false, true);
         } else {
             g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc);
         }
+    } else if (type == 0 && subtype == 13) {
+        // An action frame. The one kind read here is a drone's WiFi NAN
+        // broadcast, the same pack its beacons would carry.
+        const uint32_t end = (avail >= sigLen) ? sigLen - 4u : avail;   // sigLen is 24 or more: checked above
+        RemoteId::Info rid;
+        if (end > 24u && RemoteId::mergeNan(frame + 24, (uint16_t)(end - 24u), rid, 0))
+            g_engine->postDrone(frame + 10, rssi, channel, rid);
     } else if (type == 0 && (subtype == 12 || subtype == 10)) {
         // Deauthentication, and disassociation, which the same tools
         // send: addr2 (transmitter -- the attacker, or a spoofed AP
@@ -1112,21 +1135,6 @@ void DetectionEngine::resetLifetime() {
     }
     outSeenClear(-1);
     saveLifetimeByType();
-}
-
-// The detection log is written from two tasks on two cores: the NimBLE host
-// task (postBle) and the loop (the WiFi and deauth queues, expireStale,
-// CLEAR LOG). Unlocked, two new rows in the same instant could take the same
-// slot -- one catch overwrote the other, a LOG row came out blank, latest()
-// pointed at the wrong row and a type counter drifted. Every writer takes
-// this; readers (the screens) do not, and a torn read there is one frame of
-// one row. Recursive, because the merges call pushLog() with it held.
-static SemaphoreHandle_t s_logMx = nullptr;
-namespace {
-struct LogLock {
-    LogLock()  { if (s_logMx) xSemaphoreTakeRecursive(s_logMx, portMAX_DELAY); }
-    ~LogLock() { if (s_logMx) xSemaphoreGiveRecursive(s_logMx); }
-};
 }
 
 bool DetectionEngine::init() {
@@ -2093,12 +2101,14 @@ void DetectionEngine::hopChannel() {
     s_chanFrames[_wifiChannel] = 0;
     // Shares: 4 for a channel at least a quarter as busy as the busiest,
     // 2 for one with anything on it, 1 for a silent one. Split 3.9 s.
+    // Channel 6 never gets the quick look: it is where WiFi NAN lives, and a
+    // drone speaks there only every half second.
     uint16_t top = 0;
     for (uint8_t c = 1; c <= 13; c++) if (s_chanRate[c] > top) top = s_chanRate[c];
     uint16_t total = 0, mine = 2;
     for (uint8_t c = 1; c <= 13; c++) {
         const uint16_t r = s_chanRate[c];
-        const uint16_t sh = !top ? 2 : (r * 4u >= top ? 4 : (r ? 2 : 1));
+        const uint16_t sh = !top ? 2 : (r * 4u >= top ? 4 : (r || c == 6 ? 2 : 1));
         total += sh;
         if (c == _wifiChannel) mine = sh;
     }
@@ -2350,19 +2360,6 @@ void DetectionEngine::processDeauthQ() {
             pushLog(d);
         }
     }
-}
-
-void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload,
-                                    uint8_t len) {
-    if (!mac || !payload) return;
-    // A different aircraft means the accumulated record is no longer about
-    // the same object, and half of one drone merged onto half of another
-    // would read as a plausible aircraft that does not exist.
-    if (memcmp(mac, _ridMac, 6) != 0) {
-        RemoteId::reset(_rid);
-        memcpy(_ridMac, mac, 6);
-    }
-    RemoteId::merge(payload, len, _rid, millis());
 }
 
 // The TYPE FILTER's verdict on one detection. A voice recorder is a LISTENER
@@ -3011,7 +3008,24 @@ int8_t DetectionEngine::mineByBssid(const uint8_t* mac) const {
     return -1;
 }
 
+// On the WiFi task: a row for the log, named by the serial when the pack had
+// one, and what it said about where it and its pilot are. One note at a time;
+// a drone repeats itself every second, so one that finds it full loses nothing.
+void DetectionEngine::postDrone(const uint8_t* mac, int8_t rssi, uint8_t channel, const RemoteId::Info& heard) {
+    if (!__atomic_load_n(&_ridIn.used, __ATOMIC_ACQUIRE)) {
+        memcpy(_ridIn.mac, mac, 6);
+        _ridIn.info = heard;
+        __atomic_store_n(&_ridIn.used, true, __ATOMIC_RELEASE);
+    }
+    postWiFi(mac, rssi, channel, heard.haveBasic ? heard.serial : "", false, false, true);
+}
+
 void DetectionEngine::processWiFiQ() {
+    if (__atomic_load_n(&_ridIn.used, __ATOMIC_ACQUIRE)) {
+        LogLock lock;
+        mergeRemoteId(_ridIn.mac, _ridIn.info);
+        __atomic_store_n(&_ridIn.used, false, __ATOMIC_RELEASE);
+    }
     while (_wifiQTail != _wifiQHead) {
         LogLock lock;   // per frame, so the host task is never kept waiting long
         WiFiQEntry e;

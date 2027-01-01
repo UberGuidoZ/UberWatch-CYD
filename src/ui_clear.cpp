@@ -14,6 +14,7 @@
 #include "serious.h"
 #include "settings.h"
 #include "theme.h"
+#include "gps_find.h"
 #if defined(CYD_GPS)
 #include "gnss.h"       // the GPS label in the top bar
 #include "wardrive.h"   // the Cardputer's wardrive tag in the same spot
@@ -111,7 +112,7 @@ static void wardriveTag(char* buf, size_t n, uint16_t& col) {
 }
 #else
 static int gpsLabelW() { return GPS_LABEL_W_PLAIN; }
-static bool gpsLabelShown() { return Gnss::fresh(millis()) || Gnss::faked(); }
+static bool gpsLabelShown() { return gpsHere() && (Gnss::fresh(millis()) || Gnss::faked()); }
 #endif
 static int16_t drawGpsLabel(TFT_eSPI& t, int w) {
     if (!gpsLabelShown()) return -1;

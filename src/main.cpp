@@ -181,6 +181,10 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include "ui_diagnostics.h"   // CrashReport, used by the breadcrumb below
 #include "blackbox.h"
 #include "gnss.h"
+#include "gps_find.h"    // gpsHere(): is there a GPS on this board
+#if defined(CYD_GPS_AUTO)
+#include "gps_port.h"
+#endif
 #if defined(CYD_GPS)
 #include "ws_c5_gps.h"   // the 3.5"'s LC76G on I2C (CYD_GPS_I2C); empty elsewhere
 #include "sd_row.h"
@@ -4753,9 +4757,10 @@ static void watchPanel() {
         snprintf(head, sizeof head, "%s MOVED CLOSER", nm);
         snprintf(line, sizeof line, "The signal just got a lot stronger.");
     } else {
-        snprintf(head, sizeof head, "%s %s BACK", nm, many ? "ARE" : "IS");
+        const bool first = WatchList::first((uint8_t)i);
+        snprintf(head, sizeof head, "%s %s %s", nm, many ? "ARE" : "IS", first ? "HERE" : "BACK");
         if (gone) { agoWords(ago, sizeof ago, gone); snprintf(line, sizeof line, "Last seen %s ago.", ago); }
-        else      snprintf(line, sizeof line, "Heard again just now.");
+        else      snprintf(line, sizeof line, first ? "Heard for the first time." : "Heard again just now.");
     }
     engine.owedSet(WatchList::mac((uint8_t)i), WatchList::type((uint8_t)i), MustHear::PAID);
     Notice::show(Notice::Kind::WATCH, WatchList::type((uint8_t)i), head, line, "HUNT IT", Theme::GREEN, 30000);
@@ -5283,7 +5288,7 @@ static void enterWifiNets() {
 // MY ALERTS, and the two trips to the keyboard it makes: the pattern, then
 // its label (or a new label for one already saved). The keyboard is the
 // WiFi password one in its plain-text mode; this says what it is typing for.
-enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME };
+enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME, WATCH_MAC, WATCH_NEW };
 static AlertTyping s_alertTyping = AlertTyping::NONE;
 static char        s_alertPattern[MyAlerts::PAT_MAX + 1] = "";
 static uint8_t     s_alertSlot = 0;
@@ -5324,6 +5329,29 @@ static void myAlertsTyped(WifiPassResult r) {
             WatchList::rename((uint8_t)i, text);
             Theme::showToast("NAMED", text, Theme::CYAN);
         }
+        enterWatchList();
+        return;
+    }
+    // ADD on the WATCH LIST: an address, then a name for it.
+    if (what == AlertTyping::WATCH_MAC) {
+        if (r != WifiPassResult::OK) { enterWatchList(); return; }
+        if (!WatchList::parseMac(text, s_watchNameMac)) {
+            Theme::showToast("NOT AN ADDRESS", "Twelve of 0-9 and A-F", Theme::AMBER);
+            enterAlertKeyboard(AlertTyping::WATCH_MAC, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", text, 17, false);
+            return;
+        }
+        enterAlertKeyboard(AlertTyping::WATCH_NEW, "NAME FOR", text, "", WatchList::LABEL_MAX, true);
+        return;
+    }
+    if (what == AlertTyping::WATCH_NEW) {
+        if (r == WifiPassResult::OK) {
+            char last[16];
+            snprintf(last, sizeof last, "Device %02X:%02X", s_watchNameMac[4], s_watchNameMac[5]);
+            const int i = WatchList::addTyped(s_watchNameMac, text[0] ? text : last);
+            if (i >= 0 && text[0]) WatchList::rename((uint8_t)i, text);
+            if (i >= 0) Theme::showToast("WATCHING", "You will hear when it turns up", Theme::CYAN);
+            else        Theme::showToast("LIST FULL", "Remove one first", Theme::AMBER);
+        } else Theme::showToast("NOT ADDED", nullptr, Theme::AMBER);
         enterWatchList();
         return;
     }
@@ -7416,7 +7444,7 @@ void setup() {
     WsExio::begin();
 #else
     pinMode(27, OUTPUT); digitalWrite(27, HIGH);
-#if !defined(FREENOVE32) && !defined(CYD32C) && !defined(CYD35C)   // not a spare pin on the Freenove, and the 2432S032C's touch SCL; both light 27 alone
+#if !defined(FREENOVE32) && !defined(CYD32C) && !defined(CYD35)   // not a spare pin on the Freenove, the 2432S032C's touch SCL, and on the 3.5" LCDWiki's I2C plug, where a GPS may be; they light 27 alone
     pinMode(32, OUTPUT); digitalWrite(32, HIGH);  // AWOK's real BL pin; unused GPIO on the other two boards
 #endif
 #endif
@@ -7586,7 +7614,7 @@ void setup() {
 #endif
     ledcSetup(BL_CH_CAP, 5000, 8);
     ledcAttachPin(BL_PIN_CAP, BL_CH_CAP);
-#if !defined(FREENOVE32) && !defined(CYD32C) && !defined(CYD35C)   // see the pinMode(32) above; a channel with no pin is harmless to write
+#if !defined(FREENOVE32) && !defined(CYD32C) && !defined(CYD35)   // see the pinMode(32) above; a channel with no pin is harmless to write
     ledcSetup(BL_CH_AWOK, 5000, 8);
     ledcAttachPin(BL_PIN_AWOK, BL_CH_AWOK);
 #endif
@@ -9089,6 +9117,42 @@ static int8_t         s_cydGpsPin = kGpsPins[0];
 #else
 static int8_t         s_cydGpsPin = CYD_GPS_RX;
 #endif
+#if defined(CYD_GPS_AUTO)
+// The plain CYD builds: a module may be on P3 or may not (gps_find.h says how
+// it is told). The port is open only while listening for one and once one has
+// been heard; its memory is the heap's again otherwise.
+static GpsFind s_gpsFind;
+#if defined(CYD35) && !defined(CYD35C) && !defined(CYD40)
+static const uint8_t kGpsWatch[] = { CYD_GPS_RX, 25, 32 };   // and the I2C plug of the 3.5" LCDWiki board
+#else
+static const uint8_t kGpsWatch[] = { CYD_GPS_RX };
+#endif
+static_assert(sizeof kGpsWatch <= GpsFind::PINS, "more pins than GpsFind watches");
+// Pulled down where the chip can, so an empty pin rests low (35 cannot be).
+static void gpsPinsQuiet() { for (uint8_t p : kGpsWatch) pinMode(p, p < 34 ? INPUT_PULLDOWN : INPUT); }
+static uint8_t gpsPinsHigh() {
+    uint8_t m = 0;
+    for (uint8_t i = 0; i < sizeof kGpsWatch; i++) if (digitalRead(kGpsWatch[i])) m |= (uint8_t)(1u << i);
+    return m;
+}
+bool gpsHere() { return s_gpsFind.at == GpsFind::At::HERE || Gnss::faked(); }
+static void gpsPort(uint32_t baud) {          // 0 closes it
+    GpsPort::close();
+    gpsPinsQuiet();
+    if (!baud) return;
+    s_cydGpsBaud = baud;
+    s_cydGpsPin = (int8_t)kGpsWatch[s_gpsFind.pin];
+    // Half a kilobyte is most of a second's sentences at any speed, and it is
+    // held for as long as there is a module. What overruns it in a long wait
+    // fails its checksum, and the next second says it all again.
+    GpsPort::open(baud, s_cydGpsPin, baud > 38400 ? 1024 : 512);
+}
+static void cydGpsStart() {
+    Gnss::reset();
+    gpsPinsQuiet();
+    Wardrive::sdBegin();
+}
+#else
 static void cydGpsStart() {
     Gnss::reset();
     // TX -1: the module's RX is not wired. The core fills in its default
@@ -9115,9 +9179,41 @@ static void cydGpsStart() {
     Wardrive::sdBegin();
 #endif
 }
+#endif  // CYD_GPS_AUTO
 static void cydGpsBaudTick(uint32_t now) {
 #if defined(CYD_GPS_I2C)
     (void)now;   // no pin or speed to search on I2C
+#elif defined(CYD_GPS_AUTO)
+    if (s_gpsFind.at == GpsFind::At::HERE) return;
+    // The port asks for 1 KB at the most, and not when that would be felt.
+    // Once it has it, what is left is not held against it.
+    bool room = GpsPort::isOpen() ||
+                (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 2560 &&
+                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 5120);
+#if defined(SENSE_CYD_APP)
+    room = room && !senseCydRunning();
+#endif
+    switch (s_gpsFind.step(now, Gnss::good(), gpsPinsHigh(), room)) {
+        case GpsFind::Do::NOTHING: break;
+        case GpsFind::Do::OPEN:    gpsPort(s_gpsFind.baud()); break;
+        case GpsFind::Do::CLOSE:
+            gpsPort(0);
+            Serial.printf("[gps] no module on GPIO%d\n", (int)s_cydGpsPin);
+            break;
+        case GpsFind::Do::FOUND: {
+            Serial.printf("[gps] a module on GPIO%d at %lu baud\n", (int)s_cydGpsPin, (unsigned long)s_cydGpsBaud);
+            // Said on the screen the first time this board ever meets one.
+            Preferences p;
+            if (p.begin("wardrive", false)) {
+                if (!p.getBool("gps", false)) {
+                    p.putBool("gps", true);
+                    Theme::showToast("GPS FOUND", "WARDRIVE is in Settings, TOOLS", Theme::GREEN, 6000);
+                }
+                p.end();
+            }
+            break;
+        }
+    }
 #elif defined(CYD_GPS_RX_SEARCH)
     if (Gnss::good() || now - s_cydGpsBaudAt < 6000) return;
     const uint8_t pins = sizeof kGpsPins / sizeof kGpsPins[0];
@@ -9303,6 +9399,14 @@ static void cydGpsTick(uint32_t now) {
     else if (cmd == 3) {
         const Gnss::Sky k = Gnss::sky();
         const Gnss::Fix& f = Gnss::fix();
+#if defined(CYD_GPS_AUTO)
+        static const char* const AT[] = { "no module heard, watching", "listening for a module now", "a module is here" };
+        Serial.printf("[gps] %s:", AT[(uint8_t)s_gpsFind.at]);
+        for (uint8_t p : kGpsWatch) Serial.printf(" GPIO%d %s", (int)p, digitalRead(p) ? "high" : "low");
+        Serial.printf("\n[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s; it says \"%s\"\n", (unsigned long)s_cydGpsBaud,
+                      (unsigned long)Gnss::good(), (unsigned long)Gnss::bad(), k.view, k.heard, f.used,
+                      Gnss::faked() ? "bench fix" : Gnss::fresh(now) ? "fixed" : "no fix", Gnss::text(nullptr));
+#else   // the whole story, on the boards with the room for it
 #if defined(CYD_GPS_I2C)
         Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (unsigned long)WsGps::cycles(), (unsigned long)WsGps::fails(),
@@ -9332,6 +9436,7 @@ static void cydGpsTick(uint32_t now) {
         } else {
             Serial.println("no position");
         }
+#endif  // CYD_GPS_AUTO
 #if defined(WD_FLASH)
         Serial.printf("[wardrive] %s; %lu rows kept of %lu in flash; this boot %lu written, %lu skipped as repeats, %lu dropped\n",
                       cydWardriveStateName(Wardrive::sdState(now)),
@@ -9398,6 +9503,9 @@ static void cydGpsTick(uint32_t now) {
         Gnss::feed(c, at);
     }, now);
 #else
+#if defined(CYD_GPS_AUTO)
+    for (int c; (c = GpsPort::read()) >= 0; ) Gnss::feed((char)c, now);
+#else
     while (CYD_GPS_SERIAL.available()) {
         const char c = (char)CYD_GPS_SERIAL.read();
         s_cydGpsBytes++;
@@ -9405,7 +9513,16 @@ static void cydGpsTick(uint32_t now) {
         Gnss::feed(c, now);
     }
 #endif
+#endif
     cydGpsBaudTick(now);
+#if defined(CYD_GPS_AUTO)
+    // No GPS, no wardriving: not the memory for it either, whatever the
+    // switch was left at. Once there has been one, it is ticked for good, so
+    // the buffers are always given back.
+    static bool s_had = false;
+    s_had = s_had || gpsHere();
+    if (!s_had) return;
+#endif
 #if defined(WD_FLASH)
     Wardrive::tick(now);
 #else
@@ -10045,7 +10162,10 @@ void loop() {
         if (owed && (over || readingScreen()) && !Security::locked() &&
             (int32_t)(now - lastTouch) > (int32_t)(over || PoliceCard::is(*owed) ? 2500 : OWED_IDLE_MS)) {
             const Detection* d = freshCatch(now);
-            if (d && d->owed && alertMayInterrupt(*d)) enterAlertOver(*d, over ? state : AppState::CLEAR);
+            if (d && d->owed && alertMayInterrupt(*d)) {
+                enterAlertOver(*d, over ? state : AppState::CLEAR);
+                now = millis();   // its timer started just now, after this pass read the clock: with the old time the card closed after one frame
+            }
         }
     }
     // A list of networks to add from: the sweep ends, the radio goes back to
@@ -11517,7 +11637,7 @@ void loop() {
             // any tap -- or the timeout -- goes back to the lock screen.
             if (Security::locked()) {
                 if ((tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) ||
-                    (now - alertStart) > alertStaysMs()) {
+                    (int32_t)(now - alertStart) > (int32_t)alertStaysMs()) {
                     lastTouch = now;
                     enterClear();       // the lock screen, while locked
                 }
@@ -11650,7 +11770,7 @@ void loop() {
                 } else {
                     leaveAlert();
                 }
-            } else if ((now - alertStart) > alertStaysMs() &&
+            } else if ((int32_t)(now - alertStart) > (int32_t)alertStaysMs() &&
                        !s_alertByHand) {
                 leaveAlert();   // a card opened from LOG stays until it is closed
             }
@@ -12818,6 +12938,9 @@ void loop() {
             switch (hit) {
                 case WatchListHit::ROW:  uiWatchListTap(row); break;
                 case WatchListHit::PAGE: uiWatchListPage(); break;
+                case WatchListHit::ADD:
+                    enterAlertKeyboard(AlertTyping::WATCH_MAC, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", "", 17, false);
+                    break;
                 case WatchListHit::DONE: uiWatchListCloseWhen(); break;
                 case WatchListHit::BACK: if (s_watchFromHome) enterClear(); else enterSettings(); break;
                 case WatchListHit::WHEN:

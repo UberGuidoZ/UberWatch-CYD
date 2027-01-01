@@ -42,11 +42,20 @@ Geom geom(TFT_eSPI& t) {
     if (g.fit < 1) g.fit = 1;
     return g;
 }
+// Under the rows, while there is room for another: the one that takes an address.
+int total() { return rowsAll() + (watched() < WatchList::MAX ? 1 : 0); }
+// Where it stands: after the last row, or at the foot of an empty list, under the words.
+int addRow(const Geom& g) {
+    if (total() == rowsAll()) return -1;
+    if (!rowsAll()) return g.fit - 1;
+    const int r = rowsAll() - s_first;
+    return r >= 0 && r < g.fit ? r : -1;
+}
 void clamp(const Geom& g) {
-    const int n = rowsAll();
+    const int n = rowsAll(), all = total();
     if (s_pick >= n) s_pick = n - 1;
     if (s_pick < 0) s_pick = 0;
-    if (s_first > n - g.fit) s_first = n - g.fit;
+    if (s_first > all - g.fit) s_first = all - g.fit;
     if (s_first < 0) s_first = 0;
 }
 bool in(const Rect& r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -137,7 +146,9 @@ void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
     fit(t, x, ny, nm, rx - x, Theme::WHITE);
     const int ly = ny + t.fontHeight() + (small || big ? 2 : 4);
     t.setTextSize(1);
-    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? "Any device" : Plain::name(ty);
+    char addr[18] = "";                    // nothing better to call it, and what was typed can be checked
+    if (mine && ty == DetectionType::UNKNOWN) Privacy::mac(addr, sizeof addr, WatchList::mac(i));
+    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? (mine ? addr : "Any device") : Plain::name(ty);
     Theme::bodyFontOn(t);
     const int sw = t.textWidth(stat);
     const int d = small ? 3 : big ? 6 : 4;
@@ -216,7 +227,7 @@ void uiWatchListTap(int r) {
 }
 static int s_lastFit = 3;
 void uiWatchListPage() {
-    s_first = s_first + s_lastFit >= rowsAll() ? 0 : s_first + s_lastFit;
+    s_first = s_first + s_lastFit >= total() ? 0 : s_first + s_lastFit;
     s_pick = s_first;
 }
 
@@ -227,14 +238,14 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
     if (s_when && uiWatchListPicked() < 0) s_when = false;
     t.fillRect(0, 0, g.w, g.h, Theme::BG);
     t.setTextFont(1); t.setTextSize(1); t.setTextWrap(false);
-    const int n = rowsAll();
+    const int n = rowsAll(), all = total();
     char cnt[16];
-    if (n > g.fit) snprintf(cnt, sizeof cnt, "%d-%d OF %d >", s_first + 1, s_first + g.fit < n ? s_first + g.fit : n, n);
+    if (all > g.fit) snprintf(cnt, sizeof cnt, "%d-%d OF %d >", s_first + 1, s_first + g.fit < n ? s_first + g.fit : n, n);
     else           snprintf(cnt, sizeof cnt, "%d OF %d", watched(), (int)WatchList::MAX);
     const char* head = n > watched() ? "WATCHING AND REGULARS" : "WATCH LIST";
     if (8 + t.textWidth(head) + 8 + t.textWidth(cnt) > g.w - 6) head = "WATCHING";
     t.setTextColor(Theme::VAPOR_PINK); t.setCursor(8, (g.top - 8) / 2); t.print(head);
-    t.setTextColor(n > g.fit ? Theme::CYAN : Theme::VAPOR_PURPLE);
+    t.setTextColor(all > g.fit ? Theme::CYAN : Theme::VAPOR_PURPLE);
     t.setCursor(g.w - 6 - t.textWidth(cnt), (g.top - 8) / 2); t.print(cnt);
     if (s_when) {
         whenPage(t, g);
@@ -248,17 +259,28 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
              "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.", Theme::WHITE);
 #else
              "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, "
-             "and you hear when it comes back, leaves or moves closer. Room for eight.", Theme::WHITE);
+             "and you hear when it comes back, leaves or moves closer.", Theme::WHITE);
 #endif
         Theme::bodyFontOff(t);
     }
     for (int r = s_first; r < n && r < s_first + g.fit; r++) row(t, g, r, g.top + (r - s_first) * g.rowH, now);
+    const int add = addRow(g);
+    if (add >= 0) {
+        const int y = g.top + add * g.rowH, h = g.rowH - 3;
+        t.drawRect(4, y, g.w - 8, h, Theme::PURPLE);
+        t.setTextSize(tight(t) ? 1 : 2);
+        const char* w = "+ ADD BY ADDRESS";
+        if (t.textWidth(w) > g.w - 16) w = "+ ADDRESS";
+        t.setTextColor(Theme::CYAN);
+        t.setCursor((g.w - t.textWidth(w)) / 2, y + (h - t.fontHeight()) / 2); t.print(w);
+        t.setTextSize(1);
+    }
     static const char* const B[4] = { "BACK", "HUNT", "NAME", "REMOVE" };
     const bool can = uiWatchListPicked() >= 0;
     // Under a regular, or an empty list, there is only the way back.
     for (int i = 0; i < (can ? 4 : 1); i++) Theme::drawButton(t, g.btn[i].x, g.btn[i].y, g.btn[i].w, g.btn[i].h, B[i], false);
     // What a second tap does, where there is room under the last row.
-    const int used = g.top + (n < g.fit ? n : g.fit) * g.rowH;
+    const int used = g.top + (all < g.fit ? all : g.fit) * g.rowH;
     Theme::bodyFontOn(t);
     if (can && g.btnY - used >= t.fontHeight() + 6) {
 #if defined(SQW_SMALL)
@@ -284,7 +306,7 @@ WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
         return y >= g.btnY - slop && x >= (g.w - g.btnW) / 2 - slop && x < (g.w + g.btnW) / 2 + slop ? WatchListHit::DONE : WatchListHit::NONE;
     }
     const int n = rowsAll();
-    if (n > g.fit && in(pageRect(g), x, y)) return WatchListHit::PAGE;
+    if (total() > g.fit && in(pageRect(g), x, y)) return WatchListHit::PAGE;
     if (y >= g.btnY - slop) {
         for (int i = 0; i < 4; i++)
             if (in({ g.btn[i].x - slop, g.btn[i].y - slop, g.btnW + 2 * slop, g.btnH + 2 * slop }, x, y)) {
@@ -294,6 +316,7 @@ WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
         return WatchListHit::NONE;
     }
     if (y >= g.top) {
+        if ((y - g.top) / g.rowH == addRow(g)) return WatchListHit::ADD;
         const int r = s_first + (y - g.top) / g.rowH;
         if (r < n && r < s_first + g.fit) { if (out) *out = r; return WatchListHit::ROW; }
     }

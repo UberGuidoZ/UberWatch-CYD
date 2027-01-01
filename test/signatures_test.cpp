@@ -200,6 +200,8 @@ int main() {
     ck("...nor FS- and two digits", !isFlockFsName("FS-12"));
     ck("a BodyWorn remote is a body cam", lookupBtName("BodyWorn Remote") == DetectionType::AXON);
     ck("Axon's company ID is AXON", lookupMfgId(0x034D) == DetectionType::AXON);
+    ck("ZTE's phones called Axon are not", lookupBtName("ZTE Axon 40 Ultra") == DetectionType::UNKNOWN && lookupBtName("AXON 7") == DetectionType::UNKNOWN);
+    ck("Axon's own names still are", lookupBtName("Axon Body 3") == DetectionType::AXON && lookupBtName("AXON-test") == DetectionType::AXON);
     ck("Axon's SIG UUIDs are AXON", lookupUuid(0xFE6B) == DetectionType::AXON && lookupUuid(0xFC81) == DetectionType::AXON);
     ck("Meta's 0x058E (the Quest's) is gone", lookupMfgId(0x058E) == DetectionType::UNKNOWN);
     {

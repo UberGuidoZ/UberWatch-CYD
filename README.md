@@ -40,7 +40,7 @@ runs standalone on a bare board: no PC, no extras, just USB power.
 | `SKIMMER` | Bluetooth card skimmers (HC-05/06/03, RN42, BT04-A) | BLE advertised-name match + SPP UUID `0x1101` + 3 OUI |
 | `RAVEN` | Raven gunshot detector | BLE service UUIDs `0x3100`, `0x3200`, `0x3300`, `0x3400` and `0x3500`, and ShotSpotter's own WiFi OUI |
 | `AIRTAG` | Apple AirTag / Find My trackers, set up or not | Company ID `0x004C` + the Find My bits that say tag, not iPhone, Mac or AirPods |
-| `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`) or in a WiFi beacon's vendor element (the standard one or Parrot's own), then the ASTM F3411 message **decoded** - aircraft position, altitude, serial, and the operator's location |
+| `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`) in a WiFi beacon's vendor element (the standard one or Parrot's own), or in a WiFi NAN broadcast, then the ASTM F3411 message **decoded** - aircraft position, altitude, serial, and the operator's location |
 | `ALPR` | Plate readers and traffic cameras: Motorola Solutions, Genetec, Carmen, Redflex | WiFi OUI (Motorola, Genetec, Carmen ANPR, Redflex) |
 | `CAMERA` | Generic / covert IP cameras, action and 360° cameras | WiFi OUI (Wyze, Amazon, Tuya, Verkada, Avigilon, Axis, Dahua, EZVIZ, Insta360, …) + Verkada's, GoPro's and Insta360's Bluetooth IDs and Axis's company ID |
 | `SAMSUNG_TAG` | Samsung Galaxy SmartTag / SmartTag+ | BLE service UUID `0xFD5A` |
@@ -207,7 +207,7 @@ the screen.
 | **ALERT FILTER** | Settings → ALERTS: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
 | **WHAT TO DETECT** | Settings → ALERTS | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
 | **MY ALERTS** | Settings → ALERTS | Up to eight WiFi names of your own to alert on, each with an optional label for the alert card. Plain text catches names that start with it; `*` stands for anything and `?` for one character, so `veh*` catches `veh912` and `veh9??` catches `veh901`. Patterns need at least two fixed characters. A duress wipe clears the list |
-| **Watch list** | WATCH on the alert card, or tap a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. To stop, press STOP WATCH on its card. **WATCH LIST** in Settings → ALERTS lists them, and removes them |
+| **Watch list** | WATCH on the alert card, or tap a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. To stop, press STOP WATCH on its card. **WATCH LIST** in Settings → ALERTS lists them, and removes them. **ADD BY ADDRESS** there takes a WiFi or Bluetooth address you type in, for a device the board has not met yet |
 | **RING** | RING on a tracker's alert card, or tap its LOG row for the card | On the S3 and C5 boards, for an AirTag, Samsung, Google or Tile tracker: the board connects for a few seconds and asks it to play its sound, then says how it went (RINGING, NO ANSWER, NO SOUND or IT SAID NO). Trackers only beep for strangers while they are away from their owner's phone, so one sitting next to its owner will usually say no. The idea came from JBoHack and Hedge |
 | **HUNT** | HUNT on the alert card (a tracker's card opened from LOG has it in SNOOZE's place, next to RING), or open a LOG row or hold a SCAN result and tap HUNT there | Walk a device down. A big signal reading in dBm with a word beside it: CLOSER, FARTHER, STEADY, IN REACH or NO SIGNAL, how much it changed over the last few seconds, a strength bar, and the last minute as a graph. The board stays on that device's WiFi channel and the screen doesn't dim. On boards with a speaker, CLICKS ticks faster and higher as you get closer. BACK leaves the hunt running, and the HUNT tag at the top of the main screen shows it is; STOP ends it, and so does the **HUNTING** card in Settings → ALERTS. A phone changes its Bluetooth address every 15 minutes or so: when the one you are hunting goes quiet and a new one of its kind turns up, the board asks whether to follow it |
 | **Phone labels** | SCAN → BLE | Devices that give no name are labelled from their broadcast when it says what they are: (iPhone?), (Android?), (Samsung?), (AirPods?), (Apple). Best guesses, hence the question marks. iPhones never broadcast their own name over Bluetooth |
@@ -281,7 +281,8 @@ Detection only listens on WiFi. What does go out:
 ## Wardriving
 
 Boards with a GPS have a WARDRIVE page that writes WiGLE files to the SD card (or
-to flash on the watch). Upload the `wigle-*.csv` files at
+to flash on the watch). A 2.8" or 3.5" CYD finds a GPS module wired to it by itself, and
+shows the page once it has heard one (see [PINOUT](docs/PINOUT.md)). Upload the `wigle-*.csv` files at
 [wigle.net](https://wigle.net/). Boards that can upload by themselves need the
 "Encoded for use" value from [wigle.net/account](https://wigle.net/account), sent
 once over the USB serial console:

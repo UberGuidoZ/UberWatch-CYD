@@ -9,6 +9,7 @@
 #include <stdlib.h>     // getenv: the emulator's SQUACHSIM_SPEAKER
 #endif
 #include "wardrive.h"
+#include "gps_find.h"
 #if SQUACH_LORA
 #include "ui_lorachat.h"
 #endif
@@ -479,6 +480,8 @@ static bool rowHere(SettingsRow r) {
 #if !SQW_LOOK_TABLE && defined(ESP_PLATFORM)
     if (r == SettingsRow::SERIOUS_LOOK) return false;      // the looks live in the push's colour table, which this board does without
 #endif
+    // A CYD with no GPS wired to it (gps_find.h).
+    if (r == SettingsRow::WARDRIVE_PAGE && !gpsHere()) return false;
     // Not a secret, just impossible: a board without a second app slot or
     // a Bluetooth server has nothing to update into.
     // (Under Launcher the check and the headlines still work, and the update
@@ -1454,12 +1457,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
                 case Wardrive::SdState::OFF:             value = "OFF"; break;
                 case Wardrive::SdState::NO_CARD:         value = "NO CARD"; break;
                 case Wardrive::SdState::LOW_MEMORY:      value = "LOW MEMORY"; break;
-#if defined(CARDPUTER_ADV)
                 // Why it is waiting: NO GPS, FINDING 3 SATS.
                 case Wardrive::SdState::WAITING_FOR_FIX: value = Gnss::status(millis(), valBuf, valBufN); break;
-#else
-                case Wardrive::SdState::WAITING_FOR_FIX: value = "WAITING FOR FIX"; break;
-#endif
                 case Wardrive::SdState::LOGGING:
                     snprintf(valBuf, valBufN, "ON  %lu", (unsigned long)Wardrive::written());
                     value = valBuf;

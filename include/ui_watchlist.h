@@ -8,7 +8,7 @@
 #include <TFT_eSPI.h>
 #include <stdint.h>
 
-enum class WatchListHit : uint8_t { NONE, ROW, PAGE, BACK, HUNT, NAME, REMOVE, WHEN, DONE };
+enum class WatchListHit : uint8_t { NONE, ROW, PAGE, BACK, HUNT, NAME, REMOVE, WHEN, DONE, ADD };
 
 void uiWatchListInit(TFT_eSPI& t);               // keeps the picked row when there still is one
 void uiWatchListTick(TFT_eSPI& t, uint32_t now);
