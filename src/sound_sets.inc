@@ -184,10 +184,12 @@ static const Part NIGHT_LOST[] = {
 // ---- SATURDAY TOONS ----
 static const Part TOON_TRACKER[] = {
     { TONE, TRI, 0, 0, 420, 0, 2, 20, 100, { 300, 420 }, {}, { 0.35f, 17, 170 } } };
+// The ting was 2637 Hz with a partial at 7911: at the edge of RATE / 2 it folded
+// back as a buzz. All of this one stays under 6 kHz at the highest of its pitches.
 static const Part TOON_CAMERA[] = {
-    { AIR, 0, 0, 0, 22, 45, 1, 60, 100, { 2800 }, {}, { 1.5f } },
-    { AIR, 0, 0, 0, 28, 30, 1, 60, 100, { 1900 }, {}, { 1.5f } },
-    { BELL, 0, 0, 0, 480, 0, 2, 0, 100, { 2637 }, {}, { 3, 0.8f, 240 } } };
+    { AIR, 0, 0, 0, 22, 45, 1, 60, 70, { 2800 }, {}, { 1.5f } },
+    { AIR, 0, 0, 0, 28, 30, 1, 60, 70, { 1900 }, {}, { 1.5f } },
+    { BELL, 0, 0, 0, 480, 0, 4, 0, 90, { 1760 }, {}, { 2, 0.4f, 200 } } };
 static const Part TOON_POLICE[] = {
     { TONE, SIN, 0, 0, 110, 60, 4, 60, 100, { 2350 }, {}, { 0.04f, 32 } },
     { TONE, SIN, 0, 0, 320, 0, 4, 60, 100, { 2350 }, {}, { 0.04f, 32 } } };
