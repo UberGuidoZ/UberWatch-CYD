@@ -231,7 +231,7 @@ static uint8_t openPick(SettingsRow r) {
     // Always in the same order, whatever it was set to: from the first by name in the walk's own ring.
     uint8_t lo = 0;
     for (uint8_t i = 1; i < n; i++) if (strcmp(s_names[i], s_names[lo]) < 0) lo = i;
-    static const char* const FIRST[] = { "OFF", "SMALL", "ALL", "CARD", "PLAIN", "SMALLER PIXEL", "SMALLER", "NORMAL PIXEL", "LESS", "US EASTERN", "LIT CARDS" };
+    static const char* const FIRST[] = { "OFF", "SMALL", "ALL", "CARD", "PLAIN", "SMALLER PIXEL", "SMALLER", "NORMAL PIXEL", "LESS", "US EASTERN", "LIT CARDS", "NEVER" };
     bool got = false;
     for (const char* f : FIRST) for (uint8_t i = 0; i < n && !got; i++) if (!strcmp(s_names[i], f)) { lo = i; got = true; }
     char tmp[20];

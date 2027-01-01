@@ -49,7 +49,9 @@ only proves the speaker works.
 - **SOUNDS** is OFF on a new board, and after flashing the single full file. Set it to ALERTS.
 - **HOW OFTEN** starts on CALM: each kind of device sounds once, then rests for two
   minutes. EVERY ONE plays for every alert card.
-- **STAY QUIET** should be NEVER if you want sounds at night too.
+- **SOUND FOR** on ONLY NEW keeps a device that comes back silent. ALL ALERTS plays each time.
+- **STAY QUIET** should be NEVER if you want sounds at night and with the screen off too.
+- **WATCH LIST** on QUIET TOO keeps watched devices to STAY QUIET as well. ALWAYS lets them through.
 - **PICK EACH SOUND** can silence one kind on its own.
 
 Up to v1.56.31-Uber there was no STAY QUIET: the board was always silent from 11 pm to

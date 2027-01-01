@@ -3743,6 +3743,7 @@ static void holdCatch(const Detection& d) {
     (void)d;
 #endif
 }
+static bool s_soundNew = false;   // the last catch let through was a new device: enterAlert() takes it
 static bool alertMayInterrupt(const Detection& d) {
 #if SQW_DEVTOOLS
     if (g_devQuiet) return false;   // QUIET on the console: no alert takes the screen
@@ -3822,8 +3823,10 @@ static bool alertMayInterrupt(const Detection& d) {
     // The speaker, for every card that comes up by itself, a device that came
     // back included: a card without a sound looked like a broken speaker. HOW
     // OFTEN keeps a drive past a hundred trackers from being a hundred sounds,
-    // and STAY QUIET has the night and the dimmed screen.
-    Sound::newDevice((uint8_t)d.type, MustHear::is(d));
+    // and STAY QUIET has the night and the dimmed screen. With SOUND FOR on ONLY
+    // NEW a device the log holds is silent, but for a tracker that has come along.
+    s_soundNew = isNew || MustHear::alongWithYou(d);
+    if (s_soundNew || !Settings::soundOnlyNew()) Sound::newDevice((uint8_t)d.type, MustHear::is(d));
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
@@ -4379,6 +4382,8 @@ static bool s_alertFromStrip = false;   // opened again from the police strip: n
 // goes to full brightness for it (not at night, in a dark car), and the sound
 // comes again while it is up.
 static uint8_t s_policeRang = 0;
+static bool    s_policeMuted = false;   // it came up on a dimmed screen: lighting it does not end STAY QUIET
+static bool    s_policeKnown = false;   // already in the log: silent with SOUND FOR on ONLY NEW
 static uint32_t alertStaysMs() {
     if (uiAlertPolice()) return s_alertFromQueue ? ALERT_AUTO_DISMISS_MS : PoliceCard::STAYS_MS;
     return s_alertFromQueue ? ALERT_QUEUED_DISMISS_MS : ALERT_AUTO_DISMISS_MS;
@@ -4394,7 +4399,7 @@ static void policeAgain(uint32_t up) {
     if (Settings::buzzerOn() && !Clock::night()) CrowBuzzer::chirp(BUZZ_CHIRP_MS);
 #endif
 #if SQW_SPEAKER
-    Sound::newDevice((uint8_t)lastAlertType, true);
+    if (!(s_policeMuted && Settings::soundQuietDim()) && !(s_policeKnown && Settings::soundOnlyNew())) Sound::newDevice((uint8_t)lastAlertType, true);
 #endif
 #if defined(TWATCH_S3)
     twatchBuzz(Buzz::ALERT);
@@ -4414,6 +4419,9 @@ static void enterAlert(const Detection& d) {
     s_alertFromQueue = false;
     s_alertFromStrip = false;
     s_policeRang = 0;
+    s_policeMuted = s_screenDimmed;
+    s_policeKnown = !s_soundNew;
+    s_soundNew = false;
     PoliceCard::note(d, millis());   // the strip, once this card is closed
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
@@ -4678,7 +4686,7 @@ static void enterWatchAlert() {
 #if defined(TWATCH_S3)
     twatchBuzz(Buzz::WATCH);
 #endif
-    Sound::play(Sound::Id::WATCH_HIT);   // the one sound that ignores the night
+    Sound::play(Sound::Id::WATCH_HIT);   // through STAY QUIET too, with WATCH LIST on ALWAYS
     watchAlertStart = millis();
     transitionStart = watchAlertStart;
     uiWatchAlertInit(*canvas);
@@ -12290,6 +12298,12 @@ void loop() {
                             break;
                         case SettingsRow::SOUND_QUIET:
                             Settings::cycleSoundQuiet();
+                            break;
+                        case SettingsRow::SOUND_FOR:
+                            Settings::toggleSoundOnlyNew();
+                            break;
+                        case SettingsRow::SOUND_WATCH:
+                            Settings::toggleSoundWatchAlways();
                             break;
                         case SettingsRow::SOUND_VOLUME: {
                             // Five percent a press (ten into the bare DAC, whose

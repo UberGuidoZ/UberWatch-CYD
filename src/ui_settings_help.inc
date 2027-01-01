@@ -23,7 +23,9 @@ static const RowHelp HELP[] = {
     { SettingsRow::SOUND_SET, "One style for every sound. Plays a sample", nullptr },
     { SettingsRow::SOUND_EACH, "Mix styles, or silence just one", nullptr },
     { SettingsRow::SOUND_OFTEN, "How often one kind of device may sound", nullptr },
-    { SettingsRow::SOUND_QUIET, "At night (11 to 5), or when the screen dims", nullptr },
+    { SettingsRow::SOUND_FOR, "ONLY NEW: silent if it is already in the log", nullptr },
+    { SettingsRow::SOUND_QUIET, "At night (11 to 5), when the screen dims, or both", nullptr },
+    { SettingsRow::SOUND_WATCH, "ALWAYS: watched devices ignore STAY QUIET", nullptr },
 #endif
 #if SQW_WIFI_5G
     { SettingsRow::WIFI_BANDS, "Both finds more. 2.4 alone checks it oftener", nullptr },

@@ -209,7 +209,7 @@ static const uint8_t WD_ROWS_N = sizeof(WD_ROWS) / sizeof(WD_ROWS[0]);
 // The SOUND page: the board's own sounds, then the show's.
 static const SettingsRow SOUND_ROWS[] = {
     SettingsRow::SOUND_MODE, SettingsRow::SOUND_VOLUME, SettingsRow::SOUND_SET, SettingsRow::SOUND_EACH, SettingsRow::SOUND_OFTEN,
-    SettingsRow::SOUND_QUIET,
+    SettingsRow::SOUND_FOR, SettingsRow::SOUND_QUIET, SettingsRow::SOUND_WATCH,
 #if defined(CARDPUTER_ADV) && defined(CYD_GPS)
     SettingsRow::WARDRIVE_SOUND,
 #endif
@@ -357,6 +357,7 @@ static RowGroupId groupFor(SettingsRow r) {
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_MODE: case SettingsRow::SOUND_VOLUME: case SettingsRow::SOUND_SET:
         case SettingsRow::SOUND_EACH: case SettingsRow::SOUND_OFTEN: case SettingsRow::SOUND_QUIET:
+        case SettingsRow::SOUND_WATCH: case SettingsRow::SOUND_FOR:
             return RowGroupId::SOUNDS;
 #endif
         default:
@@ -1346,6 +1347,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::SOUND_EACH:  label = s_narrow ? "PICK EACH" : "PICK EACH SOUND"; value = ">"; break;
         case SettingsRow::SOUND_OFTEN: label = "HOW OFTEN"; value = Settings::soundOftenName(); break;
         case SettingsRow::SOUND_QUIET: label = "STAY QUIET"; value = Settings::soundQuietName(); break;
+        case SettingsRow::SOUND_FOR: label = "SOUND FOR"; value = Settings::soundOnlyNew() ? "ONLY NEW" : "ALL ALERTS"; break;
+        case SettingsRow::SOUND_WATCH: label = "WATCH LIST"; value = Settings::soundWatchAlways() ? "ALWAYS" : "QUIET TOO"; break;
 #endif
 #if SQW_WIFI_5G
         case SettingsRow::WIFI_BANDS:
@@ -1697,6 +1700,8 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::SOUND_SET:      return Settings::soundSet() == SoundKit::SET_DEFAULT;
         case SettingsRow::SOUND_OFTEN:    return Settings::soundOften() == SoundKit::CALM;
         case SettingsRow::SOUND_QUIET:    return Settings::soundQuiet() == 0;
+        case SettingsRow::SOUND_FOR:      return !Settings::soundOnlyNew();
+        case SettingsRow::SOUND_WATCH:    return !Settings::soundWatchAlways();
 #endif
         default:                          return true;
     }
@@ -1719,6 +1724,8 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::SOUND_SET:      if (!rowIsDefault(r)) Settings::setSoundSet(SoundKit::SET_DEFAULT); break;
         case SettingsRow::SOUND_OFTEN:    while (!rowIsDefault(r) && guard++ < 4) Settings::cycleSoundOften(); break;
         case SettingsRow::SOUND_QUIET:    while (!rowIsDefault(r) && guard++ < 4) Settings::cycleSoundQuiet(); break;
+        case SettingsRow::SOUND_FOR:      if (!rowIsDefault(r)) Settings::toggleSoundOnlyNew(); break;
+        case SettingsRow::SOUND_WATCH:    if (!rowIsDefault(r)) Settings::toggleSoundWatchAlways(); break;
 #endif
         default: break;
     }

@@ -226,7 +226,9 @@ static uint8_t  s_soundVol     = DEFAULT_SOUND_VOLUME;
 #define SOUND_PAGE 1
 static uint8_t  s_sndPick[SoundKit::EV_COUNT];
 static uint8_t  s_sndOften     = SoundKit::CALM;
-static uint8_t  s_sndQuiet     = 0;    // 0 NEVER, 1 AT NIGHT, 2 NIGHT + DIM
+static uint8_t  s_sndQuiet     = 0;    // 0 NEVER, 1 AT NIGHT, 2 NIGHT + DIM, 3 DIM
+static bool     s_sndWatch     = false;
+static bool     s_sndNew       = false;
 #endif
 
 // ---- LoRa -----------------------------------------------------------------
@@ -473,10 +475,21 @@ const char* soundOftenName() {
 void cycleSoundOften() { s_sndOften = (uint8_t)((s_sndOften + 1) % SoundKit::OFTEN_COUNT); s_prefs.putUChar("sndOften", s_sndOften); }
 uint8_t soundQuiet() { return s_sndQuiet; }
 const char* soundQuietName() {
-    static const char* const N[] = { "NEVER", "AT NIGHT", "NIGHT + DIM" };
-    return N[s_sndQuiet < 3 ? s_sndQuiet : 0];
+    static const char* const N[] = { "NEVER", "AT NIGHT", "NIGHT + DIM", "DIM" };
+    return N[s_sndQuiet < 4 ? s_sndQuiet : 0];
 }
-void cycleSoundQuiet() { s_sndQuiet = (uint8_t)((s_sndQuiet + 1) % 3); s_prefs.putUChar("sndQuiet", s_sndQuiet); }
+bool soundQuietNight() { return s_sndQuiet == 1 || s_sndQuiet == 2; }
+bool soundQuietDim()   { return s_sndQuiet == 2 || s_sndQuiet == 3; }
+// NEVER, AT NIGHT, DIM, NIGHT + DIM: the order on the screen.
+void cycleSoundQuiet() {
+    static const uint8_t NEXT[] = { 1, 3, 0, 2 };
+    s_sndQuiet = NEXT[s_sndQuiet < 4 ? s_sndQuiet : 2];
+    s_prefs.putUChar("sndQuiet", s_sndQuiet);
+}
+bool soundWatchAlways() { return s_sndWatch; }
+void toggleSoundWatchAlways() { s_sndWatch = !s_sndWatch; s_prefs.putBool("sndWatch", s_sndWatch); }
+bool soundOnlyNew() { return s_sndNew; }
+void toggleSoundOnlyNew() { s_sndNew = !s_sndNew; s_prefs.putBool("sndNew", s_sndNew); }
 #endif
 uint8_t loraMode()  { return s_loraMode; }
 void cycleLoraMode() { s_loraMode = (uint8_t)((s_loraMode + 1) % 3); s_prefs.putUChar("loraMode", s_loraMode); }
@@ -716,7 +729,9 @@ void load() {
     s_sndOften     = s_prefs.getUChar("sndOften", SoundKit::CALM);
     if (s_sndOften >= SoundKit::OFTEN_COUNT) s_sndOften = SoundKit::CALM;
     s_sndQuiet     = s_prefs.getUChar("sndQuiet", 0);
-    if (s_sndQuiet > 2) s_sndQuiet = 0;
+    if (s_sndQuiet > 3) s_sndQuiet = 0;
+    s_sndWatch     = s_prefs.getBool("sndWatch", false);
+    s_sndNew       = s_prefs.getBool("sndNew", false);
     // Read what is there: a release with more events finds a shorter list.
     memset(s_sndPick, SoundKit::SET_DEFAULT, sizeof s_sndPick);
     { const size_t n = s_prefs.getBytesLength("sndPick");
@@ -1161,7 +1176,7 @@ void restoreDefaults() {
         "autoquiet", "conf", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "sdsave",
         "typemask", "typecount", "recorders",
         "pwrOn", "pwrScrnT", "pwrDim", "pwrFps", "pwrIdleT", "pwrCpu", "pwrWake", "pwrRadio", "bleWin", "idleCpu",
-        "buzzMode", "buzz", "buzzer", "sndMode", VOLUME_KEY, "sndOften", "sndQuiet", "sndPick", "huntTick",
+        "buzzMode", "buzz", "buzzer", "sndMode", VOLUME_KEY, "sndOften", "sndQuiet", "sndWatch", "sndNew", "sndPick", "huntTick",
         "ltOn", "ltAlert", "ltMsg", "ltIdle", "ltColor", "ltBri7", "ltBright",
     };
     for (const char* k : KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);

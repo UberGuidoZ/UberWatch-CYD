@@ -253,13 +253,15 @@ the 2-pin speaker socket. Which way round does not matter. Do not connect
 either wire to ground, headphones or another amplifier.
 
 Then turn it on in **Settings > ALERTS > SOUND**: ALERTS or ALL, a volume, a set
-of sounds (CLASSIC to start with), a pick for each kind of alert, and two limits.
+of sounds (CLASSIC to start with), a pick for each kind of alert, and the limits below.
 It is off by default. In HUNT it ticks faster as you get closer.
 
 | Limit | What it does |
 |---|---|
 | **HOW OFTEN** | CALM (the default): each kind of device sounds once, then rests for two minutes, with at least eight seconds between sounds; odds and ends (beacons, smart speakers) stay silent. RARE: drones and hacking gear only. EVERY ONE: every alert card. Whichever you pick, police gear, skimmers, hacking gear, camera glasses, MY ALERTS and a tracker that has come along with you are not held back, unless the match is a weak one |
-| **STAY QUIET** | NEVER (the default). AT NIGHT: nothing from 11 pm to 5 am, once the clock is set, except a device on your watch list. NIGHT + DIM: also nothing while the screen is dimmed or off |
+| **SOUND FOR** | ALL ALERTS (the default): a device that comes back sounds again. ONLY NEW: a device already in the LOG since the board started stays silent, though its card still comes up. A tracker that has come along with you, and your watch list, still sound. Phones and tags change their address now and then, which can make one new again |
+| **STAY QUIET** | NEVER (the default). AT NIGHT: nothing from 11 pm to 5 am, once the clock is set. DIM: nothing while the screen is dimmed or off, so a short press of BOOT (pocket mode) mutes the board. NIGHT + DIM: both |
+| **WATCH LIST** | QUIET TOO (the default): a device on your watch list keeps to STAY QUIET like the rest. ALWAYS: it sounds anyway |
 
 Sounds go with the alert cards that come up by themselves, so a device that is ignored,
 snoozed or below ALERT FILTER is silent too. Taps in the SOUND menu always play, even

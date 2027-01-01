@@ -295,8 +295,15 @@ namespace Settings {
     const char* soundOftenName();
     void        cycleSoundOften();
     // STAY QUIET: 0 NEVER (the default), 1 AT NIGHT (eleven to five, by a set
-    // clock), 2 NIGHT + DIM (and while the screen is dimmed or off).
+    // clock), 2 NIGHT + DIM, 3 DIM (while the screen is dimmed or off). Saved as
+    // these numbers, so DIM, the newest, is the last.
     uint8_t     soundQuiet();
+    bool        soundQuietNight();
+    bool        soundQuietDim();
+    bool        soundWatchAlways();               // a watch-list hit sounds through STAY QUIET (off to start with)
+    void        toggleSoundWatchAlways();
+    bool        soundOnlyNew();                   // SOUND FOR: only a device the log does not hold (off: every alert)
+    void        toggleSoundOnlyNew();
     const char* soundQuietName();
     void        cycleSoundQuiet();
 

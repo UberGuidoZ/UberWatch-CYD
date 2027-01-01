@@ -15,8 +15,8 @@
 // default), ALERTS or ALL, with its volume, the set they come from, a pick for
 // each one, how often alerts may speak and when to stay quiet; the movies and bumpers have a
 // switch and a volume of their own. The rules for when a sound may play are
-// STAY QUIET's (NEVER to start with; or at night, except a watch-list hit, which
-// is what a watch list is for; or also with the screen dimmed), and never at
+// STAY QUIET's (NEVER to start with; or at night, with the screen dimmed, or
+// both; a watch-list hit sounds anyway with WATCH LIST on ALWAYS), and never at
 // boot, never through the security wipe. The alert sounds also follow the alert
 // gate in main.cpp (alertMayInterrupt): a card that comes up by itself speaks,
 // for a device that came back too, as often as HOW OFTEN lets its kind.

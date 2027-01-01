@@ -979,12 +979,11 @@ void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
 
 namespace Sound {
 // The rules, for both kinds of board. `alert` is a sound ALERTS plays too.
-static bool mayNow(bool alert, bool evenAtNight) {
+static bool mayNow(bool alert, bool watched) {
     const uint8_t mode = Settings::soundMode();              // 0 OFF, 1 ALERTS, 2 ALL
     if (!s_ok || mode == 0 || (!alert && mode < 2)) return false;
-    const uint8_t q = Settings::soundQuiet();                // 0 NEVER, 1 AT NIGHT, 2 NIGHT + DIM
-    if (q == 2 && s_hush) return false;
-    return evenAtNight || q == 0 || !Clock::night();
+    if (watched && Settings::soundWatchAlways()) return true;     // WATCH LIST on ALWAYS: through STAY QUIET
+    return !(Settings::soundQuietDim() && s_hush) && !(Settings::soundQuietNight() && Clock::night());
 }
 static void ask(uint8_t b) { if (s_ok && wakeUp()) xQueueSend(s_q, &b, 0); }   // a full queue drops the sound, not the frame
 void play(Id id, bool sample) {
