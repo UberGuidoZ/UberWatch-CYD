@@ -15,7 +15,8 @@ make -C sim            # squachsim and squachsim-live (g++ and make; WSL on Wind
 ```
 
 Screens include `boot clear alert log hunt settings rawscan watchalert desk squad
-compose meshmenu phone spectrum sensing update diagnostics colorcheck battery`.
+compose meshmenu phone spectrum sensing update diagnostics colorcheck battery
+watchlist`.
 Environment variables add detail, for example `SQUACHSIM_LOOK=0..2` for the color
 look and `SQUACHSIM_TAPS="x,y"` to tap before the picture is taken.
 

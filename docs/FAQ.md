@@ -41,6 +41,14 @@ Apple's signal does not say whether it is an iPhone, an iPad or a Mac.
 **NOT SET UP on an AirTag** means nobody has linked it to a phone: it is new, or it
 was reset. It can't follow anyone until somebody sets it up.
 
+## Why does an alert say MET BEFORE, and a name like VERN?
+
+The board has heard that same device on three or more different days, so it gave it a
+made-up name that is easier to remember than an address. It is a real device near you,
+often a neighbor's doorbell or camera, and the name says nothing about whose it is. The
+card shows how many days it has been heard. It is not on your watch list unless you put
+it there. Settings > SYSTEM > RESET STATS clears the names, along with the counts.
+
 ## An alert comes up, but there is no sound
 
 Look in Settings > ALERTS > SOUND. The taps there always play, so a sample you can hear
