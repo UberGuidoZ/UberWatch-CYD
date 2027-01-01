@@ -145,8 +145,7 @@ jobs:
           cat > notes.md <<'EOF'
           ## Flashing
 
-          `cyd32c` is the 3.2" capacitive ESP32-2432S032C. If the board does not
-          connect, hold **BOOT** while plugging in the cable.
+          `cyd32c` is the 3.2" capacitive ESP32-2432S032C. If the board does not connect, hold **BOOT** while plugging in the cable.
 
           Everything in one file. This also erases the settings on the board:
 
