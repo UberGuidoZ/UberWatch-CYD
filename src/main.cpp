@@ -10487,6 +10487,11 @@ void loop() {
                       (unsigned long)s_loopHeapFree, (unsigned long)s_loopHeapLargest);
     }
     crashCrumbTick(now, engine.lifetimeTotal(), (uint8_t)state);
+    {   // CHECK COLORS asks what this glass makes of red, green and blue: never through NIGHT RED or DAYLIGHT.
+        static bool s_plainNow = false;
+        const bool plain = state == AppState::COLOR_CHECK;
+        if (plain != s_plainNow) { s_plainNow = plain; Serious::plain(plain); FramePush::relook(); FramePush::invalidate(); }
+    }
     // Confirms a probationary image once it has run long enough, and drives a
     // Bluetooth update's flash work -- the BLE callbacks only hand it jobs.
     OtaCore::tick(now);

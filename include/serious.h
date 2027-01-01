@@ -28,4 +28,5 @@ uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]);   
 void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom);   // leftMs < 0: no timer running
 void logEmpty(TFT_eSPI& t, int top, int bottom);
 uint16_t look(uint16_t c);                   // a colour as the picked look shows it
+void plain(bool on);                         // every colour as it is, for CHECK COLORS; the pushers want relook() after
 }
