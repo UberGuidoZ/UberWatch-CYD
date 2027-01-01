@@ -41,6 +41,8 @@ inline bool alongWithYou(const Detection& d) {
         case DetectionType::AIRTAG: case DetectionType::SAMSUNG_TAG:
         case DetectionType::GOOGLE_TAG: case DetectionType::TILE:
             return d.stops >= 2 && d.owner != OWNER_WITH;
+        // Your own phone goes where you go: only one that says it is apart from its owner.
+        case DetectionType::PHONE: return d.stops >= 2 && d.owner == OWNER_AWAY;
         default: return false;
     }
 }

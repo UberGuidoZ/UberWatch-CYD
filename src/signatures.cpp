@@ -1019,6 +1019,27 @@ AppleTag appleTag(const uint8_t* payload, uint8_t len, uint8_t* frame, uint8_t* 
     return AppleTag::NONE;
 }
 
+// The names fit Detection::name (19 letters): the saved LOG keeps only that.
+// Apple's status byte does not tell an iPhone from an iPad or a Mac.
+const char PHONE_APPLE[] = "iPhone, iPad or Mac", PHONE_AIRPODS[] = "AirPods",
+           PHONE_HEADPHONES[] = "Headphones", PHONE_ANDROID[] = "Android phone";
+
+const char* applePhone(const uint8_t* payload, uint8_t len, uint8_t* frame) {
+    if (frame) *frame = 0;
+    if (!payload) return nullptr;
+    for (uint8_t i = 0; i + 4 < len; i++) {
+        const uint8_t* p = payload + i;
+        if (p[0] != 0x4C || p[1] != 0x00 || p[2] != 0x12 || (p[3] != 0x19 && p[3] != 0x02)) continue;
+        const uint8_t what = (p[4] >> 4) & 3;
+        const bool headphones = p[3] == 0x02 && i + 6 < len && p[6] == 0x07;
+        const char* n = what == 0 ? PHONE_APPLE : what == 3 ? PHONE_AIRPODS : what == 2 && headphones ? PHONE_HEADPHONES : nullptr;
+        if (!n) return nullptr;
+        if (frame) *frame = p[3];
+        return n;
+    }
+    return nullptr;
+}
+
 // Apple's Continuity "Hey Siri" message (furiousMAC/continuity, hey_siri.md):
 // type 0x08, length 7 -- a perceptual hash (2), SNR (1), confidence (1), the
 // device class (2), a random byte (1). Class 0x0007 is a HomePod, and nothing
@@ -1076,10 +1097,12 @@ bool isAxonBwcPayload(const uint8_t* payload, uint8_t len) {
 // Google's spec has a tag say 0x06 in its flags, Bluetooth LE and nothing else;
 // a phone also speaks the older kind and leaves that bit (0x04) out. AirGuard
 // tells the two apart the same way (GoogleFindMyNetwork.kt).
-uint8_t fmdnFrameType(const uint8_t* payload, uint8_t len) {
+static bool saysPhone(const uint8_t* payload, uint8_t len) {
+    return forEachAd(payload, len, [](uint8_t type, const uint8_t* d, uint8_t n) {
+        return type == 0x01 && n >= 1 && !(d[0] & 0x04); });
+}
+static uint8_t findHubFrame(const uint8_t* payload, uint8_t len) {
     uint8_t ft = 0;
-    if (forEachAd(payload, len, [](uint8_t type, const uint8_t* d, uint8_t n) {
-            return type == 0x01 && n >= 1 && !(d[0] & 0x04); })) return 0;
     forEachAd(payload, len, [&](uint8_t type, const uint8_t* d, uint8_t n) {
         if (type == 0x16 && n >= 3 && d[0] == 0xAA && d[1] == 0xFE && (d[2] == 0x40 || d[2] == 0x41)) {
             ft = d[2];
@@ -1089,6 +1112,8 @@ uint8_t fmdnFrameType(const uint8_t* payload, uint8_t len) {
     });
     return ft;
 }
+uint8_t fmdnFrameType(const uint8_t* payload, uint8_t len) { return saysPhone(payload, len) ? 0 : findHubFrame(payload, len); }
+uint8_t androidPhoneFrame(const uint8_t* payload, uint8_t len) { return saysPhone(payload, len) ? findHubFrame(payload, len) : 0; }
 
 // nyanBOX, from its own source (github.com/jbohack/nyanBOX, MIT): the list of
 // 128-bit services (AD type 0x07, or 0x06) holds 6e79616e-424f-582d-7365-
@@ -1178,6 +1203,7 @@ Confidence confidenceFor(DetectionType t) {
         case DetectionType::META:
         case DetectionType::RAVEN:
         case DetectionType::AIRTAG:
+        case DetectionType::PHONE:
         case DetectionType::DRONE:
         case DetectionType::ALPR:
         case DetectionType::GOOGLE_TAG:

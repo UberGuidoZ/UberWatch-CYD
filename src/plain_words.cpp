@@ -1,8 +1,17 @@
 // SquachWatch-CYD — one set of plain words for what was caught
 #include "plain_words.h"
 #include "signatures.h"
+#include <string.h>
 
 namespace Plain {
+
+const char* phoneName(const char* n, bool brief) {
+    if (n && !strcmp(n, PHONE_APPLE))      return brief ? "IPHONE/MAC" : "IPHONE OR MAC";
+    if (n && !strcmp(n, PHONE_AIRPODS))    return "AIRPODS";
+    if (n && !strcmp(n, PHONE_HEADPHONES)) return "HEADPHONES";
+    if (n && !strcmp(n, PHONE_ANDROID))    return brief ? "ANDROID" : "ANDROID PHONE";
+    return brief ? "PHONE" : "PHONE OR EARBUDS";
+}
 
 const char* name(DetectionType t, const char* vendor) {
     switch (t) {
@@ -26,6 +35,7 @@ const char* name(DetectionType t, const char* vendor) {
         case DetectionType::LORAWAN:     return "LORAWAN NETWORK";
         case DetectionType::MINE:        return "YOUR ALERT";
         case DetectionType::LISTENER:    return isRecorderVendor(vendor) ? "VOICE RECORDER" : "SMART SPEAKER";
+        case DetectionType::PHONE:       return "PHONE OR EARBUDS";
         default:                         return "DEVICE";
     }
 }
@@ -47,6 +57,7 @@ const char* shortName(DetectionType t, const char* vendor) {
         case DetectionType::HACKER:      return "HACKER GEAR";
         case DetectionType::LORAWAN:     return "LORAWAN";
         case DetectionType::LISTENER:    return isRecorderVendor(vendor) ? "RECORDER" : "SPEAKER";
+        case DetectionType::PHONE:       return "PHONE";
         default:                         return name(t, vendor);
     }
 }
@@ -91,6 +102,7 @@ const char* columnName(DetectionType t) {
         case DetectionType::LORAWAN: return "LWAN";
         case DetectionType::LISTENER: return "MIC";
         case DetectionType::MINE: return "MINE";
+        case DetectionType::PHONE: return "PHONE";
         default: return "?";
     }
 }

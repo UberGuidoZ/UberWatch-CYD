@@ -685,6 +685,8 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
                             // with microphones, and certain (see the rule).
                             det.type = DetectionType::LISTENER;
                             label    = "HomePod";
+                        } else if (applePhone(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
+                            det.type = DetectionType::PHONE;
                         }
                     }
                 }
@@ -700,11 +702,12 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             isAirTagPayload(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
             det.type = DetectionType::AIRTAG;
         }
+        if (det.type == DetectionType::UNKNOWN && applePhone(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) det.type = DetectionType::PHONE;
         // A Find My device sends from a random static address: the top two
         // bits of the first printed byte are 11, because they are part of the
         // key. An Apple advert from any other kind of address is something
         // else (#167). A tag not set up yet is left alone: it has no key.
-        if (det.type == DetectionType::AIRTAG && (det.mac[0] & 0xC0) != 0xC0 &&
+        if ((det.type == DetectionType::AIRTAG || det.type == DetectionType::PHONE) && (det.mac[0] & 0xC0) != 0xC0 &&
             appleTag(adv->getPayload().data(), (uint8_t)adv->getPayload().size()) != AppleTag::NOT_SET_UP) {
             det.type = DetectionType::UNKNOWN;
             label    = nullptr;
@@ -735,6 +738,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             det.type = DetectionType::GOOGLE_TAG;
             label    = "FindHub";
         }
+        if (det.type == DetectionType::UNKNOWN && androidPhoneFrame(raw, rawLen)) det.type = DetectionType::PHONE;
         // A known UUID carried as service data rather than in the UUID list --
         // how most trackers (Tile, the DULT standard) actually advertise.
         if (det.type == DetectionType::UNKNOWN) {
@@ -889,6 +893,20 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             det.owner  = fr == 0x02 ? OWNER_WITH : fr == 0x19 ? OWNER_AWAY : OWNER_NONE;
             if (tag == AppleTag::NOT_SET_UP) snprintf(det.name, sizeof det.name, "Not set up");
             logOwner(det, st, fr);
+        } else if (det.type == DetectionType::PHONE) {
+            // The name says what it is, and is what the saved LOG keeps. Apart
+            // from its owner once it sends the full frame (Apple) or the
+            // unwanted-tracking one (Google): lost, switched off, or left
+            // somewhere on purpose. The short frame only says the owner is by
+            // when it is earbuds; a phone sends it all day.
+            uint8_t fr = 0;
+            const char* n = applePhone(adv->getPayload().data(), (uint8_t)adv->getPayload().size(), &fr);
+            det.vendor = n ? "Apple" : "Google";
+            if (n == PHONE_HEADPHONES) det.vendor = "Find My";
+            if (!n) { n = PHONE_ANDROID; fr = androidPhoneFrame(adv->getPayload().data(), (uint8_t)adv->getPayload().size()); }
+            snprintf(det.name, sizeof det.name, "%s", n);
+            det.owner = fr == 0x19 || fr == 0x41 ? OWNER_AWAY
+                      : fr == 0x02 && n != PHONE_APPLE ? OWNER_WITH : OWNER_UNKNOWN;
         } else if (det.type == DetectionType::DRONE) {
             det.vendor = "DroneID";
         } else if (det.type == DetectionType::META) {
@@ -2430,12 +2448,12 @@ void DetectionEngine::postBle(Detection d) {
     // if the old address turns up again in the next 30 s (one missed advert
     // is common with WiFi sharing the radio): then the newcomer gets its own
     // row and its own "new tag" alert, a few seconds late rather than never.
-    if (d.type == DetectionType::AIRTAG) {
+    if (d.type == DetectionType::AIRTAG || d.type == DetectionType::PHONE) {
         const uint32_t now = millis();
         if (_foldSlot >= 0 && now - _foldAt < 30000u && memcmp(d.mac, _foldOld, 6) == 0) {
             Detection& r = _log[_foldSlot];
             _foldSlot = -1;
-            if (r.type == DetectionType::AIRTAG && memcmp(r.mac, _foldNew.mac, 6) == 0) {
+            if (r.type == d.type && memcmp(r.mac, _foldNew.mac, 6) == 0) {
                 Serial.printf("[airtag] %02x:%02x:%02x:... heard again: that fold was two tags, unfolded\n",
                               d.mac[0], d.mac[1], d.mac[2]);
                 noteMoved(r.mac, d.mac);
@@ -2451,7 +2469,7 @@ void DetectionEngine::postBle(Detection d) {
         for (uint8_t i = 0; i < _logCount; i++) {
             const uint8_t slot = (_logHead + LOG_CAP - 1 - i) % LOG_CAP;
             const Detection& r = _log[slot];
-            if (r.type != DetectionType::AIRTAG || r.restored) continue;
+            if (r.type != d.type || r.restored || (d.type == DetectionType::PHONE && strcmp(r.name, d.name))) continue;
             const uint32_t quiet = now - r.lastSeen;
             if (quiet < 2500 || quiet > 15000) continue;
             const int diff = abs((int)r.rssi - (int)d.rssi);

@@ -13,8 +13,10 @@ namespace Plain {
 const char* name(DetectionType t, const char* vendor = nullptr);
 // The same in eleven letters or fewer: "BODY CAMERA".
 const char* shortName(DetectionType t, const char* vendor = nullptr);
-inline const char* name(const Detection& d)      { return name(d.type, d.vendor); }
-inline const char* shortName(const Detection& d) { return shortName(d.type, d.vendor); }
+// A PHONE says which kind in its name, which the saved LOG keeps and the vendor it does not.
+const char* phoneName(const char* n, bool brief);
+inline const char* name(const Detection& d)      { return d.type == DetectionType::PHONE ? phoneName(d.name, false) : name(d.type, d.vendor); }
+inline const char* shortName(const Detection& d) { return d.type == DetectionType::PHONE ? phoneName(d.name, true) : shortName(d.type, d.vendor); }
 
 // VERY CLOSE, NEAR or FAR. A guess from the signal, so three steps and no more.
 enum class Range : uint8_t { FAR, NEAR, CLOSE };

@@ -45,6 +45,8 @@ static const CardType CARD_TYPES[] = {
     { "A WiFi name you watch for.", "MATCHES ONE OF MY ALERTS", "Anyone can name a network this. Check where it is.", 0xB37F, 0xDEDF },
     // LISTENER
     { "A smart speaker with mics.", "A SMART-SPEAKER RADIO", "In a rental? Ask the host about it, or unplug it.", 0xB37F, 0xFB75 },
+    // PHONE
+    { "A phone, computer or earbuds.", "A FIND MY OR FIND HUB SIGNAL", "Usually somebody's own. Still there when you're alone? Look.", 0xFDA0, 0x6EDF },
 };
 
 static const CardPage CARD_PAGES[] = {
@@ -101,6 +103,10 @@ static const CardPage CARD_PAGES[] = {
     { "HIDDEN CAMERA", "A cheap camera in setup mode.", "ITS SETUP NETWORK NAME", "In a rental? Look around the room for a tiny lens." },
     { "NEW AIRTAG", "An AirTag nobody has set up.", "ITS SET-UP SIGNAL", "Not linked to a phone, so it can't follow anyone yet." },
     { "FIND MY TAG", "Someone's Find My tracker.", "APPLE FIND MY BROADCAST", "Not yours and been with you a while? Check bags and the car." },
+    { "IPHONE OR MAC", "An iPhone, iPad or Mac.", "ITS FIND MY SIGNAL", "Usually somebody's own. Still there when you're alone? Look." },
+    { "AIRPODS", "A pair of AirPods.", "THEIR FIND MY SIGNAL", "Not yours and staying with you? Check bags and the car." },
+    { "HEADPHONES", "Headphones or earbuds.", "THEIR FIND MY SIGNAL", "Not yours and staying with you? Check bags and the car." },
+    { "ANDROID PHONE", "An Android phone.", "ITS FIND HUB SIGNAL", "Usually somebody's own. Still there when you're alone? Look." },
     { "RAY-BAN META", "Ray-Ban Meta camera glasses.", "META GLASSES' OWN ID", "A small white LED on the frame means it's recording." },
     { "META DEVICE", "Camera glasses, or a VR headset.", "META'S ID, ALSO ON QUEST", "Look for glasses before worrying." },
     { "LUXOTTICA", "Maybe camera glasses.", "A LUXOTTICA RADIO", "Ray-Ban and Oakley's maker builds Meta's glasses." },

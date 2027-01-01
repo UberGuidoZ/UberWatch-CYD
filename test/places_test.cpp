@@ -193,6 +193,16 @@ int main() {
     static const uint8_t PODS2[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x01, 0x0F, 0x20, 0x55, 0x00, 0x00 };
     ck("AirPods with the model where a tag's would be are still not", TAG(PODS2) == AppleTag::NONE);
 
+    suite("...but each says what it is, since one can be left in a bag too");
+    #define WHO(a, w, f) (applePhone(a, sizeof a, &fr) == (w) && fr == (f))
+    ck("an iPhone, iPad or Mac in use", WHO(PHONE0, PHONE_APPLE, 0x02) && WHO(PHONE3, PHONE_APPLE, 0x02));
+    ck("...and one switched off or offline", WHO(PHONE_OFF, PHONE_APPLE, 0x19));
+    ck("AirPods, lost and with their owner", WHO(PODS_LOST, PHONE_AIRPODS, 0x19) && WHO(PODS_NEAR, PHONE_AIRPODS, 0x02));
+    ck("another brand's headphones", WHO(HEADPHONES, PHONE_HEADPHONES, 0x02));
+    ck("no tag is one of them", WHO(AIRTAG, nullptr, 0) && WHO(NEARBY, nullptr, 0) && WHO(OTHER, nullptr, 0) && WHO(OTHER_NEAR, nullptr, 0));
+    ck("nor a loose Apple block, a cut frame or AirPods pairing", WHO(LOOSE, nullptr, 0) && WHO(SHORT, nullptr, 0) && WHO(AIRPODS, nullptr, 0));
+    ck("the names fit a row, whole", strlen(PHONE_APPLE) < sizeof(Detection::name) && strlen(PHONE_ANDROID) < sizeof(Detection::name));
+
     suite("An AirTag nobody has set up is still caught");
     // The bench capture (2026-11-20, and again 2026-12-29).
     static const uint8_t UNPAIRED[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x05, 0x00, 0x55, 0x10, 0x00, 0x00, 0x01, 0x17, 0x17, 0xCC, 0x48 };

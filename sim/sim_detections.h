@@ -165,6 +165,10 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::LISTENER,    {0x34, 0x7E, 0x5C}, "Sonos",       "",               -58, true,  "Sonos speaker" },
     { DetectionType::LISTENER,    {0x02, 0x00, 0x4C}, "HomePod",     "",               -63, false, "HomePod" },
     { DetectionType::LISTENER,    {0x02, 0x0F, 0xB2}, "PLAUD",       "",               -64, false, "PLAUD recorder" },
+    { DetectionType::PHONE,       {0xC2, 0x12, 0x4C}, "Apple",       "iPhone, iPad or Mac", -57, false, "iPhone, iPad or Mac" },
+    { DetectionType::PHONE,       {0xC3, 0x12, 0x4C}, "Apple",       "AirPods",        -55, false, "AirPods" },
+    { DetectionType::PHONE,       {0xC4, 0x12, 0x4C}, "Find My",     "Headphones",     -61, false, "Find My headphones" },
+    { DetectionType::PHONE,       {0xC5, 0xFE, 0xAA}, "Google",      "Android phone",  -63, false, "Android phone" },
 };
 inline const size_t kSimProfileCount = sizeof(kSimProfiles) / sizeof(kSimProfiles[0]);
 

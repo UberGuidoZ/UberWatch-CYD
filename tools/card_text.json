@@ -20,7 +20,8 @@
     { "key": "HACKER", "label": "Hacking tools", "kind": ["#33ff99", "#00c8ff"], "head": "A wireless hacking tool.", "why": "A KNOWN TOOL NAME OR ADDRESS", "tip": "Usually a hobbyist. Watch for odd popups or WiFi drops." },
     { "key": "LORAWAN", "label": "LoRaWAN", "kind": ["#00c8a0", "#33ff99"], "head": "A long-range sensor network.", "why": "A LORAWAN NETWORK PREFIX", "tip": "Meters and sensors report over it. Nothing to do." },
     { "key": "MINE", "label": "My alerts", "kind": ["#b56dff", "#dedbff"], "head": "A WiFi name you watch for.", "why": "MATCHES ONE OF MY ALERTS", "tip": "Anyone can name a network this. Check where it is." },
-    { "key": "LISTENER", "label": "Smart speakers", "kind": ["#b56dff", "#ff71ce"], "head": "A smart speaker with mics.", "why": "A SMART-SPEAKER RADIO", "tip": "In a rental? Ask the host about it, or unplug it." }
+    { "key": "LISTENER", "label": "Smart speakers", "kind": ["#b56dff", "#ff71ce"], "head": "A smart speaker with mics.", "why": "A SMART-SPEAKER RADIO", "tip": "In a rental? Ask the host about it, or unplug it." },
+    { "key": "PHONE", "label": "Phones and earbuds", "kind": ["#ffb000", "#7fd4ff"], "head": "A phone, computer or earbuds.", "why": "A FIND MY OR FIND HUB SIGNAL", "tip": "Usually somebody's own. Still there when you're alone? Look." }
   ],
   "devices": [
     { "type": "HACKER", "title": "FLIPPER ZERO", "head": "A Flipper Zero.", "why": "ITS OWN BLUETOOTH NAME", "tip": "Phone popping up fake pairing alerts? This may be why." },
@@ -79,6 +80,10 @@
     { "type": "META", "title": "LUXOTTICA", "head": "Maybe camera glasses.", "why": "A LUXOTTICA RADIO", "tip": "Ray-Ban and Oakley's maker builds Meta's glasses." },
     { "type": "META", "title": "SPECTACLES", "head": "Snap Spectacles.", "why": "SNAP'S BLUETOOTH ID", "tip": "Camera glasses that record short clips." },
     { "type": "META", "title": "ROKID", "head": "Maybe Rokid glasses.", "why": "ROKID'S PARENT COMPANY BLOCK", "tip": "Some models have cameras; some don't." },
-    { "type": "META", "title": "VUZIX", "head": "Vuzix smart glasses.", "why": "REGISTERED TO VUZIX", "tip": "Many models have a camera." }
+    { "type": "META", "title": "VUZIX", "head": "Vuzix smart glasses.", "why": "REGISTERED TO VUZIX", "tip": "Many models have a camera." },
+    { "type": "PHONE", "title": "IPHONE OR MAC", "head": "An iPhone, iPad or Mac.", "why": "ITS FIND MY SIGNAL", "tip": "Usually somebody's own. Still there when you're alone? Look." },
+    { "type": "PHONE", "title": "AIRPODS", "head": "A pair of AirPods.", "why": "THEIR FIND MY SIGNAL", "tip": "Not yours and staying with you? Check bags and the car." },
+    { "type": "PHONE", "title": "HEADPHONES", "head": "Headphones or earbuds.", "why": "THEIR FIND MY SIGNAL", "tip": "Not yours and staying with you? Check bags and the car." },
+    { "type": "PHONE", "title": "ANDROID PHONE", "head": "An Android phone.", "why": "ITS FIND HUB SIGNAL", "tip": "Usually somebody's own. Still there when you're alone? Look." }
   ]
 }

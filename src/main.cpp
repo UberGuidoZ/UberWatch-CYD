@@ -3762,7 +3762,7 @@ static bool alertMayInterrupt(const Detection& d) {
     if (!exempt && Settings::quietTrackers()) {
         switch (d.type) {
             case DetectionType::AIRTAG: case DetectionType::TILE: case DetectionType::SAMSUNG_TAG:
-            case DetectionType::GOOGLE_TAG: case DetectionType::RING:
+            case DetectionType::GOOGLE_TAG: case DetectionType::RING: case DetectionType::PHONE:
                 return false;
             default: break;
         }

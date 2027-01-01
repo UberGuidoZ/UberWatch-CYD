@@ -53,7 +53,11 @@ enum class DetectionType : uint8_t {
     // saved in LOG rows and IGNORE lists since v1.49.0, so it keeps 19, and the
     // lists that walk the catalogue use catalogueAt() below to skip MINE.
     LISTENER = 20,
-    COUNT   = 21
+    // A phone, a computer or earbuds sending a finder network's signal (Apple's
+    // Find My, Google's Find Hub). Not made to be a tracker, but one left in a
+    // bag or a car can be followed like one. The name says which.
+    PHONE   = 21,
+    COUNT   = 22
 };
 
 inline const char* detectionTypeName(DetectionType t) {
@@ -78,6 +82,7 @@ inline const char* detectionTypeName(DetectionType t) {
         case DetectionType::LORAWAN:     return "LORAWAN";
         case DetectionType::MINE:        return "MY ALERT";
         case DetectionType::LISTENER:    return "LISTENER";
+        case DetectionType::PHONE:       return "PHONE";
         default:                         return "UNKNOWN";
     }
 }

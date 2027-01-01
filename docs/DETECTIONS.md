@@ -190,14 +190,14 @@ broadcasts Apple's company ID (`0x004C`) with message type `0x12`:
 
 **Phones are not tags.** Every iPhone, iPad, Mac and pair of AirPods sends
 type `0x12` as well, so the type alone proves nothing. Two bits of the status
-byte (`0x30`) say what is sending, and only two of the four answers count:
+byte (`0x30`) say what is sending, and only two of the four answers are a tag:
 
 | `status & 0x30` | Sender | Reported? |
 |---|---|---|
-| `0x00` | iPhone, iPad, Mac | no |
+| `0x00` | iPhone, iPad, Mac | as `PHONE` |
 | `0x10` | AirTag | yes |
 | `0x20` | Another brand's Find My tag, or a newer AirTag | yes, as `Find My` |
-| `0x30` | AirPods | no |
+| `0x30` | AirPods | as `PHONE` |
 
 Up to v1.56.28-Uber that byte was read but not used, and any 30-byte Apple advert
 counted too, so iPhones and Macs turned up as `AIRTAG`. In the original project's bench logs
@@ -214,9 +214,28 @@ the [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance
 scoring table, and captures from a real AirTag for the not-set-up frame.
 
 **Known gap:** headphones from other brands that are on Find My can use the
-same `0x20` as a tag. The ones that follow it with a pairing block are dropped;
+same `0x20` as a tag. The ones that follow it with a pairing block are a `PHONE`;
 the rest show up as `Find My`. Tags also change their address, so one tag can
 make more than one LOG row over a day.
+
+## Phones, computers and earbuds - `PHONE` - **Medium confidence**
+
+They are on a finder network too, so one left in a bag or a car can be followed
+like a tag. They get a kind and a switch of their own, and are named for what they are:
+
+| Name | What says so |
+|---|---|
+| iPhone, iPad or Mac | Apple `4C 00 12`, status bits `0x00`. Nothing in it says which of the three |
+| AirPods | The same, status bits `0x30` |
+| Headphones | The same, status bits `0x20`, with a pairing block after the short frame |
+| Android phone | Google's Find Hub frame (`0xFEAA`, `0x40` or `0x41`), with flags that say it speaks classic Bluetooth too |
+
+An Apple advert counts only from a random static address, as for tags. One that
+says it is apart from its owner (Apple's full frame `0x19`, Google's `0x41`) and has
+been to two places with you is treated like a tag that is going along with you. Your
+own phone normally sends the short frame, so it is not.
+
+**Source:** [AirGuard](https://github.com/seemoo-lab/AirGuard), as above.
 
 ---
 

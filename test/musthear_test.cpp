@@ -41,6 +41,11 @@ int main() {
     ck("not an address anybody can type in", !is(DetectionType::HACKER, Confidence::LOW_CONF));
     ck("police gear goes ahead of both", MustHear::rank(DetectionType::AXON, Confidence::LOW_CONF) > MustHear::rank(DetectionType::HACKER, Confidence::HIGH_CONF) &&
                                          MustHear::rank(DetectionType::AXON, Confidence::LOW_CONF) > MustHear::rank(DetectionType::META, Confidence::HIGH_CONF));
+    {
+        Detection p{}; p.type = DetectionType::PHONE; p.stops = 3;
+        ck("your own phone going where you go is not owed a card", !MustHear::is(p));
+        p.owner = OWNER_AWAY; ck("one apart from its owner is, once it has been to two places with you", MustHear::rank(p) == 2);
+    }
     ck("not an AirTag, however sure", !is(DetectionType::AIRTAG, Confidence::HIGH_CONF));
 
     suite("An AirTag right behind it does not hide it");

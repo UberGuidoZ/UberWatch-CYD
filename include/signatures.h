@@ -85,6 +85,12 @@ const char* mfgIdName(uint16_t mfgId);
 //   *status  the byte after it
 enum class AppleTag : uint8_t { NONE, AIRTAG, FIND_MY, NOT_SET_UP };
 AppleTag appleTag(const uint8_t* payload, uint8_t len, uint8_t* frame = nullptr, uint8_t* status = nullptr);
+// The other senders of the same message: what an iPhone, iPad, Mac, AirPods or
+// Find My headphones call themselves here, or null. *frame as above.
+extern const char PHONE_APPLE[], PHONE_AIRPODS[], PHONE_HEADPHONES[], PHONE_ANDROID[];
+const char* applePhone(const uint8_t* payload, uint8_t len, uint8_t* frame = nullptr);
+// An Android phone on Google's Find Hub: 0x40 or 0x41 as fmdnFrameType(), or 0.
+uint8_t androidPhoneFrame(const uint8_t* payload, uint8_t len);
 inline bool isAirTagPayload(const uint8_t* payload, uint8_t len) { return appleTag(payload, len) != AppleTag::NONE; }
 // A HomePod's "Hey Siri" block: Apple's Continuity type 0x08, seven bytes,
 // whose device class is 0x0007. `mfg` starts at the company ID (4C 00).

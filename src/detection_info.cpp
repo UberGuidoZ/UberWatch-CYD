@@ -53,6 +53,8 @@ static const char* const EXPLAIN_TEXT[] = {
     "A WiFi network whose name matches one of YOUR patterns, from Settings > MY ALERTS. Nothing in the built-in tables says what it is: you told the board to watch for this name, and here it is. The label on the alert is the one you gave the pattern. Network names are chosen by whoever runs the router, so anyone can name theirs to match.",
     // LISTENER
     "A smart speaker with microphones, the kind that waits all day for its wake word. Sonos speakers are known by their maker's addresses and Bluetooth ID; some older and smaller Sonos models have no microphone, so a Sonos match means a mic is likely, not certain. A HomePod is known only when someone nearby talks to Siri, and then it is certain. An Echo or a Google speaker looks like every other Amazon or Google device, so it shows only while it is being set up. Ships switched OFF: turn it on in DETECTION FILTER for a hotel or rental check.",
+    // PHONE
+    "A phone, computer or earbuds on a finder network: Apple's Find My or Google's Find Hub. Not made to track anyone, and almost always somebody's own. But its owner can look up where it is, so one hidden in a bag or a car works like a tag.",
 };
 static const uint8_t EXPLAIN_TEXT_N = sizeof(EXPLAIN_TEXT) / sizeof(EXPLAIN_TEXT[0]);
 

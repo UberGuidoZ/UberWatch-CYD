@@ -31,9 +31,12 @@ Yes. Many signatures are a manufacturer's address prefix, and that manufacturer
 also sells to other people. Each match carries a confidence, and ALERT FILTER set
 to HIGH ONLY keeps the weak ones in the LOG without taking over the screen.
 
-**iPhones showing up as AIRTAG?** Fixed in v1.56.29-Uber. iPhones, Macs and AirPods
-send the same kind of signal a tag does, and UberWatch now reads the part that says
-which one it is. The same goes for Android phones and Google trackers.
+**Why does it alert on phones and AirPods?** iPhones, iPads, Macs, AirPods and some
+Android phones send the same kind of signal a tag does, and their owner can look up
+where they are. So one left in your bag or car can be used like a tag. They show up as
+what they are, never as AIRTAG. Most are just people nearby: **AUTO SNOOZE** cuts the
+repeats, and PHONE under Settings > ALERTS > WHAT TO DETECT switches them off.
+Apple's signal does not say whether it is an iPhone, an iPad or a Mac.
 
 **NOT SET UP on an AirTag** means nobody has linked it to a phone: it is new, or it
 was reset. It can't follow anyone until somebody sets it up.

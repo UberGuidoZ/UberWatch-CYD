@@ -201,6 +201,16 @@ const Device kDevices[] = {
       "An AirTag nobody has set up: fresh out of the box, or reset. It isn't linked to a phone, so nobody can use it to see where you are until somebody sets it up." },
     { DetectionType::AIRTAG, "FIND MY TAG", "Find My", nullptr,
       "Another brand's tag on Apple's Find My network, or a newer AirTag. It can follow a bag, a car or a person just the same. Not yours and been with you a while? Check bags and the car." },
+
+    // ---- PHONE: told apart by the name detection.cpp gives it ---------------
+    { DetectionType::PHONE, "IPHONE OR MAC", nullptr, "iPhone, iPad or Mac",
+      "An iPhone, iPad or Mac on Apple's Find My network. Almost always somebody's own. But one hidden in a bag or a car shows its owner where it is, even switched off, so one that stays with you is worth finding." },
+    { DetectionType::PHONE, "AIRPODS", nullptr, "AirPods",
+      "AirPods on Apple's Find My network. Their owner can look up where they are, so a pair left in your car or bag can follow you like a tag does. Usually they are just in somebody's pocket." },
+    { DetectionType::PHONE, "HEADPHONES", nullptr, "Headphones",
+      "Headphones or earbuds from another brand on Apple's Find My network. Their owner can look up where they are. Usually they are just on somebody's head." },
+    { DetectionType::PHONE, "ANDROID PHONE", nullptr, "Android phone",
+      "An Android phone on Google's Find Hub network. Some send this even switched off, so their owner can find them. Almost always somebody's own, but one that stays with you is worth finding." },
 };
 const uint8_t kDeviceCount = sizeof(kDevices) / sizeof(kDevices[0]);
 

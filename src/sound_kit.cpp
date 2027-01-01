@@ -118,7 +118,8 @@ const char* setName(uint8_t set) {
 Event eventFor(DetectionType t) {
     switch (t) {
         case DetectionType::AIRTAG: case DetectionType::SAMSUNG_TAG:
-        case DetectionType::GOOGLE_TAG: case DetectionType::TILE:   return EV_TRACKER;
+        case DetectionType::GOOGLE_TAG: case DetectionType::TILE:
+        case DetectionType::PHONE:                                  return EV_TRACKER;
         case DetectionType::CAMERA:
         case DetectionType::RING: case DetectionType::META:         return EV_CAMERA;
         case DetectionType::AXON: case DetectionType::RAVEN:

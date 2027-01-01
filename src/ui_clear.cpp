@@ -210,6 +210,7 @@ static const char* counterLabel(DetectionType t) {
         case DetectionType::HACKER:      return "HACK";
         case DetectionType::LORAWAN:     return "LWAN";
         case DetectionType::MINE:        return "MINE";
+        case DetectionType::PHONE:       return "PHONE";
         default:                         return "?";
     }
 }
@@ -224,7 +225,7 @@ bool uiClearColumnHolds(DetectionType column, DetectionType d) {
     if (d == column) return true;
     switch (column) {
         case DetectionType::AIRTAG:
-            return d == DetectionType::GOOGLE_TAG || d == DetectionType::TILE || d == DetectionType::SAMSUNG_TAG ||
+            return d == DetectionType::GOOGLE_TAG || d == DetectionType::TILE || d == DetectionType::SAMSUNG_TAG || d == DetectionType::PHONE ||
                    (d == DetectionType::IBEACON && beaconFolded());
         case DetectionType::CAMERA: return d == DetectionType::RING || d == DetectionType::LISTENER;
         case DetectionType::HACKER: return d == DetectionType::EVILTWIN;

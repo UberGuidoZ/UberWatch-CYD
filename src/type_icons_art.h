@@ -1172,6 +1172,20 @@ static void icoMine(TFT_eSPI& t, int cx, int cy, int s) {
     if(s>=14) d_star(t,x-1,y-1,r/2,r/4,D_AMB_HI);
 }
 
+// PHONE: a handset with its screen lit, sending.
+static void icoPhone(TFT_eSPI& t, int cx, int cy, int s) {
+    const int w = s * 11 / 20, h = s * 19 / 20, x = cx - s / 4, e = s >= 12 ? 2 : 1;
+    t.fillRoundRect(x - w, cy - h, 2 * w, 2 * h, s / 5 + 1, ICO_METAL);
+    t.fillRect(x - w + e, cy - h + e + e, 2 * w - 2 * e, 2 * h - 4 * e - (s >= 12 ? 1 : 0), ICO_LENS);
+    for (int k = 1; k <= 2; k++) {              // two arcs to its right
+        const int r = s * (k == 1 ? 5 : 9) / 20;
+        for (int dy = -r; dy <= r; dy++) {
+            int dx = 0; while ((dx + 1) * (dx + 1) + dy * dy <= r * r) dx++;
+            if (dx * 3 >= r) t.fillRect(x + w + 1 + dx, cy + dy, e, 1, ICO_LENS);
+        }
+    }
+}
+
 void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s) {
     switch (type) {
     case DetectionType::FLOCK: icoFlock(t, cx, cy, s); break;
@@ -1194,6 +1208,7 @@ void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s) {
     case DetectionType::LORAWAN: icoLorawan(t, cx, cy, s); break;
     case DetectionType::MINE: icoMine(t, cx, cy, s); break;
     case DetectionType::LISTENER: icoListener(t, cx, cy, s); break;
+    case DetectionType::PHONE: icoPhone(t, cx, cy, s); break;
     default:
         t.drawCircle(cx,cy,s,ICO_METAL);
         t.drawCircle(cx,cy,s-1,ICO_METAL);

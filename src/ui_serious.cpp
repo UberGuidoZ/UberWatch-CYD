@@ -94,9 +94,10 @@ const Group GROUPS[] = {
     { "SMART GLASSES", T(D::META) },
     { "DRONES",        T(D::DRONE) },
     { "CAMERAS, MICS", T(D::CAMERA) | T(D::RING) | T(D::LISTENER) },
+    { "PHONES",        T(D::PHONE) },
     { "MY ALERTS",     T(D::MINE) | T(D::LORAWAN) },
 };
-const char* const SHORT[] = { "POLICE", "PLATES", "TRACKERS", "HACKING", "GLASSES", "DRONES", "CAMERAS", "MINE" };
+const char* const SHORT[] = { "POLICE", "PLATES", "TRACKERS", "HACKING", "GLASSES", "DRONES", "CAMERAS", "PHONES", "MINE" };
 constexpr int GN = sizeof GROUPS / sizeof GROUPS[0];
 void ago(uint32_t ms, char* o, size_t n) {
     const uint32_t m = ms / 60000; if (!m) snprintf(o, n, "NOW"); else if (m < 60) snprintf(o, n, "%uM", (unsigned)m); else snprintf(o, n, "%uH", (unsigned)(m / 60));
@@ -213,9 +214,9 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
         for (uint8_t i = 0; i < eng.logCount() && k < 4 && k < fits - 1; i++) { const Detection* d = eng.logAt(i); if (d) seenD[k++] = d; }
         if (k) { tx(t, "LAST HEARD", m + 8, y + 5 * z, z, DIM); y += 15 * z; }
         else {                                    // nothing yet: say what it is listening for
-            tx(t, "LISTENING FOR", m + 8, y + (low ? 2 : 5 * z), z, DIM); y += low ? 13 : 17 * z; const int rr = (end - y) / (GN / 2) < 10 * zz ? (end - y) / (GN / 2) : 10 * zz;
+            tx(t, "LISTENING FOR", m + 8, y + (low ? 2 : 5 * z), z, DIM); y += low ? 13 : 17 * z; const int cols = W >= 300 && W > t.height() ? 3 : 2, rows = (GN + cols - 1) / cols, rr = (end - y) / rows < 10 * zz ? (end - y) / rows : 10 * zz;
             const int lz = 9 * zz <= rr ? zz : rr >= 18 ? rr / 9 : 1;
-            for (int g = 0; g < GN; g++) tx(t, SHORT[g], m + 8 + (g & 1) * ((W - 2 * m) / 2), y + (g / 2) * rr, lz, MID);
+            for (int g = 0; g < GN; g++) tx(t, SHORT[g], m + 8 + (g % cols) * ((W - 2 * m) / cols), y + (g / cols) * rr, lz, MID);
         }
         for (int i = 0; i < k; i++) { const Detection& d = *seenD[i]; char ts[12]; if (d.restored) Clock::formatEpochStamp(d.firstSeen, ts, sizeof ts); else Clock::formatStamp(d.lastSeen, ts, sizeof ts);
             tx(t, Plain::shortName(d), m + 8, y + 2, zz, MID); tx(t, ts, W - m - 8 - tw(ts, zz), y + 2, zz, DIM); y += 9 * zz + 1; }
