@@ -283,6 +283,10 @@ namespace Settings {
     constexpr uint8_t SOUND_MIX = 254;            // soundSet(): not all from one
     uint8_t     soundPick(uint8_t ev);
     void        cycleSoundPick(uint8_t ev);       // through the sets, then silent
+    // A mix is not one of the sets the SOUND SET picker walks through: it is put
+    // aside before the walk and back after it, or when MY MIX is tapped.
+    void        keepSoundPicks();
+    void        putSoundPicks(bool save);
     uint8_t     soundSet();                       // the set they all share, PICK_OFF, or SOUND_MIX
     const char* soundSetName();
     void        setSoundSet(uint8_t set);

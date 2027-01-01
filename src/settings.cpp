@@ -458,6 +458,9 @@ uint8_t soundSet() {
     for (uint8_t i = 1; i < SoundKit::EV_COUNT; i++) if (s_sndPick[i] != s_sndPick[0]) return SOUND_MIX;
     return s_sndPick[0];
 }
+static uint8_t s_sndKept[SoundKit::EV_COUNT];
+void keepSoundPicks() { memcpy(s_sndKept, s_sndPick, sizeof s_sndKept); }
+void putSoundPicks(bool save) { memcpy(s_sndPick, s_sndKept, sizeof s_sndPick); if (save) saveSoundPicks(); }
 const char* soundSetName() { const uint8_t s = soundSet(); return s == SOUND_MIX ? "MY MIX" : SoundKit::setName(s); }
 void setSoundSet(uint8_t set) { memset(s_sndPick, set, sizeof s_sndPick); saveSoundPicks(); }
 void cycleSoundSet() { const uint8_t s = soundSet(); setSoundSet(s + 1 < SoundKit::SET_COUNT ? (uint8_t)(s + 1) : 0); }

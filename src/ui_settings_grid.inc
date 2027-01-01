@@ -180,7 +180,7 @@ static Step stepOf(SettingsRow r) {
 }
 static const uint8_t PICKS = 40;           // the time zones are the long one
 static char (*s_names)[20] = nullptr;      // held while a picker is open
-static uint8_t s_namesN = 0;
+static uint8_t s_namesN = 0, s_ring = 0;  // how many, and how many of them a step comes round to (MY MIX is not one)
 static void closePick() { s_pick = SettingsRow::NONE; free(s_names); s_names = nullptr; s_namesN = 0; }
 static const DetectionEngine* s_eng = nullptr;
 static void content(SettingsRow r, char* vb, size_t n, const char*& label, const char*& value) {
@@ -208,13 +208,26 @@ static uint8_t openPick(SettingsRow r) {
     if (!st) return 0;
     if (!s_names) s_names = (char(*)[20])malloc(PICKS * 20);
     if (!s_names) return 0;
+#if SQW_SOUND_ROWS
+    if (r == SettingsRow::SOUND_SET) Settings::keepSoundPicks();
+#endif
     Settings::rehearse(true);
     nameNow(r, s_names[0], 20);
-    uint8_t n = 1;
+    uint8_t n = 1, from = 0;
     char again[20];
-    for (; n <= PICKS; n++) { st(); nameNow(r, again, 20); if (!strcmp(again, s_names[0])) break; if (n < PICKS) snprintf(s_names[n], 20, "%s", again); }
+    // Round until a name comes up again. Not always the first: a mix of sounds
+    // is no set, so the steps never come back to it.
+    for (bool seen = false; n < PICKS; n++) {
+        st(); nameNow(r, again, 20);
+        for (from = 0; from < n && !seen; from++) if (!strcmp(again, s_names[from])) { seen = true; break; }
+        if (seen) break;
+        snprintf(s_names[n], 20, "%s", again);
+    }
+    s_ring = (uint8_t)(from < n ? n - from : n);
     Settings::rehearse(false);
-    if (n > PICKS) n = PICKS;
+#if SQW_SOUND_ROWS
+    if (r == SettingsRow::SOUND_SET) Settings::putSoundPicks(false);
+#endif
     // Always in the same order, whatever it was set to: from the first by name in the walk's own ring.
     uint8_t lo = 0;
     for (uint8_t i = 1; i < n; i++) if (strcmp(s_names[i], s_names[lo]) < 0) lo = i;
@@ -233,11 +246,14 @@ static void choose(SettingsRow r, const char* want) {
     char now[20];
     nameNow(r, now, sizeof now);
     if (!st || !strcmp(now, want)) return;
+#if SQW_SOUND_ROWS
+    if (r == SettingsRow::SOUND_SET && !strcmp(want, "MY MIX")) { Settings::putSoundPicks(true); return; }
+#endif
     if (isFontRow(r)) { for (uint8_t k = 0; k < PICKS && strcmp(now, want); k++) { st(); nameNow(r, now, sizeof now); } return; }
     Settings::rehearse(true);
     uint8_t k = 0;
     while (k < PICKS && strcmp(now, want)) { st(); k++; nameNow(r, now, sizeof now); }
-    for (uint8_t i = 1; i < s_namesN; i++) st();     // round again, to the one before it
+    for (uint8_t i = 1; i < s_ring; i++) st();       // round again, to the one before it
     Settings::rehearse(false);
     do { st(); nameNow(r, now, sizeof now); } while (strcmp(now, want) && k++ < 2 * PICKS);
 }
