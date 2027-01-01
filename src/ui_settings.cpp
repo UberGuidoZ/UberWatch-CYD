@@ -527,7 +527,7 @@ static uint8_t buildDisplayList(DisplayItem* out) {
     // The tracking rows come first on the main page, and only when a target is
     // actually set -- the whole point is that a watch stops being invisible.
     if (s_page == SettingsPage::MAIN) {
-        // WATCH LIST is always there: it is also where the regulars are, and
+        // WATCH LIST is always there: it is also where one is added, and
         // an empty one says how to put something on it.
         if (Settings::offByHand()) rows[n++] = SettingsRow::TURNED_OFF;   // before anything: it explains what never shows up
         rows[n++] = SettingsRow::WATCH_TARGET;

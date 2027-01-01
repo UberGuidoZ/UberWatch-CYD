@@ -1163,6 +1163,15 @@ int main(int argc, char** argv) {
         WatchList::tick(now);
         uiWatchListInit(frame);
         if (tabIdx == 1) uiWatchListTap(0);
+        // SQUACHSIM_TAPS="x,y;x,y": real taps, through its own hit test.
+        for (const char* p = getenv("SQUACHSIM_TAPS"); p && *p; p = strchr(p, ';') ? strchr(p, ';') + 1 : nullptr) {
+            int x = 0, y = 0, row = 0;
+            if (sscanf(p, "%d,%d", &x, &y) != 2) break;
+            const WatchListHit h = uiWatchListHit(frame, x, y, &row);
+            if (h == WatchListHit::ROW) uiWatchListTap(row);
+            if (h == WatchListHit::PAGE) uiWatchListPage();
+            printf("watchlist tap %d,%d: hit %d row %d\n", x, y, (int)h, row);
+        }
     }
     else if (screen == "wifinets")   uiWifiNetsInit(frame);
     else if (screen == "myalerts" || screen == "alertkbd") {

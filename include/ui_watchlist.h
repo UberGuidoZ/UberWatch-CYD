@@ -1,5 +1,5 @@
-// SquachWatch-CYD — WATCH LIST: the devices you asked to be told about, and
-// under them the regulars Squachy has named (see regulars.h).
+// SquachWatch-CYD — WATCH LIST: the devices you asked to be told about. An
+// empty list shows one made-up row, SAMPLE1, until there is a real one.
 //
 // A tap picks a row; a second tap on it opens what it should tell you about:
 // COMES BACK, LEAVES, MOVES CLOSER. The buttons act on the picked one. The

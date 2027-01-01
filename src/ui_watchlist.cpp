@@ -2,7 +2,6 @@
 #include "ui_watchlist.h"
 #include "plain_words.h"
 #include "watch_list.h"
-#include "regulars.h"
 #include "theme.h"
 #include "privacy.h"
 #include "settings.h"
@@ -12,12 +11,13 @@
 
 namespace {
 
-int  s_pick  = 0;       // a row: the watched ones first, then the regulars
+int  s_pick  = 0;       // a row
 int  s_first = 0;       // the top row on screen
 bool s_when  = false;   // the three switches, for s_pick
 
 int watched() { return WatchList::count(); }
-int rowsAll() { return watched() + Regulars::count(); }
+// An empty list shows one made-up row, SAMPLE1, until there is a real one.
+int rowsAll() { return watched() ? watched() : 1; }
 
 struct Rect { int x, y, w, h; };
 // btnY is the top of the buttons, two rows of them on a panel under 200 wide.
@@ -30,7 +30,7 @@ Geom geom(TFT_eSPI& t) {
     g.w = t.width(); g.h = t.height();
     const bool small = tight(t), big = Theme::large() && !small;
     g.top  = small ? 18 : big ? 26 : 22;
-    g.rowH = small ? 32 : big ? 62 : 46;
+    g.rowH = small ? 32 : big ? 62 : 45;   // 45: four of them on a 320x240
     g.btnH = small ? 18 : Theme::dialogBtnH(28);
     const int gap = small ? 3 : 6;
     const int per = g.w < 200 ? 2 : 4, lines = 4 / per;
@@ -42,15 +42,10 @@ Geom geom(TFT_eSPI& t) {
     if (g.fit < 1) g.fit = 1;
     return g;
 }
-// Under the rows, while there is room for another: the one that takes an address.
-int total() { return rowsAll() + (watched() < WatchList::MAX ? 1 : 0); }
-// Where it stands: after the last row, or at the foot of an empty list, under the words.
-int addRow(const Geom& g) {
-    if (total() == rowsAll()) return -1;
-    if (!rowsAll()) return g.fit - 1;
-    const int r = rowsAll() - s_first;
-    return r >= 0 && r < g.fit ? r : -1;
-}
+// The first line on the page is the one that takes an address, while there is
+// room for another: adding one is never a page away. The rows follow it.
+int lead()  { return watched() < WatchList::MAX ? 1 : 0; }
+int total() { return rowsAll() + lead(); }
 void clamp(const Geom& g) {
     const int n = rowsAll(), all = total();
     if (s_pick >= n) s_pick = n - 1;
@@ -60,8 +55,31 @@ void clamp(const Geom& g) {
 }
 bool in(const Rect& r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
-// The count at the right of the heading: a button when there is more to see.
-Rect pageRect(const Geom& g) { return { g.w - (Theme::compact() ? 52 : 74), 0, Theme::compact() ? 52 : 74, g.top }; }
+// What is along the bottom: the way back, what can be done to the picked one
+// (nothing to the sample), and MORE in the corner while it does not all fit.
+struct Btn { Rect r; const char* label; WatchListHit hit; };
+uint8_t buttons(const Geom& g, Btn out[5]) {
+    static const char* const L[4] = { "BACK", "HUNT", "NAME", "REMOVE" };
+    const bool can = s_pick < watched();
+    uint8_t n = 0;
+    for (int i = 0; i < (can ? 4 : 1); i++) out[n++] = { g.btn[i], L[i], (WatchListHit)((int)WatchListHit::BACK + i) };
+    if (total() <= g.fit) return n;
+    if (!can) { out[n++] = { g.btn[3], "MORE", WatchListHit::PAGE }; return n; }
+    out[n++] = { g.btn[3], "MORE", WatchListHit::PAGE };
+    if (g.w < 200) {                               // the upright stick: three across, over two lines
+        const int gap = 3, w = (g.w - 4 * gap) / 3;
+        static const uint8_t COL[5] = { 0, 1, 2, 0, 2 };
+        for (uint8_t i = 0; i < n; i++) {
+            out[i].r.x = gap + COL[i] * (w + gap);
+            out[i].r.y = g.btn[i < 3 ? 0 : 2].y;
+            out[i].r.w = w;
+        }
+        return n;
+    }
+    const int gap = g.btn[1].x - g.btn[0].x - g.btnW, w = (g.w - 6 * gap) / 5;
+    for (uint8_t i = 0; i < n; i++) { out[i].r.x = gap + i * (w + gap); out[i].r.w = w; }
+    return n;
+}
 
 Rect whenRect(const Geom& g, int i) {
     const int top = Theme::compact() || g.w < 200 ? 50 : g.h >= 200 ? 90 : 66;
@@ -112,7 +130,7 @@ void days(TFT_eSPI& t, int x, int y, int d, uint16_t bits, uint16_t c) {
 void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
     const bool small = tight(t), big = Theme::large() && !small;
     const bool mine = r < watched();
-    const uint8_t i = (uint8_t)(mine ? r : r - watched());
+    const uint8_t i = (uint8_t)r;
     const int h = g.rowH - 3;
     char nm[24], stat[20];
     char pv[40];
@@ -124,14 +142,13 @@ void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
         bits = WatchList::days(i);
         col = seenText(i, now, stat, sizeof stat);
     } else {
-        const char* n = ""; uint8_t dn = 0;
-        Regulars::at(i, n, dn, ty);
-        snprintf(nm, sizeof nm, "%s", n);
-        snprintf(stat, sizeof stat, "%u DAYS", (unsigned)dn);
-        bits = Regulars::bitsAt(i);
+        snprintf(nm, sizeof nm, "SAMPLE1");
+        snprintf(stat, sizeof stat, "EXAMPLE");
+        ty = DetectionType::AIRTAG;
+        bits = 0x0DB7;
         col = Theme::VAPOR_PINK;
     }
-    const bool picked = r == s_pick;
+    const bool picked = mine && r == s_pick;
     t.fillRect(4, y, g.w - 8, h, Theme::blend(Theme::BG, col, picked ? 40 : 14));
     t.drawRect(4, y, g.w - 8, h, picked ? col : Theme::PURPLE);
     if (picked) t.drawRect(5, y + 1, g.w - 10, h - 2, col);
@@ -148,7 +165,7 @@ void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
     t.setTextSize(1);
     char addr[18] = "";                    // nothing better to call it, and what was typed can be checked
     if (mine && ty == DetectionType::UNKNOWN) Privacy::mac(addr, sizeof addr, WatchList::mac(i));
-    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? (mine ? addr : "Any device") : Plain::name(ty);
+    const char* tn = !mine ? "Not a real device" : WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? addr : Plain::name(ty);
     Theme::bodyFontOn(t);
     const int sw = t.textWidth(stat);
     const int d = small ? 3 : big ? 6 : 4;
@@ -222,13 +239,14 @@ void uiWatchListCloseWhen() { s_when = false; }
 int  uiWatchListPicked()    { return s_pick < watched() ? s_pick : -1; }
 void uiWatchListScroll(int d) { s_first += d; }   // clamped where the geometry is
 void uiWatchListTap(int r) {
-    if (r == s_pick && r < watched()) s_when = true;
+    if (r >= watched()) return;                    // the sample
+    if (r == s_pick) s_when = true;
     s_pick = r;
 }
 static int s_lastFit = 3;
 void uiWatchListPage() {
     s_first = s_first + s_lastFit >= total() ? 0 : s_first + s_lastFit;
-    s_pick = s_first;
+    s_pick = s_first > lead() ? s_first - lead() : 0;
 }
 
 void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
@@ -238,35 +256,33 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
     if (s_when && uiWatchListPicked() < 0) s_when = false;
     t.fillRect(0, 0, g.w, g.h, Theme::BG);
     t.setTextFont(1); t.setTextSize(1); t.setTextWrap(false);
-    const int n = rowsAll(), all = total();
+    const int all = total();
     char cnt[16];
-    if (all > g.fit) snprintf(cnt, sizeof cnt, "%d-%d OF %d >", s_first + 1, s_first + g.fit < n ? s_first + g.fit : n, n);
-    else           snprintf(cnt, sizeof cnt, "%d OF %d", watched(), (int)WatchList::MAX);
-    const char* head = n > watched() ? "WATCHING AND REGULARS" : "WATCH LIST";
-    if (8 + t.textWidth(head) + 8 + t.textWidth(cnt) > g.w - 6) head = "WATCHING";
+    snprintf(cnt, sizeof cnt, "%d OF %d", watched(), (int)WatchList::MAX);
+    const char* head = "WATCH LIST";
     t.setTextColor(Theme::VAPOR_PINK); t.setCursor(8, (g.top - 8) / 2); t.print(head);
-    t.setTextColor(all > g.fit ? Theme::CYAN : Theme::VAPOR_PURPLE);
+    t.setTextColor(Theme::VAPOR_PURPLE);
     t.setCursor(g.w - 6 - t.textWidth(cnt), (g.top - 8) / 2); t.print(cnt);
     if (s_when) {
         whenPage(t, g);
         Theme::drawButton(t, (g.w - g.btnW) / 2, g.btnY, g.btnW, g.btnH, "DONE", false);
         return;
     }
-    if (!n) {
+    if (!watched()) {
         Theme::bodyFontOn(t);
-        para(t, 10, g.top + 12, g.w - 20,
+        para(t, 10, g.top + all * g.rowH + (tight(t) ? 1 : 8), g.w - 20,
 #if defined(SQW_SMALL)
-             "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.", Theme::WHITE);
+             "Pick WATCH on an alert, or on a device in the LOG or a SCAN.", Theme::WHITE);
 #else
-             "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, "
+             g.h < 200 ? "Tap WATCH on an alert, or on a device in the LOG or a SCAN." :
+             "Tap WATCH on an alert, or on a device in the LOG or a SCAN, "
              "and you hear when it comes back, leaves or moves closer.", Theme::WHITE);
 #endif
         Theme::bodyFontOff(t);
     }
-    for (int r = s_first; r < n && r < s_first + g.fit; r++) row(t, g, r, g.top + (r - s_first) * g.rowH, now);
-    const int add = addRow(g);
-    if (add >= 0) {
-        const int y = g.top + add * g.rowH, h = g.rowH - 3;
+    for (int d = s_first; d < all && d < s_first + g.fit; d++) {
+        const int y = g.top + (d - s_first) * g.rowH, h = g.rowH - 3;
+        if (d >= lead()) { row(t, g, d - lead(), y, now); continue; }
         t.drawRect(4, y, g.w - 8, h, Theme::PURPLE);
         t.setTextSize(tight(t) ? 1 : 2);
         const char* w = "+ ADD BY ADDRESS";
@@ -275,10 +291,10 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
         t.setCursor((g.w - t.textWidth(w)) / 2, y + (h - t.fontHeight()) / 2); t.print(w);
         t.setTextSize(1);
     }
-    static const char* const B[4] = { "BACK", "HUNT", "NAME", "REMOVE" };
     const bool can = uiWatchListPicked() >= 0;
-    // Under a regular, or an empty list, there is only the way back.
-    for (int i = 0; i < (can ? 4 : 1); i++) Theme::drawButton(t, g.btn[i].x, g.btn[i].y, g.btn[i].w, g.btn[i].h, B[i], false);
+    Btn b[5];
+    const uint8_t bn = buttons(g, b);
+    for (uint8_t i = 0; i < bn; i++) Theme::drawButton(t, b[i].r.x, b[i].r.y, b[i].r.w, b[i].r.h, b[i].label, false);
     // What a second tap does, where there is room under the last row.
     const int used = g.top + (all < g.fit ? all : g.fit) * g.rowH;
     Theme::bodyFontOn(t);
@@ -305,20 +321,19 @@ WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
             if (in(whenRect(g, k), x, y)) { if (out) *out = 1 << k; return WatchListHit::WHEN; }
         return y >= g.btnY - slop && x >= (g.w - g.btnW) / 2 - slop && x < (g.w + g.btnW) / 2 + slop ? WatchListHit::DONE : WatchListHit::NONE;
     }
-    const int n = rowsAll();
-    if (total() > g.fit && in(pageRect(g), x, y)) return WatchListHit::PAGE;
     if (y >= g.btnY - slop) {
-        for (int i = 0; i < 4; i++)
-            if (in({ g.btn[i].x - slop, g.btn[i].y - slop, g.btnW + 2 * slop, g.btnH + 2 * slop }, x, y)) {
-                if (i && uiWatchListPicked() < 0) return WatchListHit::NONE;
-                return (WatchListHit)((int)WatchListHit::BACK + i);
-            }
+        Btn b[5];
+        const uint8_t bn = buttons(g, b);
+        for (uint8_t i = 0; i < bn; i++)
+            if (in({ b[i].r.x - slop, b[i].r.y - slop, b[i].r.w + 2 * slop, b[i].r.h + 2 * slop }, x, y)) return b[i].hit;
         return WatchListHit::NONE;
     }
     if (y >= g.top) {
-        if ((y - g.top) / g.rowH == addRow(g)) return WatchListHit::ADD;
-        const int r = s_first + (y - g.top) / g.rowH;
-        if (r < n && r < s_first + g.fit) { if (out) *out = r; return WatchListHit::ROW; }
+        const int d = s_first + (y - g.top) / g.rowH;
+        if (d >= total() || d >= s_first + g.fit) return WatchListHit::NONE;
+        if (d < lead()) return WatchListHit::ADD;
+        if (out) *out = d - lead();
+        return WatchListHit::ROW;
     }
     return WatchListHit::NONE;
 }
