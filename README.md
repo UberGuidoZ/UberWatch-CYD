@@ -39,19 +39,19 @@ runs standalone on a bare board: no PC, no extras, just USB power.
 | `META` | Camera glasses - Ray-Ban Meta, Snap Spectacles | BLE service UUID `0xFD5F` + Meta / Luxottica / Snap company IDs + Snap's own WiFi OUI |
 | `SKIMMER` | Bluetooth card skimmers (HC-05/06/03, RN42, BT04-A) | BLE advertised-name match + SPP UUID `0x1101` + 3 OUI |
 | `RAVEN` | Raven gunshot detector | BLE service UUIDs `0x3100`, `0x3200`, `0x3300`, `0x3400` and `0x3500`, and ShotSpotter's own WiFi OUI |
-| `AIRTAG` | Apple AirTag / Find My trackers | Company ID `0x004C` + Find My payload check |
-| `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`) or in a WiFi beacon's vendor element, then the ASTM F3411 message **decoded** - aircraft position, altitude, serial, and the operator's location |
+| `AIRTAG` | Apple AirTag / Find My trackers, set up or not | Company ID `0x004C` + the Find My bits that say tag, not iPhone, Mac or AirPods |
+| `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`) or in a WiFi beacon's vendor element (the standard one or Parrot's own), then the ASTM F3411 message **decoded** - aircraft position, altitude, serial, and the operator's location |
 | `ALPR` | Plate readers and traffic cameras: Motorola Solutions, Genetec, Carmen, Redflex | WiFi OUI (Motorola, Genetec, Carmen ANPR, Redflex) |
 | `CAMERA` | Generic / covert IP cameras, action and 360° cameras | WiFi OUI (Wyze, Amazon, Tuya, Verkada, Avigilon, Axis, Dahua, EZVIZ, Insta360, …) + Verkada's, GoPro's and Insta360's Bluetooth IDs and Axis's company ID |
 | `SAMSUNG_TAG` | Samsung Galaxy SmartTag / SmartTag+ | BLE service UUID `0xFD5A` |
-| `GOOGLE_TAG` | Google Find My Device trackers (Chipolo, Pebblebee, Moto Tag) | BLE service UUID `0xFEAA` |
+| `GOOGLE_TAG` | Google Find My Device trackers (Chipolo, Pebblebee, Moto Tag) | BLE service UUID `0xFEAA`, and flags that say tag, not Android phone |
 | `TILE` | Tile BLE trackers | BLE service UUID `0xFEED` / `0xFEEC` |
 | `RING` | Ring doorbells / cameras | 15 WiFi OUI (Ring LLC's registered block + Amazon's) |
 | `DEAUTH` | WiFi deauthentication floods | Rate-detected burst, not a signature: 12 deauth or disassociation frames in 3 s from one transmitter, or 6 of them to the broadcast address, or 24 broadcast ones from any mix of senders (a tool spoofing many networks at once) |
 | `EVILTWIN` | Rogue / spoofed access points | One SSID beaconing from two different makers' hardware that disagree about encryption |
 | `IBEACON` | Retail proximity beacons | Exact Apple header `4C 00 02 15` - **off by default**, see below |
 | `MY ALERT` | WiFi networks whose names match your own patterns | Settings → ALERTS → MY ALERTS; see [Alert controls](#alert-controls) |
-| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple, ESP deauthers, wardrivers (WardriveESP, GhostESP, Piglet), a Biscuit, a nyanBOX | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; the nyanBOX's own Bluetooth service ID; `Pineapple_` and `pwned` SSIDs |
+| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple (renamed or not), ESP deauthers, wardrivers (WardriveESP, GhostESP, Piglet), a Biscuit, a nyanBOX | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; the nyanBOX's own Bluetooth service ID; `Pineapple_` and `pwned` SSIDs; one radio using four or more network names |
 | `LISTENER` | Smart speakers with microphones (Sonos, HomePod; Echo and Google speakers only while being set up) | 15 Sonos WiFi OUI, Sonos company ID `0x05A7` and UUID `0xFE07`, a HomePod's "Hey Siri" block, the `GoogleHome` setup hotspot - **off by default**, see below. PLAUD AI voice recorders (company ID `0x0FB2` + their OUI) have a **RECORDER** switch of their own, **on by default** |
 | `LORAWAN` | A LoRaWAN operator's network in range (a utility's meters, city sensors, The Things Network) | LoRa boards only, with LORA set to LORAWAN: the DevAddr prefix of a data frame, looked up in the LoRa Alliance NetID registry. One alert per operator, not per device |
 
@@ -324,9 +324,11 @@ The original's own credits, for the parts that are still here:
 - CHARGE MODE's battery gauge and voltage (PR #168): **MisterLotto**.
 - LCDwiki ES3N28P build, and the silent-touch fix for the Freenove S3
   builds (PR #178): **kevinelliott**.
-- AirTag manufacturer-data format: public Apple FindMy spec. The AirTag
-  payload check is ported from [nyanBOX](https://github.com/jbohack/nyanBOX)
-  by **jbohack** (MIT).
+- AirTag manufacturer-data format: public Apple FindMy spec. The first AirTag
+  payload check came from [nyanBOX](https://github.com/jbohack/nyanBOX)
+  by **jbohack** (MIT). Telling a tag from a phone follows
+  [AirGuard](https://github.com/seemoo-lab/AirGuard) by **seemoo-lab**.
+- The karma attack check and the SD log that keeps every row: **SteamWolfAU**.
 - RING, making a tracker play its sound: the idea came from **JBoHack**
   and **Hedge**. The sound commands are the ones
   [AirGuard](https://github.com/seemoo-lab/AirGuard) (seemoo-lab) documents.

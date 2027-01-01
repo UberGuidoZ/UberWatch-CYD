@@ -584,8 +584,7 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             rssi = r->rssi; addr = r->mac;
             snprintf(name, sizeof name, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind));
             Privacy::mac(line2, sizeof line2, r->mac);
-            const int d = (int)r->rssi - (int)r->prev;
-            arrow = d >= 4 ? 1 : d <= -4 ? -1 : 0;
+            arrow = r->past.trend();
         } else {
             ic = I_NET; icC = ON;
             rssi = eng.rawWifiRssi((uint8_t)idx); addr = eng.rawWifiBssid((uint8_t)idx);

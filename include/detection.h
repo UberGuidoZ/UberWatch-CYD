@@ -9,7 +9,9 @@
 #include "spam_watch.h"
 #include "must_hear.h"
 #include "watch_list.h"
+#include "steady.h"
 #include "hunt_meter.h"
+#include "karma.h"
 #include <Preferences.h>
 #include <cstring>   // memcmp, for the inline isWatched()/isHunted() below
 
@@ -20,7 +22,7 @@
 struct RawBleResult {
     uint8_t mac[6];
     int8_t  rssi;
-    int8_t  prev;       // the reading before this one; equal to rssi until there is one
+    Steady::Ring past;  // for the NEARBY list's closer/further arrow
     char    name[24];   // empty if the device didn't advertise one
     uint8_t kind;       // RawBleKind: what its advert looks like, for the unnamed ones
 };
@@ -340,7 +342,8 @@ public:
     // it came from is in the frame, and the frame is gone by then.
     void IRAM_ATTR postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,
                             const char* ssid = nullptr, bool encrypted = false,
-                            bool pwnagotchi = false, bool drone = false);
+                            bool pwnagotchi = false, bool drone = false,
+                            bool probeResp = false, bool other = false);
 
     // Called from the promiscuous WiFi Rx callback (IRAM_ATTR context)
     // when a deauthentication management frame is seen. A single
@@ -715,6 +718,8 @@ private:
         bool    encrypted; // beacon Privacy bit; meaningless without an ssid
         bool    pwnagotchi;// ssid holds a pwnagotchi's name, not a network's
         bool    drone;     // a Remote ID beacon; ssid holds its serial, or nothing
+        bool    probeResp; // a probe response, not a beacon: kept out of the AP table
+        bool    other;     // the frame was sent TO this one: rssi is the sender's, not its own
     };
 
     // WiFi mailbox (filled in IRAM, drained in loop)
@@ -799,6 +804,9 @@ private:
     // already on file. Records the SSID on first sighting.
     bool noteApBeacon(const uint8_t* bssid, const char* ssid, bool encrypted);
 
+    // One radio going by many network names: karma.h.
+    Karma _karma;
+
     volatile DeauthQEntry _deauthQ[DEAUTH_Q_CAP];
     volatile uint8_t      _deauthQHead = 0;
     volatile uint8_t      _deauthQTail = 0;
@@ -818,7 +826,7 @@ private:
     volatile uint8_t  _movedHead = 0, _movedTail = 0;
     void noteMoved(const uint8_t* from, const uint8_t* to);
     void announce(Detection& row);                          // an old row that is news again
-    void checkWatchWifi(const uint8_t* mac, int8_t rssi);   // called from processWiFiQ()
+    void checkWatchWifi(const uint8_t* mac, int8_t rssi, bool own);   // called from processWiFiQ()
 
     // Watch RSSI history ring buffer -- see watchRssiCount()/watchRssiAt()
     // above. 40 samples at the ~2s sample throttle is a bit over a
@@ -861,7 +869,7 @@ private:
         _huntBleKind = kind; _huntSeenMs = 0; _huntSeenRssi = 0;
         _huntOthersN = 0; _swapReady = false;
     }
-    void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel);
+    void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel, bool own);
 
     // The most recently decoded Remote ID broadcast, and whose it is.
     RemoteId::Info _rid;
@@ -910,13 +918,22 @@ private:
     // detection instead of one per type.
     uint32_t    _lifetimeByType[(uint8_t)DetectionType::COUNT] = {0};
     bool        _lifetimeDirty   = false;   // counted since the last write
-    // Detections waiting for their SD line. pushLog runs on the Bluetooth
-    // host task, and an SD append (open, write, close) does not belong
-    // there any more than the flash writes did; loop() writes them, one a
-    // frame. A burst past eight loses log lines, never detections.
-    static const uint8_t SD_Q_CAP = 8;
+    // Detections waiting for their SD line: first sights and returns (see
+    // queueSd). They are queued on the Bluetooth host task as well as in
+    // loop(), and an SD append (open, write, close) does not belong on the
+    // host task any more than the flash writes did; loop() writes them, all
+    // that are waiting each pass, through one open of the file. One a pass
+    // with room for eight could not keep up with a burst on the 3.5", whose
+    // loop runs nine to fourteen times a second. A burst past the queue
+    // still loses log lines, never detections, and _sdDropped counts them.
+#if defined(BOARD_HAS_PSRAM) || defined(TAB5)
+    static const uint8_t SD_Q_CAP = 24;
+#else
+    static const uint8_t SD_Q_CAP = 12;    // a CYD: every row waiting is memory it does not have to spare
+#endif
     Detection        _sdQ[SD_Q_CAP];
     volatile uint8_t _sdQHead = 0, _sdQTail = 0;
+    volatile uint16_t _sdDropped = 0;
 
     // Sightings owed to the black box. Not the Detection itself: the entry
     // is read back from the log when it is written, a second and a half
@@ -927,6 +944,7 @@ private:
     BlackBoxQ _bbQ[BB_Q_CAP];
     uint8_t   _bbQHead = 0, _bbQTail = 0;
     void queueBlackBox(const Detection& d, bool again);
+    void queueSd(const Detection& d);
     void drainBlackBox(uint32_t now);
     uint32_t    _lifetimeSavedMs = 0;
     void        saveLifetime(uint32_t now); // from loop()

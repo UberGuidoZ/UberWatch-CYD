@@ -152,6 +152,7 @@ bool present(const uint8_t* payload, uint8_t len) {
 // then the messages themselves back to back.
 static const uint8_t IE_VENDOR = 221;
 static const uint8_t ASD_OUI[3] = { 0xFA, 0x0B, 0xBC };
+static const uint8_t PARROT_OUI[3] = { 0x90, 0x3A, 0xE6 };   // Parrot SA: see mergeBeacon
 static const uint8_t MSG_PACK = 0xF;
 static const uint8_t PACK_MAX = 9;
 
@@ -163,7 +164,10 @@ bool mergeBeacon(const uint8_t* ies, uint16_t len, Info& out, uint32_t now) {
         const uint8_t* body = ies + i + 2;
         if ((uint32_t)i + 2u + ieLen > len) break;       // runs off the frame: stop
         // OUI (3), OUI type, counter, pack header, message size, count.
-        if (id == IE_VENDOR && ieLen >= 8 && memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE) {
+        // Parrot's drones send the same pack under their own OUI, 90:3A:E6, and
+        // without ASD-STAN's 0x0D type byte.
+        if (id == IE_VENDOR && ieLen >= 8 &&
+            ((memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE) || memcmp(body, PARROT_OUI, 3) == 0)) {
             const uint8_t* pack = body + 5;
             const uint8_t  room = (uint8_t)(ieLen - 5);
             if (((pack[0] >> 4) & 0x0F) != MSG_PACK || pack[1] != MSG_SIZE) return false;

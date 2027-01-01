@@ -31,6 +31,13 @@ Yes. Many signatures are a manufacturer's address prefix, and that manufacturer
 also sells to other people. Each match carries a confidence, and ALERT FILTER set
 to HIGH ONLY keeps the weak ones in the LOG without taking over the screen.
 
+**iPhones showing up as AIRTAG?** Fixed in v1.56.29-Uber. iPhones, Macs and AirPods
+send the same kind of signal a tag does, and UberWatch now reads the part that says
+which one it is. The same goes for Android phones and Google trackers.
+
+**NOT SET UP on an AirTag** means nobody has linked it to a phone: it is new, or it
+was reset. It can't follow anyone until somebody sets it up.
+
 ## The screen is white, or the colors are wrong
 
 - **Solid white after flashing a 2.8" CYD:** that batch has the other display
@@ -49,7 +56,7 @@ once, the first time they start.
 
 - **On the board:** settings, the ignore and watch lists, saved WiFi passwords,
   the UberMesh phrase, and the last 1,800 or so sightings.
-- **On a microSD card, if there is one:** a daily `uberwatch-` log of every detection, and a copy
+- **On a microSD card, if there is one:** a daily `uberwatch-` log of every detection, new or back again, and a copy
   of the settings without passwords, keys or the PIN.
 
 Settings > SYSTEM > SECURITY sets a PIN, a duress PIN that wipes the board quietly, and a

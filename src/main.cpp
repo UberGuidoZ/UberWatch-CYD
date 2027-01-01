@@ -11924,7 +11924,6 @@ void loop() {
                             d.type = DetectionType::UNKNOWN;
                             d.firstSeen = d.lastSeen = now;
                             d.hits = 1;
-                            d.prevRssi = d.rssi;
                             for (uint8_t i = 0; i < engine.logCount(); i++) {
                                 const Detection* l = engine.logAt(i);
                                 if (l && !memcmp(l->mac, d.mac, 6) && (l->channel == 0) == (d.channel == 0)) { d = *l; break; }

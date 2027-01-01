@@ -31,6 +31,7 @@
 // ---- SdLog: no card, ever -------------------------------------------
 bool SdLog::begin(bool) { _ready = false; return false; }
 void SdLog::logEvent(const Detection&) {}
+bool SdLog::logEvents(const Detection*, uint8_t, uint8_t, uint8_t) { return true; }
 void SdLog::tick() {}
 void SdLog::wipe() {}
 void SdLog::openDaily() {}
@@ -177,7 +178,7 @@ void DetectionEngine::pushLog(const Detection& d) {
 }
 
 // Radio-fed entry points: inert here, nothing calls them in the sim.
-void DetectionEngine::postWiFi(const uint8_t*, int8_t, uint8_t, const char*, bool, bool, bool) {}
+void DetectionEngine::postWiFi(const uint8_t*, int8_t, uint8_t, const char*, bool, bool, bool, bool, bool) {}
 void DetectionEngine::postDeauth(const uint8_t*, int8_t, uint8_t, bool) {}
 void DetectionEngine::postBle(Detection d) { pushLog(d); }
 
@@ -209,7 +210,7 @@ static RawBleResult simRaw(uint8_t tag, int8_t rssi, const char* name, const uin
     memset(&r, 0, sizeof r);
     const uint8_t mac[6] = { 0x5A, 0x11, 0x5C, 0x00, 0x00, tag };
     memcpy(r.mac, mac, 6);
-    r.rssi = r.prev = rssi;
+    r.rssi = rssi; r.past.take(rssi, 0);
     if (name) strncpy(r.name, name, sizeof r.name - 1);
     r.kind = rawBleKindOf(adv, n);
     return r;
@@ -281,7 +282,7 @@ void DetectionEngine::checkHuntBle(const uint8_t* mac, int8_t rssi) {
     _hunt.push(rssi, millis());
     _hunt.update(millis());
 }
-void DetectionEngine::checkHuntWifi(const uint8_t*, int8_t, uint8_t) {}
+void DetectionEngine::checkHuntWifi(const uint8_t*, int8_t, uint8_t, bool) {}
 // ---- housekeeping the real engine runs from loop() -------------------
 void DetectionEngine::processWiFiQ() {}
 void DetectionEngine::processDeauthQ() {}

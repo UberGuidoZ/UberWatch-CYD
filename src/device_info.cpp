@@ -23,6 +23,8 @@ const Device kDevices[] = {
       "A Pwnagotchi: a tiny computer that collects WiFi handshakes so passwords can be cracked later. It broadcasts its own name and catch count to find others like it -- that is what matched." },
     { DetectionType::HACKER, "PINEAPPLE", "Pineapple", nullptr,
       "A Hak5 WiFi Pineapple, spotted by its setup network. It pretends to be WiFi your phone already trusts and watches whatever joins. Security testers carry them; so do people up to no good." },
+    { DetectionType::HACKER, "KARMA ATTACK", "Karma", nullptr,
+      "One radio using four or more WiFi names in two minutes. Real routers give each network its own address; this one answers to any name a phone asks for. A WiFi Pineapple does this, renamed or not." },
     { DetectionType::HACKER, "DEAUTHER", "Deauther", nullptr,
       "An ESP8266 or ESP32 deauther, spotted by its default network name, \"pwned\". It kicks devices off WiFi on command. Popular with hobbyists -- or it is just somebody's joke network name." },
     { DetectionType::HACKER, "WARDRIVER", "WardriveESP", "WardriveESP|iosESP",
@@ -193,6 +195,12 @@ const Device kDevices[] = {
       "A radio on the block registered to Rokid's parent company. Rokid Glasses carry a camera; its other headsets do not. A weak guess, graded low." },
     { DetectionType::META, "VUZIX", "Vuzix", nullptr,
       "Vuzix smart glasses, sold mostly to warehouses, hospitals and police. Many models have a camera." },
+
+    // ---- AIRTAG: a plain one keeps the type's own page ----------------------
+    { DetectionType::AIRTAG, "NEW AIRTAG", nullptr, "Not set up",
+      "An AirTag nobody has set up: fresh out of the box, or reset. It isn't linked to a phone, so nobody can use it to see where you are until somebody sets it up." },
+    { DetectionType::AIRTAG, "FIND MY TAG", "Find My", nullptr,
+      "Another brand's tag on Apple's Find My network, or a newer AirTag. It can follow a bag, a car or a person just the same. Not yours and been with you a while? Check bags and the car." },
 };
 const uint8_t kDeviceCount = sizeof(kDevices) / sizeof(kDevices[0]);
 

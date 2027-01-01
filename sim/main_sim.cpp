@@ -142,7 +142,9 @@ static void seedDetections(DetectionEngine& eng) {
         // an earlier boot: faded, with no closer/further arrow.
         d.restored  = (i >= 4) ? 1 : 0;
         d.active    = (i >= 4) ? false : true;
-        d.prevRssi  = (int8_t)(d.rssi - (i % 3 == 0 ? 7 : (i % 3 == 1 ? -8 : 1)));
+        // The last half minute: one coming closer, one moving off, one holding.
+        for (int k = 0; k < Detection::SPARK_N; k++) d.spark[k] = (int8_t)(d.rssi - (k < 9 ? (i % 3 == 0 ? 9 : i % 3 == 1 ? -9 : 1) : 0));
+        d.sparkCount = Detection::SPARK_N;
         eng.postBle(d);
         // The Ring is a regular: seen on three days, so the LOG names it.
         if (seeds[i].type == DetectionType::RING)
@@ -1405,8 +1407,9 @@ int main(int argc, char** argv) {
                         break;
                     default: break;
                 }
-                // SQUACHSIM_OWNER=0/1/2: the tag's owner state (0 never set up, 1 with, 2 away).
+                // SQUACHSIM_OWNER=1/2/3: the tag's owner state (1 with, 2 away, 3 never set up).
                 if (const char* ow = getenv("SQUACHSIM_OWNER")) row.owner = (uint8_t)atoi(ow);
+                if (row.type == DetectionType::AIRTAG && row.owner == OWNER_NONE) snprintf(row.name, sizeof row.name, "Not set up");
                 row.hits = 7;
                 row.firstSeen = t0;
                 row.lastSeen  = tEnd;

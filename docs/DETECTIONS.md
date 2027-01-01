@@ -179,26 +179,44 @@ verified them against a physical Raven device. Likely works.
 
 ## Apple AirTag / FindMy — `AIRTAG` — **High confidence**
 
-**Why it works:** AirTags broadcast a manufacturer data payload
-from Apple (`0x004C`) with a known subtype byte. Originally
-documented here as `0x12` ("near owner") / `0x1E` ("separated") per
-the Apple FindMy spec — but a real AirTag test (registered to an
-Apple ID whose iPhone no longer exists, battery freshly reinserted)
-showed it broadcasting subtype `0x07` ("Proximity Pairing", the same
-message used for "Connect to AirTag?" setup prompts) rather than
-`0x12`/`0x1E`, which only start once a tag has been in "separated"
-state for a while. `0x07` is now matched too, so a tag is caught
-before it reaches full lost-mode — at the cost of some false-positive
-risk, since other Apple accessories (AirPods, etc.) also use `0x07`.
+**Why it works:** an AirTag, and any other tag on Apple's Find My network,
+broadcasts Apple's company ID (`0x004C`) with message type `0x12`:
 
-**Source:** Apple FindMy spec (public) + the
-[ESP32Marauder AirTag sniffer](https://github.com/justcallmekoko/ESP32Marauder)
-+ the [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance-detector-esp32-2026/) scoring table.
+| Bytes | What it is |
+|---|---|
+| `4C 00 12 19 <status> <key...>` | The full frame, once the tag is away from its owner |
+| `4C 00 12 02 <status> <hint>` | The short frame, while the owner's phone is close |
+| `4C 00 07 19 xx 00 55` | An AirTag that is **not set up**: out of the box, or reset |
 
-**Confidence in v1.0:** **Medium** — the `0x12`/`0x1E` match alone
-would be High, but including `0x07` for faster detection trades some
-of that away (see above). Note: AirTags rotate their address
-frequently, so detection may flicker in and out.
+**Phones are not tags.** Every iPhone, iPad, Mac and pair of AirPods sends
+type `0x12` as well, so the type alone proves nothing. Two bits of the status
+byte (`0x30`) say what is sending, and only two of the four answers count:
+
+| `status & 0x30` | Sender | Reported? |
+|---|---|---|
+| `0x00` | iPhone, iPad, Mac | no |
+| `0x10` | AirTag | yes |
+| `0x20` | Another brand's Find My tag, or a newer AirTag | yes, as `Find My` |
+| `0x30` | AirPods | no |
+
+Up to v1.56.28-Uber that byte was read but not used, and any 30-byte Apple advert
+counted too, so iPhones and Macs turned up as `AIRTAG`. In the original project's bench logs
+42 of the 43 frames that had been called an AirTag came from a phone or a Mac.
+
+**Not set up.** That AirTag is still caught. Its card says `NOT SET UP`, its
+LOG row says so, and it has its own INFO page: it is not linked to a phone, so
+nobody can follow it yet.
+
+**Source:** [AirGuard](https://github.com/seemoo-lab/AirGuard) (the status
+bits, `DeviceManager.kt`), the
+[ESP32Marauder AirTag sniffer](https://github.com/justcallmekoko/ESP32Marauder),
+the [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance-detector-esp32-2026/)
+scoring table, and captures from a real AirTag for the not-set-up frame.
+
+**Known gap:** headphones from other brands that are on Find My can use the
+same `0x20` as a tag. The ones that follow it with a pairing block are dropped;
+the rest show up as `Find My`. Tags also change their address, so one tag can
+make more than one LOG row over a day.
 
 ---
 
@@ -218,7 +236,8 @@ advert's **service data** under UUID `0xFFFA`. The message fills the
 whole advert, so a real drone has no room left to list `0xFFFA` among
 its services — which is where the check looked until v1.24.0, and why
 no real drone was ever reported before then. It reads the service data
-now. Drones also put Remote ID in their **WiFi beacons**, as an
+now. Parrot's drones send the same thing in a WiFi beacon under their own
+code (`90:3A:E6`), which is read too. Drones also put Remote ID in their **WiFi beacons**, as an
 ASD-STAN vendor element (`FA:0B:BC`, type `0x0D`) carrying a pack of
 messages; since v1.24.0 those are logged as `DRONE` too, named by the
 serial in the pack.
@@ -569,6 +588,21 @@ quiet while one of its tools is running, so one that is busy is not seen.
 | Pineapple management AP | SSID prefix `Pineapple_` | **Medium** |
 | Deauther control AP | SSID prefix `pwned` | **Medium** |
 | Hak5 MACs | `02:C0:CA`, `02:13:37` | **Low** |
+| Karma (vendor `Karma`) | one BSSID using 4+ SSIDs in 2 minutes | **Medium** |
+
+**Karma** is the Pineapple seen by what it does rather than what it is
+called, so it still works on one somebody has renamed. PineAP answers every
+network name a phone asks for, and beacons a pool of them, from its own
+address. An honest access point never does that: 802.11 gives each network
+its own BSSID, and a multi-SSID router shows one address per name. Beacons
+and probe responses both count (probe responses are how karma answers, and
+are read for this alone: they stay out of the evil-twin table). A hidden
+network's empty name doesn't count, so an AP that beacons hidden and answers
+by name is one name, not two. The row's name is the network it was
+answering to when it tripped.
+
+What gets past it: a Pineapple set to use a fresh address per name, and
+karma on 5 GHz on a board that only hears 2.4 GHz.
 
 **Hak5 hold no IEEE registration.** The whole 40,000-row registry has no
 entry for them, because their hardware is OpenWRT on ODM boards — anything
@@ -857,7 +891,7 @@ SIG's assigned numbers, except where a row says it comes from field captures.
 | `FLOCK` | BLE name | `FS-` and 4-12 hex digits | High | Field capture at Flock sites |
 | `META` | WiFi OUI | `98:59:49` Luxottica Group | Medium | IEEE |
 | `META` | BLE UUIDs / company ID | `0xFEB7`, `0xFEB8` (Meta), `0xFE45` (Snap), `0x060C` (Vuzix) | Medium | SIG |
-| `GOOGLE_TAG` | Find Hub | service data `0xFEAA` with frame `0x40` or `0x41` | Medium | Google FMDN spec |
+| `GOOGLE_TAG` | Find Hub | service data `0xFEAA` with frame `0x40` or `0x41`, and not from a phone (its flags say it speaks classic Bluetooth too) | Medium | Google FMDN spec, AirGuard |
 | `GOOGLE_TAG` | DULT | UUID `0xFCB2`, the cross-maker unwanted-tracker standard | Medium | SIG; AirGuard |
 | `GOOGLE_TAG` | Chipolo | UUIDs `0xFE33`, `0xFE65`; company ID `0x08C3` | Medium | SIG |
 | `TILE` | BLE UUID | `0xFD84` | High | SIG |

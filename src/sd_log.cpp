@@ -1,4 +1,5 @@
 // SquachWatch-CYD — SD log implementation
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include "sd_log.h"
@@ -285,20 +286,26 @@ void SdLog::openDaily() {
 #endif
 }
 
-void SdLog::logEvent(const Detection& d) {
-    if (!_ready) return;
-    char line[SdRow::ROW_MAX];
+void SdLog::logEvent(const Detection& d) { logEvents(&d, 1, 0, 1); }
+
+// One row as it goes on the card.
+static void rowOf(const Detection& d, char* line, size_t cap) {
 #if defined(CYD_GPS)
     // Where the board is now. The queue drains on the loop task within a
     // frame or two of the detection, so this is where it was seen.
-    SdRow::line(line, sizeof(line), d,
+    SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
                 &Gnss::fix(), Gnss::faked(), millis());
 #else
-    SdRow::line(line, sizeof(line), d,
+    SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
                 nullptr, false, 0);
 #endif
+}
+
+bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t n) {
+    if (!_ready || !n) return true;
+    char line[SdRow::ROW_MAX];
     // Straight to the file through the VFS (every board mounts the card at
     // "/sd"), not through CARD.open(): the Arduino File puts a 4 KB stdio
     // buffer on the heap at the first write and frees it at close, so every
@@ -313,32 +320,33 @@ void SdLog::logEvent(const Detection& d) {
     FramePush::busLock();
     const int fd = ::open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0) {
+        const int why = errno;
         FramePush::busUnlock();
-#if defined(NM_CYD_C5)
+        // The one file slot in use for a moment (a save being
+        // written): the rows wait for the next pass.
+        if (why == ENFILE) return false;
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
         // begin()'s own comment two screens up says that is the thing to
         // avoid. A write-protected card, a full one, or a filesystem the
         // driver mounted but cannot write all land here.
-        //
-        // Board-gated ON PURPOSE. It is worth having on every board and costs
-        // ~288 bytes of flash, but this is a board-port PR: no existing board
-        // should change by a byte on account of it. Lift the guard if you want
-        // it everywhere -- see the note in the PR description.
         static bool said = false;
         if (!said) {
             said = true;
-            Serial.printf("[sd] cannot open %s for append: mounted, but nothing is being logged\n",
-                          _filename);
+            Serial.printf("[sd] cannot open %s for append (%d): mounted, but nothing is being logged\n",
+                          _filename, why);
         }
-#endif
-        return;
+        return true;
     }
-    const size_t n = strlen(line);
-    const ssize_t w = ::write(fd, line, n);
+    // Every row waiting, through the one open.
+    for (uint8_t i = 0; i < n; i++) {
+        rowOf(ring[(from + i) % cap], line, sizeof line);
+        const ssize_t w = ::write(fd, line, strlen(line));
+        (void)w;
+    }
     ::close(fd);
     FramePush::busUnlock();
-    (void)w;
+    return true;
 }
 
 void SdLog::end() {

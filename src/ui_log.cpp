@@ -122,7 +122,6 @@ const Detection* uiLogRow(const DetectionEngine& eng, int idx) {
     row.restored  = 1;
     row.firstSeen = r.epoch;        // a wall-clock second, not a millis() stamp
     row.hits      = r.hits ? r.hits : 1;
-    row.prevRssi  = r.rssi;
     memcpy(row.name, r.name, sizeof row.name);
     row.name[sizeof row.name - 1] = '\0';
     // The vendor is a pointer into the signature tables everywhere else, and
