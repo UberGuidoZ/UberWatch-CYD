@@ -22,7 +22,7 @@ enum Event : uint8_t {
 };
 // The sets. Saved too: CLASSIC is what every board played before there were sets.
 enum Set : uint8_t { SET_TALK = 0, SET_WOODS, SET_NIGHT, SET_TOON, SET_CONTROL, SET_CLASSIC, SET_COUNT };
-constexpr uint8_t SET_DEFAULT = SET_NIGHT;
+constexpr uint8_t SET_DEFAULT = SET_CLASSIC;
 constexpr uint8_t PICK_OFF = 255;                 // this event stays silent
 
 const char* setName(uint8_t set);                 // "LATE NIGHT"

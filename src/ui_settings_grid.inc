@@ -173,7 +173,7 @@ static Step stepOf(SettingsRow r) {
         case SettingsRow::CONFIDENCE: return Settings::cycleMinConfidence; case SettingsRow::AUTO_QUIET: return Settings::cycleAutoQuiet;
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_MODE: return Settings::cycleSoundMode;   case SettingsRow::SOUND_SET: return Settings::cycleSoundSet;
-        case SettingsRow::SOUND_OFTEN: return Settings::cycleSoundOften;
+        case SettingsRow::SOUND_OFTEN: return Settings::cycleSoundOften; case SettingsRow::SOUND_QUIET: return Settings::cycleSoundQuiet;
 #endif
         default: return nullptr;
     }

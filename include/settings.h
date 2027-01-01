@@ -294,6 +294,11 @@ namespace Settings {
     uint8_t     soundOften();                     // SoundKit::Often
     const char* soundOftenName();
     void        cycleSoundOften();
+    // STAY QUIET: 0 NEVER (the default), 1 AT NIGHT (eleven to five, by a set
+    // clock), 2 NIGHT + DIM (and while the screen is dimmed or off).
+    uint8_t     soundQuiet();
+    const char* soundQuietName();
+    void        cycleSoundQuiet();
 
     // ---- LORA ------------------------------------------------------------
     // The wireless slot: OFF, FOCUS on one profile, or SURVEY over the band

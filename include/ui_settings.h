@@ -69,7 +69,8 @@ enum class SettingsRow : uint8_t {
     SOUND_VOLUME,    // and how loud: 0-100% on its - and + buttons
     SOUND_SET,       // which set they come from
     SOUND_EACH,      // opens PICK EACH SOUND
-    SOUND_OFTEN,     // how often new devices may speak
+    SOUND_OFTEN,     // how often alerts may speak
+    SOUND_QUIET,     // STAY QUIET: never, at night, or also while the screen is dimmed
     SOUND_EV0, SOUND_EV_LAST = SOUND_EV0 + SoundKit::EV_COUNT - 1,   // PICK EACH SOUND: one row per event
 #endif
 #if SQW_WIFI_5G

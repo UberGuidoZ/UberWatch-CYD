@@ -3819,10 +3819,11 @@ static bool alertMayInterrupt(const Detection& d) {
         CrowBuzzer::chirp(BUZZ_CHIRP_MS);
 #endif
 #if SQW_SPEAKER
-    // The speaker's version of the same chirp, under the same four rules, and
-    // HOW OFTEN's: a drive past a hundred trackers is not a hundred sounds.
-    if (isNew || PoliceCard::is(d))
-        Sound::newDevice((uint8_t)d.type, MustHear::is(d));
+    // The speaker, for every card that comes up by itself, a device that came
+    // back included: a card without a sound looked like a broken speaker. HOW
+    // OFTEN keeps a drive past a hundred trackers from being a hundred sounds,
+    // and STAY QUIET has the night and the dimmed screen.
+    Sound::newDevice((uint8_t)d.type, MustHear::is(d));
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
@@ -4384,7 +4385,7 @@ static uint32_t alertStaysMs() {
 }
 // The sound of a police card again, ten and twenty seconds in, unless somebody
 // has closed it. Never one of a line of them, and by the same rules the first
-// one kept (night, volume, SILENT).
+// one kept (STAY QUIET, volume, SILENT).
 static void policeAgain(uint32_t up) {
     const uint8_t n = up / PoliceCard::AGAIN_MS;
     if (n <= s_policeRang || n > 2 || s_alertFromQueue || s_alertFromStrip) return;
@@ -10077,8 +10078,8 @@ void loop() {
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
 #if SQW_SPEAKER
-    // The speaker's housekeeping: hushed while the saver has the screen
-    // dimmed; a chime for a squad message that just landed (once per
+    // The speaker's housekeeping: told when the saver has the screen dimmed
+    // (STAY QUIET); a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
     Sound::hush(s_screenDimmed);
 #if SQUACH_MESH
@@ -12284,8 +12285,11 @@ void loop() {
                             Settings::cycleSoundOften();
                             Theme::showToast(Settings::soundOftenName(),
                                              Settings::soundOften() == SoundKit::CALM ? "Each kind once, then it rests"
-                                             : Settings::soundOften() == SoundKit::RARE ? "Only the serious ones" : "Every new device",
+                                             : Settings::soundOften() == SoundKit::RARE ? "Only the serious ones" : "Every alert",
                                              Theme::CYAN);
+                            break;
+                        case SettingsRow::SOUND_QUIET:
+                            Settings::cycleSoundQuiet();
                             break;
                         case SettingsRow::SOUND_VOLUME: {
                             // Five percent a press (ten into the bare DAC, whose

@@ -17,7 +17,7 @@ under the cursor and loop, so you never page.
 - **FOB MODE** takes DESK's place on the home bar: a plain screen and alerts, dark after a minute.
 - No SECURITY menu and no typing. A PIN set by an older build never locks it.
 - New versions go on over USB. There is no way to type a WiFi password, so no WIFI NETWORKS row.
-- It has a speaker: Settings > SOUND has the volume, six sound sets, a pick for each alert and how often it may speak.
+- It has a speaker: Settings > SOUND has the volume, six sound sets, a pick for each alert, how often it may speak and when to stay quiet.
 - No GPS, no SD card, no wardriving.
 
 ## M5Stack Cardputer ADV

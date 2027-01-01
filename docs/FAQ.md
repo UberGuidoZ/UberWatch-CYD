@@ -41,6 +41,20 @@ Apple's signal does not say whether it is an iPhone, an iPad or a Mac.
 **NOT SET UP on an AirTag** means nobody has linked it to a phone: it is new, or it
 was reset. It can't follow anyone until somebody sets it up.
 
+## An alert comes up, but there is no sound
+
+Look in Settings > ALERTS > SOUND. The taps there always play, so a sample you can hear
+only proves the speaker works.
+
+- **SOUNDS** is OFF on a new board, and after flashing the single full file. Set it to ALERTS.
+- **HOW OFTEN** starts on CALM: each kind of device sounds once, then rests for two
+  minutes. EVERY ONE plays for every alert card.
+- **STAY QUIET** should be NEVER if you want sounds at night too.
+- **PICK EACH SOUND** can silence one kind on its own.
+
+Up to v1.56.31-Uber there was no STAY QUIET: the board was always silent from 11 pm to
+5 am and while the screen was dimmed, and for any device already in the LOG.
+
 ## The screen is white, or the colors are wrong
 
 - **Solid white after flashing a 2.8" CYD:** that batch has the other display

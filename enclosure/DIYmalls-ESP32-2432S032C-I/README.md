@@ -207,4 +207,4 @@ openscad -D 'part="rear"'  -o UberWatch_RC4_Rear-BASE.stl UberWatch_RC4_Rear-R+B
 openscad -D 'part="brand"' -o UberWatch_RC4_Rear-LOGO.stl UberWatch_RC4_Rear-R+B.scad
 ```
 
-The lettering uses the Liberation Sans font, so install it if your OpenSCAD lacks it.
+The PWR, B and R letters use the Liberation Sans font, so install it if your OpenSCAD lacks it.

@@ -13,12 +13,13 @@
 // Every sound is made on the fly from a short recipe (sound_kit.h): no
 // recordings in flash. Settings > SOUND has the lot: DEVICE SOUNDS is OFF (the
 // default), ALERTS or ALL, with its volume, the set they come from, a pick for
-// each one and how often new devices may speak; the movies and bumpers have a
+// each one, how often alerts may speak and when to stay quiet; the movies and bumpers have a
 // switch and a volume of their own. The rules for when a sound may play are
-// the CrowPanel buzzer's: never with the screen dimmed, never at night (except
-// a watch-list hit, which is what a watch list is for), never at boot, never
-// through the security wipe. The alert sounds also follow the alert gate in
-// main.cpp (alertMayInterrupt): a device the log never held.
+// STAY QUIET's (NEVER to start with; or at night, except a watch-list hit, which
+// is what a watch list is for; or also with the screen dimmed), and never at
+// boot, never through the security wipe. The alert sounds also follow the alert
+// gate in main.cpp (alertMayInterrupt): a card that comes up by itself speaks,
+// for a device that came back too, as often as HOW OFTEN lets its kind.
 #pragma once
 #include <stdint.h>
 
