@@ -89,8 +89,11 @@ async function install() {
         if (status.dataset.pct !== pct) { status.dataset.pct = pct; say('Writing, ' + pct); }
       },
     });
-    await loader.after('hard_reset');
-    say('Done. The board is restarting with ' + release.version + '.' + (erase ? ' Follow its screen to set up touch and colors.' : ''));
+    // Out of flashing mode, with esptool's own signals: BOOT released, reset held for
+    // 100 ms, reset released. This esptool-js's 'hard_reset' never holds reset.
+    await loader.after('custom_reset', false, 'D0|R1|W100|R0|W50');
+    say('Done. The board is restarting with ' + release.version + '.' + (erase ? ' Follow its screen to set up touch and colors.' : '')
+      + ' If the screen stays dark, press RST (R on the case).');
   } catch (e) {
     term.writeLine('\n' + stage + ': ' + (e.stack || e));
     say(stage === 'connect' && wrongChip(loader)
