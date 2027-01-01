@@ -134,38 +134,21 @@ jobs:
         working-directory: dist
         run: sha256sum *.bin > SHA256SUMS.txt && cat SHA256SUMS.txt
 
-      # The flashing text names the cyd32c files. Add lines here when the
-      # matrix gets more boards.
+      # .github/release-notes/ has the text: <tag>.md says what changed, and
+      # flashing.md goes under every one. It names the cyd32c files: add lines
+      # there when the matrix gets more boards.
       - name: Create or update the Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          cat > notes.md <<'EOF'
-          ## Flashing
-
-          `cyd32c` is the 3.2" capacitive ESP32-2432S032C. If the board does not connect, hold **BOOT** while plugging in the cable.
-
-          Everything in one file. This also erases the settings on the board:
-
-          ```sh
-          esptool.py --chip esp32 --baud 921600 write_flash 0x0 uberwatch-cyd32c-full.bin
-          ```
-
-          Or in parts, which keeps the settings:
-
-          ```sh
-          esptool.py --chip esp32 --baud 921600 write_flash 0x1000 uberwatch-cyd32c-bootloader.bin 0x8000 uberwatch-cyd32c-partitions.bin 0xe000 uberwatch-cyd32c-boot_app0.bin 0x10000 uberwatch-cyd32c-firmware.bin
-          ```
-
-          `SHA256SUMS.txt` has a checksum for every file.
-          EOF
-          # Hand-written notes for this version, if there are any, go first.
-          if [ -f ".github/release-notes/$TAG.md" ]; then
-            { cat ".github/release-notes/$TAG.md"; echo; cat notes.md; } > body.md
+          # What changed in this version, if it was written down, goes first.
+          N=.github/release-notes
+          if [ -f "$N/$TAG.md" ]; then
+            { cat "$N/$TAG.md"; echo; cat "$N/flashing.md"; } > body.md
           else
-            cp notes.md body.md
+            cp "$N/flashing.md" body.md
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Already there (a re-run, or a Release made on the website):

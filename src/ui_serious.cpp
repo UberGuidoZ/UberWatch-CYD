@@ -265,12 +265,22 @@ void alert(TFT_eSPI& t, const AlertCard::Card& c, const Detection& d, const Box*
         } else { int yy = y + 6 * z; auto row = [&](const char* a, const char* v, uint16_t col) { tx(t, a, m + 8, yy, z, DIM); { const int lx = slim ? 54 : 66 * z; txw(t, v, m + 8 + lx, yy, z, col, W - 2 * m - 12 - lx); } yy += 13 * z; };
         snprintf(b, sizeof b, "%u MIN", (unsigned)Trail::spanMin(d)); row("WITH YOU", b, TXT); snprintf(b, sizeof b, "%u", c.nStops); row("PLACES", b, TXT); row("SEEN", c.seen, TXT); if (!tight) row("MATCH", c.conf, c.confLevel == 2 ? OKG : AMB);
         }
-        y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY); bold(t, "WHAT TO DO", m + 8, y + 5 * z, z, RED);
-        const char* const* s = Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step; int ly = y + 16 * z;
-        for (int i = 0; i < 3; i++) {                 // a step that would be cut short is left for INFO
-            const int need = wrap(t, s[i], 0, 0, z, TXT, W - 2 * m - 16, 0, -1); if (ly + need * 11 * z - 2 * z > bottom) break;
-            wrap(t, s[i], m + 8, ly, z, TXT, W - 2 * m - 16, 11 * z, need); ly += need * 11 * z + z;
-        }
+        y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY);
+        const char* const* s = Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step;
+        // The steps at text size q, and how many fit; a step that would be cut
+        // short is left for INFO. A short, wide screen (480x320, 800x480) has no
+        // room for two at its own size: there they go a size down, closer up.
+        auto steps = [&](int q, bool draw) {
+            int ly = q < z ? y + 9 * z + 3 : y + 16 * z, n = 0;
+            for (; n < 3; n++) {
+                const int need = wrap(t, s[n], 0, 0, q, TXT, W - 2 * m - 16, 0, -1); if (ly + need * 11 * q - 2 * q > bottom) break;
+                if (draw) wrap(t, s[n], m + 8, ly, q, TXT, W - 2 * m - 16, 11 * q, need);
+                ly += need * 11 * q + q;
+            }
+            return n;
+        };
+        int q = z; while (q > 1 && steps(q, false) < 2) q--;
+        bold(t, "WHAT TO DO", m + 8, y + (q < z ? 2 : 5) * z, z, RED); steps(q, true);
     }
     for (int i = 0; i < 5; i++) button(t, btn[i].x, btn[i].y, btn[i].w, btn[i].h, c.btn[i], c.sunk[i] || i == 0);
     if (c.queue) { snprintf(b, sizeof b, "SKIP +%u", c.queue); pan(t, queue.x, queue.y, queue.w, queue.h, AMB); txc(t, b, queue.x + queue.w / 2, queue.y + (queue.h - 7) / 2, 1, INK); }

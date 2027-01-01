@@ -1,0 +1,38 @@
+# Puts .github/release-notes/<tag>.md on the Release it belongs to, with
+# flashing.md under it. It runs when one of those files changes on master, or by
+# hand from the Actions tab. A version with no Release yet is skipped: build.yml
+# uses its file when the tag is pushed.
+#
+# The files are the one place to edit this text. An edit made on the website to
+# a Release that has a file here is replaced the next time this runs.
+name: Release notes
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [master]
+    paths:
+      - '.github/release-notes/**'
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # edit the text of a Release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd .github/release-notes
+          for f in v*.md; do
+            TAG="${f%.md}"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              { cat "$f"; echo; cat flashing.md; } > "$RUNNER_TEMP/body.md"
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
+            else
+              echo "$TAG has no Release yet: skipped"
+            fi
+          done
