@@ -288,6 +288,16 @@ public:
         for (uint8_t i = 0; i < _logCount; i++)
             if (_log[i].type == t && memcmp(_log[i].mac, mac, 6) == 0) _log[i].told &= (uint8_t)~TOLD_SURER;
     }
+    // CARDS FOR and SOUND FOR on ONLY NEW: whether it has come up by itself before.
+    bool hadCard(const uint8_t* mac, DetectionType t) const {
+        for (uint8_t i = 0; i < _logCount; i++)
+            if (_log[i].type == t && memcmp(_log[i].mac, mac, 6) == 0) return _log[i].told & TOLD_AUTO;
+        return false;
+    }
+    void noteCard(const uint8_t* mac, DetectionType t) {
+        for (uint8_t i = 0; i < _logCount; i++)
+            if (_log[i].type == t && memcmp(_log[i].mac, mac, 6) == 0) { _log[i].told |= TOLD_AUTO; return; }
+    }
     // Its card is going up: true for its first one since the board started, and
     // for the first that says it came along with you.
     bool firstCard(const uint8_t* mac, DetectionType t, bool along) {

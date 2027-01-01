@@ -26,7 +26,7 @@ static const char* const NAME[TILES] = { "ALERTS", "SCREEN", "TOOLS", "UBERMESH"
 // some of them open are the lists' own (DESK_ROWS, SOUND_ROWS...).
 static const SettingsRow ROWS[] = {
     SettingsRow::TURNED_OFF, SettingsRow::DETECTION_FILTER, SettingsRow::CONFIDENCE, SettingsRow::WATCH_TARGET, SettingsRow::MY_ALERTS,
-    SettingsRow::IGNORED_DEVICES, SettingsRow::AUTO_QUIET,
+    SettingsRow::IGNORED_DEVICES, SettingsRow::CARDS_FOR, SettingsRow::AUTO_QUIET,
     SettingsRow::STATUS_LIGHT,
 #if defined(CROWPANEL7)
     SettingsRow::BUZZER,

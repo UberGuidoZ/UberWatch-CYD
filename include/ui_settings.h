@@ -23,6 +23,7 @@ enum class SettingsRow : uint8_t {
     RGB_SWAP,
     ROTATION_LOCK,
     CONFIDENCE,
+    CARDS_FOR,      // CARDS FOR: every alert, or one card a device
     AUTO_QUIET,     // "AUTO SNOOZE": how often one device may interrupt
     DETECTION_FILTER,
     IGNORED_DEVICES,

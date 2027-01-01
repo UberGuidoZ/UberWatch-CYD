@@ -3760,6 +3760,10 @@ static bool alertMayInterrupt(const Detection& d) {
     const bool isNew = d.owed == MustHear::FRESH || (&d == engine.latest() && engine.latestIsNew());
     if (d.owed) engine.owedSet(d.mac, d.type, MustHear::PAID);
     (void)isNew;
+    // CARDS FOR on ONLY NEW: a device that has had its card comes and goes in the
+    // LOG alone. Never police gear, the watch list, or a tag that has come along.
+    const bool first = !engine.hadCard(d.mac, d.type);
+    if (!first && Settings::cardsOnlyNew() && !exempt && !PoliceCard::is(d) && !MustHear::alongWithYou(d)) return false;
 #if defined(TWATCH_S3)
     // TAGS + RINGS: logged, never announced. A day's wear was 50 screen
     // wakes an hour on the drive home, 52 of 83 sightings AirTags from 42
@@ -3828,8 +3832,8 @@ static bool alertMayInterrupt(const Detection& d) {
     // back included: a card without a sound looked like a broken speaker. HOW
     // OFTEN keeps a drive past a hundred trackers from being a hundred sounds,
     // and STAY QUIET has the night and the dimmed screen. With SOUND FOR on ONLY
-    // NEW a device the log holds is silent, but for a tracker that has come along.
-    s_soundNew = isNew || MustHear::alongWithYou(d);
+    // NEW a device that has had its card is silent, but for a tracker that has come along.
+    s_soundNew = first || MustHear::alongWithYou(d);
     if (s_soundNew || !Settings::soundOnlyNew()) Sound::newDevice((uint8_t)d.type, MustHear::is(d));
 #endif
 #if SQUACH_MESH
@@ -3838,6 +3842,7 @@ static bool alertMayInterrupt(const Detection& d) {
     if (isNew)
         MeshTalk::noteCatch((uint8_t)d.type, d.rssi, d.mac, millis());
 #endif
+    engine.noteCard(d.mac, d.type);
     return true;
 }
 
@@ -5313,7 +5318,8 @@ static void enterAlertKeyboard(AlertTyping what, const char* prompt, const char*
     s_alertTyping = what;
     state = AppState::WIFI_PASS;
     transitionStart = millis();
-    uiWifiPassInitText(*canvas, prompt, subject, initial, maxLen, allowEmpty);
+    uiWifiPassInitText(*canvas, prompt, subject, initial, maxLen, allowEmpty, false,
+                       what != AlertTyping::PATTERN && what != AlertTyping::WATCH_MAC);
 }
 // The keyboard came back from one of MY ALERTS' trips with OK or BACK.
 static void myAlertsTyped(WifiPassResult r) {
@@ -12383,6 +12389,7 @@ void loop() {
                             break;
                         }
                         case SettingsRow::CONFIDENCE: Settings::cycleMinConfidence(); break;
+                        case SettingsRow::CARDS_FOR:   Settings::toggleCardsOnlyNew(); break;
                         case SettingsRow::AUTO_QUIET:  Settings::cycleAutoQuiet(); break;
 #if defined(CROWPANEL7)
                         case SettingsRow::BUZZER:

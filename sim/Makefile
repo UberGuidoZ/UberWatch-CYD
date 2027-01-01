@@ -129,6 +129,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_squadupdate.cpp \
             $(SRC)/ui_invite.cpp \
             $(SRC)/ui_wifipass.cpp \
+            $(SRC)/ui_keys.cpp \
             $(SRC)/ui_wifinets.cpp \
             $(SRC)/ui_myalerts.cpp \
             $(SRC)/my_alerts.cpp \

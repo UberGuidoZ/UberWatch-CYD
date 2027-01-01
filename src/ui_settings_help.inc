@@ -10,6 +10,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::SERIOUS_HOME, "A summary, or every catch as it happens", nullptr },
     { SettingsRow::CONFIDENCE, "How sure it must be to alert. All get logged",
       "ALL alerts on every catch. MED+ skips the ones that are only a maybe. HIGH ONLY waits until it is sure. Whatever you pick, everything still goes in the LOG." },
+    { SettingsRow::CARDS_FOR, "ONLY NEW: one card each, until it leaves the log", nullptr },
     { SettingsRow::AUTO_QUIET, "Hushes a device that keeps alerting",
       "After 5 or 10 alerts, a device goes to the LOG without a card unless it comes closer than ever. It gets its turn back after half an hour. Police gear counts too, so leave this off to see every one." },
     { SettingsRow::DETECTION_FILTER, "Turn off kinds you never want to see",
@@ -23,7 +24,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::SOUND_SET, "One style for every sound. Plays a sample", nullptr },
     { SettingsRow::SOUND_EACH, "Mix styles, or silence just one", nullptr },
     { SettingsRow::SOUND_OFTEN, "How often one kind of device may sound", nullptr },
-    { SettingsRow::SOUND_FOR, "ONLY NEW: silent if it is already in the log", nullptr },
+    { SettingsRow::SOUND_FOR, "ONLY NEW: a device sounds the first time only", nullptr },
     { SettingsRow::SOUND_QUIET, "At night (11 to 5), when the screen dims, or both", nullptr },
     { SettingsRow::SOUND_WATCH, "ALWAYS: watched devices ignore STAY QUIET", nullptr },
 #endif

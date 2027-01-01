@@ -522,6 +522,8 @@ namespace Settings {
     // 0 is off. Nothing is actually silenced -- see Detection::quietBar --
     // which matters on a device whose job is telling you what is near you.
     // On the watch, POWER SAVER makes it five at most.
+    bool        cardsOnlyNew();                   // CARDS FOR: one alert card a device, not one each time it comes back (off)
+    void        toggleCardsOnlyNew();
     uint8_t     autoQuietAfter();
     void        cycleAutoQuiet();
     const char* autoQuietLabel();

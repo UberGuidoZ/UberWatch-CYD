@@ -23,7 +23,7 @@ CXX      ?= g++
 CXXFLAGS := -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
             -I$(SIM) -I$(INC)
 
-TESTS := gps_find_test karma_test hunt_meter_test sound_kit_test sound_fast_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test blackbox_test autoquiet_test framepush_test touchfit_test logindex_test regulars_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test rawkind_test huntswap_test adfields_test myalerts_test places_test wio_keyboard_test musthear_test watchlist_test battlog_test cable_guess_test scansmall_test serial_hello_test save_file_test
+TESTS := push_panel_test gps_find_test karma_test hunt_meter_test sound_kit_test sound_fast_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test blackbox_test autoquiet_test framepush_test touchfit_test logindex_test regulars_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test rawkind_test huntswap_test adfields_test myalerts_test places_test wio_keyboard_test musthear_test watchlist_test battlog_test cable_guess_test scansmall_test serial_hello_test save_file_test
 
 # Only the units under test get linked in. Pulling the whole firmware
 # would drag in TFT_eSPI, NimBLE and the UI, and a test that needs a
@@ -42,10 +42,9 @@ squachmesh_test_SRCS         := $(SRC)/squachmesh.cpp
 # The codec is #if SQUACH_MESH so it stays out of every shipping board.
 # The test is the one place that wants it compiled regardless of build env.
 squachmesh_test_FLAGS        := -DSQUACH_MESH=1
-wio_keyboard_test_SRCS       := $(SRC)/ui_wifipass.cpp
+wio_keyboard_test_SRCS       := $(SRC)/ui_wifipass.cpp $(SRC)/ui_keys.cpp $(SRC)/qwerty.cpp
 wio_keyboard_test_FLAGS      := -DWIO_TRACKER_L2_PRO=1
 qwerty_test_SRCS             := $(SRC)/qwerty.cpp
-qwerty_test_FLAGS            := -DSQUACH_MESH=1
 # The protocol without the cipher -- see the top of meshmsg_test.cpp.
 meshmsg_test_SRCS            := $(SRC)/meshmsg.cpp $(SRC)/meshwords.cpp
 meshmsg_test_FLAGS           := -DSQUACH_MESH=1
@@ -77,6 +76,8 @@ huntswap_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $
 # builds its table from is inline in frame_push.h, and the shim under
 # test IS sim/TFT_eSPI.h.
 framepush_test_SRCS          :=
+# The classic boards' push itself, against a pretend panel.
+push_panel_test_SRCS         :=
 shim_fidelity_test_SRCS      :=
 # The touch mapping is plain arithmetic in touch_fit.h.
 touchfit_test_SRCS           :=
@@ -254,3 +255,6 @@ mesh_appearance_test_SRCS    := $(SRC)/squachmesh.cpp
 mesh_appearance_test_FLAGS   := -DSQUACH_MESH=1
 mesh_primary_transport_test_SRCS  := $(SRC)/meshmsg.cpp $(SRC)/meshwords.cpp $(SRC)/squachmesh.cpp
 mesh_primary_transport_test_FLAGS := -DSQUACH_MESH=1
+
+# It compiles the push into itself. Down here, or it would be the default target.
+$(OUT)/push_panel_test: $(SRC)/frame_push.cpp ../include/frame_push.h

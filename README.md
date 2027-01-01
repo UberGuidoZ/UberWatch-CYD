@@ -203,6 +203,7 @@ the screen.
 |---|---|---|
 | **IGNORE** | The alert card, or a LOG row | That one device never raises an alert again. It is still logged. Settings → ALERTS → IGNORED lists them all, with REMOVE to undo it, and under them whatever is snoozed, with the time left and a WAKE button |
 | **SNOOZE** | The alert card | The same, for a while: tap it and pick 10 MIN, 30 MIN, 1 HOUR or 4 HOURS from the chips that come up |
+| **CARDS FOR** | Settings → ALERTS: ALL ALERTS, ONLY NEW | ALL ALERTS (the default): a device that leaves and comes back gets its card again. ONLY NEW: one card for each device, and after that it only comes and goes in the LOG. Police gear, your watch list and a tracker that has come along with you still get a card each time |
 | **AUTO SNOOZE** | Settings → ALERTS: OFF, AFTER 5, AFTER 10 | After that many alerts a device has to come 7 dB closer than it ever has before it may interrupt again. Its allowance comes back after half an hour. |
 | **ALERT FILTER** | Settings → ALERTS: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
 | **WHAT TO DETECT** | Settings → ALERTS | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
@@ -259,7 +260,7 @@ It is off by default. In HUNT it ticks faster as you get closer.
 | Limit | What it does |
 |---|---|
 | **HOW OFTEN** | CALM (the default): each kind of device sounds once, then rests for two minutes, with at least eight seconds between sounds; odds and ends (beacons, smart speakers) stay silent. RARE: drones and hacking gear only. EVERY ONE: every alert card. Whichever you pick, police gear, skimmers, hacking gear, camera glasses, MY ALERTS and a tracker that has come along with you are not held back, unless the match is a weak one |
-| **SOUND FOR** | ALL ALERTS (the default): a device that comes back sounds again. ONLY NEW: a device already in the LOG since the board started stays silent, though its card still comes up. A tracker that has come along with you, and your watch list, still sound. Phones and tags change their address now and then, which can make one new again |
+| **SOUND FOR** | ALL ALERTS (the default): a device that comes back sounds again. ONLY NEW: a device sounds the first time its alert comes up, and not again until it has dropped out of the LOG or the board restarts. A tracker that has come along with you, and your watch list, still sound. Phones and tags change their address now and then, which can make one new again |
 | **STAY QUIET** | NEVER (the default). AT NIGHT: nothing from 11 pm to 5 am, once the clock is set. DIM: nothing while the screen is dimmed or off, so a short press of BOOT (pocket mode) mutes the board. NIGHT + DIM: both |
 | **WATCH LIST** | QUIET TOO (the default): a device on your watch list keeps to STAY QUIET like the rest. ALWAYS: it sounds anyway |
 

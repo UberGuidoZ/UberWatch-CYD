@@ -73,6 +73,7 @@ static uint8_t     s_rotation = DEFAULT_ROTATION;
 // OFF / 5 / 10. Stored as the number itself rather than an index, so the
 // value in NVS still means something if the choices ever change.
 static uint8_t s_autoQuiet = 0;
+static bool    s_cardsNew  = false;
 static bool        s_deskActive = false;
 static bool        s_deskAlertFull = false;   // a desk detection opens the full ALERT by itself
 static bool        s_deskAlertBig  = false;   // the desk alert: a near full-screen box, not the small card
@@ -675,6 +676,7 @@ void load() {
     s_clock24Hour   = s_prefs.getBool("clk24", false);
     s_brightness = s_prefs.getUChar("bri", 255);
     if (s_brightness < 32) s_brightness = 32;
+    s_cardsNew   = s_prefs.getBool("cardsNew", false);
     s_autoQuiet  = s_prefs.getUChar("autoquiet", 0);
     if (s_autoQuiet != 0 && s_autoQuiet != 5 && s_autoQuiet != 10) s_autoQuiet = 0;
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
@@ -1057,6 +1059,8 @@ const char* autoQuietLabel() {
     }
 }
 
+bool cardsOnlyNew() { return s_cardsNew; }
+void toggleCardsOnlyNew() { s_cardsNew = !s_cardsNew; s_prefs.putBool("cardsNew", s_cardsNew); }
 void cycleAutoQuiet() {
     s_autoQuiet = (s_autoQuiet == 0) ? 5 : (s_autoQuiet == 5 ? 10 : 0);
     s_prefs.putUChar("autoquiet", s_autoQuiet);

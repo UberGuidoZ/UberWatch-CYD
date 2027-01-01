@@ -107,7 +107,7 @@ static const SettingsRow ALL_ROWS[] = {
     // to ten rows, so the main list carries one row that opens it.
     SettingsRow::WATCH_SETTINGS,
 #endif
-    SettingsRow::CONFIDENCE, SettingsRow::AUTO_QUIET,
+    SettingsRow::CONFIDENCE, SettingsRow::CARDS_FOR, SettingsRow::AUTO_QUIET,
 #if defined(CROWPANEL7)
     // Beside ALERT FILTER and AUTO SNOOZE because it is about alerts: one
     // switch, not a page of knobs like the light. Compiled only for the
@@ -407,6 +407,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::SERIOUS_LOOK:
         case SettingsRow::SERIOUS_HOME:
         case SettingsRow::CONFIDENCE:
+        case SettingsRow::CARDS_FOR:
         case SettingsRow::AUTO_QUIET:
 #if defined(CROWPANEL7)
         case SettingsRow::BUZZER:
@@ -1325,6 +1326,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::CONFIDENCE:
             label = "ALERT FILTER"; value = Settings::minConfidenceLabel();
             break;
+        case SettingsRow::CARDS_FOR: label = "CARDS FOR"; value = Settings::cardsOnlyNew() ? "ONLY NEW" : "ALL ALERTS"; break;
         case SettingsRow::AUTO_QUIET:
             label = "AUTO SNOOZE"; value = Settings::autoQuietLabel();
             break;
@@ -1688,6 +1690,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::BIG_BUTTONS:    return !Settings::bigButtons();
         case SettingsRow::ROTATION_LOCK:  return Settings::rotationLocked() == Settings::defaultRotationLock();
         case SettingsRow::CONFIDENCE:     return Settings::minConfidence() == Confidence::LOW_CONF;
+        case SettingsRow::CARDS_FOR:      return !Settings::cardsOnlyNew();
         case SettingsRow::AUTO_QUIET:     return Settings::autoQuietAfter() == 0;
         case SettingsRow::PRIVACY:        return !Settings::privacyMode();
         case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
@@ -1712,6 +1715,7 @@ static void resetRow(SettingsRow r) {
     switch (r) {
         case SettingsRow::ROTATION_LOCK:  if (!rowIsDefault(r)) Settings::toggleRotationLock(); break;
         case SettingsRow::CONFIDENCE:     while (!rowIsDefault(r) && guard++ < 8) Settings::cycleMinConfidence(); break;
+        case SettingsRow::CARDS_FOR:      if (!rowIsDefault(r)) Settings::toggleCardsOnlyNew(); break;
         case SettingsRow::AUTO_QUIET:     while (!rowIsDefault(r) && guard++ < 8) Settings::cycleAutoQuiet(); break;
         case SettingsRow::PRIVACY:        if (!rowIsDefault(r)) Settings::togglePrivacyMode(); break;
         case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
