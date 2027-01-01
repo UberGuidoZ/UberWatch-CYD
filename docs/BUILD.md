@@ -1,5 +1,8 @@
 # Building UberWatch
 
+**Just want to install it on a 3.2" ESP32-2432S032C?** Use the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/) and skip all of this.
+
 The friendliest possible walkthrough. If you have a CYD board and
 a computer, you can flash this in about ten minutes.
 

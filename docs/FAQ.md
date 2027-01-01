@@ -65,6 +65,13 @@ only proves the speaker works.
 Up to v1.56.31-Uber there was no STAY QUIET: the board was always silent from 11 pm to
 5 am and while the screen was dimmed, and for any device already in the LOG.
 
+## How do I update it?
+
+On the 3.2" ESP32-2432S032C, plug it in and open the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/) in Chrome, Edge or Firefox on a
+computer. Your settings stay, unless you choose to erase them. If it cannot find or reach
+the board, the page lists what to try.
+
 ## The screen is white, or the colors are wrong
 
 - **Solid white after flashing a 2.8" CYD:** that batch has the other display

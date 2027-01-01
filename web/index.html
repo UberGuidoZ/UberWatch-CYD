@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Update UberWatch</title>
+<meta name="description" content="Install the latest UberWatch firmware over USB, from your browser.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img class="mark" src="mark.svg" alt="" width="56" height="56">
+  <img class="word" src="wordmark.svg" alt="UberWatch" width="246" height="30">
+  <p id="version" class="version">Loading</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="h-install">
+    <h1 id="h-install">Update over USB</h1>
+    <p class="lead">Plug the board into this computer with a USB data cable, then install. It takes about a minute.</p>
+
+    <fieldset id="choices">
+      <legend class="sr">What to do with your settings</legend>
+      <label><input type="radio" name="mode" value="keep" checked>
+        <span><b>Keep my settings</b><small>For an update. Your watch list, WiFi and PIN stay.</small></span></label>
+      <label><input type="radio" name="mode" value="erase">
+        <span><b>Erase everything first</b><small>For a fresh start, or a board with other firmware on it.</small></span></label>
+    </fieldset>
+
+    <ol id="map" class="map" aria-label="What gets written to the board">
+      <li data-part="0"><i></i><span>Bootloader</span></li>
+      <li data-part="1"><i></i><span>Layout</span></li>
+      <li id="settings" class="kept"><i></i><span>Your settings</span><em>Kept</em></li>
+      <li data-part="2"><i></i><span>Start-up</span></li>
+      <li data-part="3" class="big"><i></i><span>UberWatch</span></li>
+    </ol>
+
+    <button id="go" type="button" disabled>Choose the board and install</button>
+    <p id="status" class="status" role="status"></p>
+
+    <p class="fit">Only for the 3.2&Prime; capacitive <b>ESP32-2432S032C</b>. This page cannot tell which screen a board has.
+      On another model the screen would stay blank until you put the right firmware back.</p>
+  </section>
+
+  <section id="news" hidden aria-labelledby="h-news">
+    <h2 id="h-news">What&rsquo;s new</h2>
+    <ul id="notes"></ul>
+  </section>
+
+  <section aria-labelledby="h-help">
+    <h2 id="h-help">If it does not work</h2>
+    <dl>
+      <dt>The browser says it cannot do this</dt>
+      <dd>Use Chrome, Edge or Firefox on a computer, kept up to date. Phones, tablets and Safari cannot reach the board.</dd>
+      <dt>The board is not in the list</dt>
+      <dd>Many USB cables only charge, so try another one. The board usually shows as <b>USB-SERIAL CH340</b> or <b>USB Serial</b>.
+        If Windows does not know it, install the <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">CH340 driver</a>.</dd>
+      <dt>It will not connect</dt>
+      <dd>Close anything else using the board, such as a serial monitor or PlatformIO. Then hold <b>BOOT</b> while plugging in the cable, and install again.</dd>
+      <dt>It stops partway</dt>
+      <dd>Nothing is broken: the board can always be written again. Plug it straight into the computer, not a hub.
+        <label class="slow"><input type="checkbox" id="slow"> Use the slower, steadier speed (about four minutes)</label></dd>
+    </dl>
+    <details id="logbox"><summary>Technical log</summary><pre id="log" tabindex="0"></pre></details>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/UberGuidoZ/UberWatch-CYD">Source and manual</a>
+     <a href="https://github.com/UberGuidoZ/UberWatch-CYD/releases">All versions and files</a>
+     <a href="https://uberguidoz.com/">UberGuidoZ</a></p>
+  <p>Based on <a href="https://github.com/skizzophrenic/SquachWatch-CYD">SquachWatch</a> from TalkingSasquach. GPL-3.0.
+     The writing is done by Espressif&rsquo;s <a href="https://github.com/espressif/esptool-js">esptool-js</a>.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

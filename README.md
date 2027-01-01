@@ -103,10 +103,14 @@ Every other board of the original still has its environment in
 `cyd35-fast`, `tdeck-plus` and so on); see [docs/BUILD.md](docs/BUILD.md). They
 share this code but have not been tried in this edition.
 
-Ready-made builds are on the
-[Releases](https://github.com/UberGuidoZ/UberWatch-CYD/releases/latest) page, so
-you do not need PlatformIO. Write them with
-[esptool](https://github.com/espressif/esptool):
+**The easy way:** plug the board in and open the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/) in Chrome, Edge or Firefox on a
+computer. It puts the newest release on the board and keeps your settings, with nothing
+to install or type. It works for the first install too.
+
+The same files are on the
+[Releases](https://github.com/UberGuidoZ/UberWatch-CYD/releases/latest) page, to write
+with [esptool](https://github.com/espressif/esptool) instead:
 
 ```sh
 # Everything in one file. This also erases the settings on the board.
@@ -123,7 +127,8 @@ the CYDs; `HELP` lists the commands.
 ### Updates
 
 Remote updates are off on purpose: the original's update site would put stock
-SquachWatch back on the board. New versions go on over USB. Settings > SYSTEM > FIRMWARE
+SquachWatch back on the board. New versions go on over USB, easiest from the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/). Settings > SYSTEM > FIRMWARE
 shows what the board runs, and its WEB LINK button a QR code for this page. To run your
 own update site, build with `-DUW_UPDATE_URL='"http://your.site/"'` and sign the
 files with your own key ([tools/sign_firmware.py](tools/sign_firmware.py),
@@ -299,7 +304,11 @@ for each build.
 
 To publish one, write what changed in `.github/release-notes/<version>.md`, commit and
 push, then push a tag that is exactly what `version.txt` says. GitHub builds the files
-and makes the release. To fix its text later, edit that file, not the release page.
+and makes the release, then puts it on the [update page](https://uberguidoz.github.io/UberWatch-CYD/).
+To fix its text later, edit that file, not the release page.
+
+The update page is in `web/`, and `.github/workflows/pages.yml` publishes it. In a fork,
+turn it on once: Settings > Pages > Source: GitHub Actions.
 
 `make -C test` runs the host tests. `make -C sim` builds an emulator that draws the
 real screens on a PC ([sim/README.md](sim/README.md)), and `sim/fit_check.sh`

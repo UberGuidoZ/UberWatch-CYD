@@ -1,0 +1,60 @@
+# The update page (web/) at https://uberguidoz.github.io/UberWatch-CYD/, with
+# the files of the newest Release beside it.
+#
+# It needs Settings > Pages > Source: GitHub Actions, once. It runs when the page
+# changes on master, after a tag's Build has made its Release, or by hand from
+# the Actions tab.
+name: Update page
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [master]
+    paths:
+      - 'web/**'
+      - 'tools/make_web.py'
+      - '.github/workflows/pages.yml'
+      - '.github/release-notes/v*.md'
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Files of the newest Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(gh release view --json tagName --jq .tagName)"
+          gh release download "$TAG" --dir dist
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          python3 tools/make_web.py --dist dist --tag "$TAG" --out site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
