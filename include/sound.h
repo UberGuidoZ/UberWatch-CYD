@@ -50,23 +50,25 @@ namespace Sound {
         WATCH_HIT,        // ALERTS: two rising whoops, with an echo
         LOW_BATTERY,      // ALERTS: a toy winding down, once per dip under 10%
         MESSAGE,          // ALL: two glass chimes, a squad message
-        VISITOR,          // ALL: knock knock, a visitor walks in
-        THROW,            // ALL: wheee, Squachy or a pet in the air
-        LAND,             // ALL: splat, the first bounce off the floor
-        CLIPPY,           // ALL: a doorstop spring, when C1iPPY speaks
-        TOAST_POP,        // ALL: ptoing, a slice pops
+        // The next five, LAND_* and SHOW_* are the original's: silent here, and
+        // kept so the numbers the console takes do not move.
+        VISITOR,
+        THROW,
+        LAND,
+        CLIPPY,
+        TOAST_POP,
         PLUG_IN,          // ALL: a warm swoop up, the lamp sees the cable
         UNPLUG,           // ALL: a warm fall, the cable comes out
-        LAND_TOASTER,     // ALL: T0@$TY's landing, a tin clank and a rattle
-        LAND_YETI,        // ALL: the yeti's landing, a grumpy "OOF"
+        LAND_TOASTER,
+        LAND_YETI,
         HEADS_UP,         // ALERTS: one Bigfoot whoop, a squadmate's serious catch
         WD_FIX,           // WARDRIVE SOUND: two rising beeps, the GPS has a fix
         WD_LOST,          // WARDRIVE SOUND: a falling slide, the fix is gone
         WD_TICK,          // WARDRIVE SOUND: a soft tick, new rows written
-        SHOW_STING,       // ALL: SIGNAL MODE's news sting, as the logo lands
-        SHOW_JINGLE,      // ALL: a commercial's jingle
-        SHOW_SIREN,       // ALL: two-tone sirens under BREAKING NEWS
-        SHOW_OUTRO,       // ALL: the band plays the show out
+        SHOW_STING,
+        SHOW_JINGLE,
+        SHOW_SIREN,
+        SHOW_OUTRO,
         COUNT
     };
 

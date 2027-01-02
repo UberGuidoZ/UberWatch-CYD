@@ -34,21 +34,9 @@ enum : uint8_t { V_END = 0, OO, OH, AH, UH, EH, EE, IH, MM };
 
 #define BEEP(f, to, ms, w, gap) { TONE, w, 0, 0, ms, gap, 4, 60, 100, { f, to } }
 static const Part NEW_DEVICE[] = { BEEP(660, 0, 45, TRI, 25), BEEP(880, 0, 45, TRI, 25), BEEP(1100, 0, 60, TRI, 0) };
-static const Part THROW[]      = { BEEP(300, 1500, 260, SIN, 0) };
-static const Part LAND[]       = { { NOISE, 0, 0, 0, 30, 0, 4, 60, 100 }, BEEP(180, 70, 60, SQ, 0) };
-static const Part TOAST_POP[]  = { BEEP(200, 1800, 80, SQ, 0) };
 static const Part WD_FIX[]     = { BEEP(880, 0, 70, TRI, 30), BEEP(1320, 0, 110, TRI, 0) };
 static const Part WD_LOST[]    = { BEEP(660, 220, 320, TRI, 0) };
 static const Part WD_TICK[]    = { BEEP(1800, 0, 14, SIN, 0) };
-// The show: the news sting, a commercial's jingle, the BREAKING siren, and the
-// band's sign-off.
-static const Part SHOW_STING[] = { BEEP(523, 0, 110, SQ, 10), BEEP(659, 0, 110, SQ, 10), BEEP(784, 0, 110, SQ, 10),
-                                   { BELL, 0, 0, 0, 420, 0, 2, 0, 100, { 1047 }, {}, { 2.0f, 1.5f, 300 } } };
-static const Part SHOW_JINGLE[] = { BEEP(784, 0, 90, TRI, 10), BEEP(988, 0, 90, TRI, 10), BEEP(784, 0, 90, TRI, 10),
-                                    BEEP(1175, 0, 200, TRI, 40), BEEP(1047, 0, 260, TRI, 0) };
-static const Part SHOW_SIREN[] = { BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0), BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0) };
-static const Part SHOW_OUTRO[] = { BEEP(392, 0, 170, TRI, 10), BEEP(494, 0, 170, TRI, 10), BEEP(587, 0, 170, TRI, 10),
-                                   BEEP(494, 0, 170, TRI, 10), BEEP(392, 0, 360, TRI, 0) };
 #undef BEEP
 // The Bigfoot whoop, twice, echoing through the trees.
 static const Part WATCH_HIT[]  = {
@@ -62,26 +50,9 @@ static const Part LOW_BATT[]   = { { TONE, TRI, COS, 0, 650, 0, 5, 60, 100, { 52
 static const Part MESSAGE[]    = {
     { BELL, 0, 0,    0,   450, 0, 2, 0, 100, { 1568 }, {}, { 3.5f, 1, 260 } },
     { BELL, 0, WITH, 110, 520, 0, 2, 0, 100, { 2093 }, {}, { 3.5f, 1, 320 } } };
-// Two wooden knocks on the cave door.
-static const Part VISITOR[]    = {
-    { AIR,  0,   0,    0, 35, 0,   1, 10, 120, { 950 }, {}, { 2.5f } },
-    { TONE, SIN, WITH, 0, 50, 110, 1, 10, 70,  { 230, 150 } },
-    { AIR,  0,   0,    0, 35, 0,   1, 10, 120, { 900 }, {}, { 2.5f } },
-    { TONE, SIN, 0,    0, 55, 0,   1, 10, 70,  { 220, 140 } } };
-// A doorstop spring: one flick, and it wobbles down.
-static const Part CLIPPY[]     = { { TONE, SIN, 0, 0, 380, 0, 2, 15, 100, { 420 }, {}, { 0.35f, 17, 150 } } };
 // A round slide with a short echo, up for the cable and down without it.
 static const Part PLUG_IN[]    = { { TONE, TRI, COS, 0, 260, 0, 10, 50, 100, { 220, 880 } } };
 static const Part UNPLUG[]     = { { TONE, TRI, COS, 0, 300, 0, 10, 50, 100, { 880, 220 } } };
-// T0@$TY lands: a tin box on the counter, and the lever rattles.
-static const Part LAND_TOASTER[] = {
-    { AIR,  0,   0,    0,  25,  0, 1, 10, 80,  { 2400 }, {}, { 3 } },
-    { BELL, 0,   WITH, 0,  360, 0, 2, 0,  100, { 620 },  {}, { 2.76f, 2.5f, 180 } },
-    { TONE, SIN, 0,    40, 220, 0, 2, 20, 35,  { 300 },  {}, { 0.25f, 22, 120 } } };
-// The yeti lands: big and grumpy, "OOF." out loud.
-static const Part LAND_YETI[]  = {
-    { TONE,  SIN, 0,          0, 100, 0, 1, 15, 90,  { 100, 36 } },
-    { VOICE, 0,   WITH | COS, 0, 300, 0, 8, 50, 100, { 110, 98, 80 }, { OH, OO }, { 0.85f, 0.25f } } };
 
 #define SND(a) a, (uint8_t)(sizeof(a) / sizeof(a[0]))
 #include "sound_sets.inc"
@@ -90,17 +61,14 @@ static const Recipe CLASSIC[EV_COUNT] = {
     BLIPS, BLIPS, BLIPS, BLIPS, BLIPS, BLIPS,
     { SND(WATCH_HIT), 190, 0.38f, 0.45f, 0.75f, "RISING WHOOPS" }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f, "ONE WHOOP" },
     { SND(LOW_BATT), 0, 0, 0, 0, "WINDING DOWN" }, { SND(MESSAGE), 0, 0, 0, 0, "GLASS CHIMES" },
-    { SND(VISITOR), 70, 0.2f, 0.25f, 0, "TWO KNOCKS" }, { SND(THROW), 0, 0, 0, 0, "RISING SLIDE" }, { SND(LAND), 0, 0, 0, 0, "SPLAT" },
+    // EV_VISIT, EV_THROW and EV_LAND: nothing here makes them, and their places
+    // in the saved order stay.
+    { SND(MESSAGE), 0, 0, 0, 0, "GLASS CHIMES" },    { SND(MESSAGE), 0, 0, 0, 0, "GLASS CHIMES" },    { SND(MESSAGE), 0, 0, 0, 0, "GLASS CHIMES" },
     { SND(PLUG_IN), 90, 0.3f, 0.35f, 0, "WARM SWOOP" }, { SND(UNPLUG), 90, 0.3f, 0.35f, 0, "WARM FALL" },
     { SND(WD_FIX), 0, 0, 0, 0, "TWO BEEPS" }, { SND(WD_LOST), 0, 0, 0, 0, "FALLING SLIDE" },
 };
 #undef BLIPS
-static const Recipe EXTRAS[X_COUNT] = {
-    { SND(CLIPPY), 0, 0, 0, 0, "" }, { SND(TOAST_POP), 0, 0, 0, 0, "" }, { SND(LAND_TOASTER), 0, 0, 0, 0, "" },
-    { SND(LAND_YETI), 0, 0, 0, 0, "" }, { SND(WD_TICK), 0, 0, 0, 0.35f, "" },
-    { SND(SHOW_STING), 80, 0.25f, 0.3f, 0, "" }, { SND(SHOW_JINGLE), 0, 0, 0, 0, "" },
-    { SND(SHOW_SIREN), 0, 0, 0, 0.6f, "" }, { SND(SHOW_OUTRO), 60, 0.2f, 0.25f, 0, "" },
-};
+static const Recipe EXTRAS[X_COUNT] = { { SND(WD_TICK), 0, 0, 0, 0.35f, "" } };
 #undef SND
 
 const Recipe& recipe(uint8_t set, uint8_t ev) {

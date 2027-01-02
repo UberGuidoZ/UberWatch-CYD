@@ -506,6 +506,8 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_watchlist.h"
 #include "ui_notice.h"
 #include "ui_busy.h"
+#include "ui_room.h"
+#include "room_check.h"
 #include "ui_battery.h"
 #include "board_name.h"
 #include "updates.h"
@@ -1919,7 +1921,7 @@ static bool stickIsList() {
 // in reading order and the highlight grows from the same ids. Only hit tests
 // that answer without acting.
 static bool stickIsSweep() {
-    return stickIsCards() || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
+    return stickIsCards() || state == AppState::ROOM_CHECK || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
            state == AppState::WATCH_LIST
 #if SQUACH_MESH
@@ -1967,6 +1969,11 @@ static int stickSweepId(int x, int y) {
             const WifiAddHit r = uiWifiAddHit(*canvas, x, y, engine, &row);
             return r == WifiAddHit::NONE ? -1 : (int)r * 100 + (r == WifiAddHit::ROW ? row : 0);
         }
+        case AppState::ROOM_CHECK: {
+            int row = 0;
+            const RoomHit r = uiRoomHit(*canvas, x, y, &row);
+            return r == RoomHit::NONE ? -1 : (int)r * 100 + (r == RoomHit::ROW ? row : 0);
+        }
         case AppState::WATCH_LIST: {
             int row = 0;
             const WatchListHit r = uiWatchListHit(*canvas, x, y, &row);
@@ -1983,6 +1990,7 @@ static int stickSweepId(int x, int y) {
             return r == InviteHit::NONE ? -1 : (int)r;
         }
         case AppState::NUDGE: {
+            if (!UW_UPDATES) return -1;
             const NudgeHit r = uiNudgeHit(*canvas, x, y);
             return r == NudgeHit::NONE ? -1 : (int)r;
         }
@@ -1991,6 +1999,7 @@ static int stickSweepId(int x, int y) {
             return r == MeshWarnHit::NONE ? -1 : (int)r;
         }
         case AppState::SQUAD_UPDATE: {
+            if (!UW_UPDATES) return -1;
             const SquadUpdateHit r = uiSquadUpdateHit(*canvas, x, y);
             return r == SquadUpdateHit::NONE ? -1 : (int)r;
         }
@@ -4170,6 +4179,7 @@ static bool stickBackPoint(StickPt& at) {
             return sweep([&](int x, int y) { return uiRawScanHitTest(x, y, w, h) == RawScanTap::BACK; });
         case AppState::ALERT:       return put(w / 3, h / 2);   // the plate: a tap anywhere dismisses
         case AppState::WATCH_ALERT: return put(w / 2, h / 3);
+        case AppState::ROOM_CHECK:  return sweep([&](int x, int y) { return uiRoomHit(*canvas, x, y, nullptr) == RoomHit::BACK; });
         case AppState::BUSY_LIST:   return sweep([&](int x, int y) { return uiBusyHit(x, y, w, h) == 1; });
 #if SQW_BATTERY
         case AppState::BATTERY_PAGE: return sweep([&](int x, int y) { return uiBatteryHit(x, y, w, h) == 1; });
@@ -4724,6 +4734,27 @@ static void pausedTitle(TFT_eSPI& t, const char* until) {
 // WHILE YOU WERE BUSY: a minute or more in a menu, on a hunt or with the
 // radio lent out, and what turned up meanwhile. The serious ones still here
 // keep their own card, which comes as soon as this is closed.
+// ROOM CHECK (room_check.h): detection carries on, the kinds a room can hide are
+// listened for while it runs, and every row of the log is offered to its list.
+// Its screen, and HUNT opened from it, are the only places it lives.
+static void roomTick(uint32_t now) {
+    static bool was = false;
+    const RoomCheck::Phase p = RoomCheck::phase();
+    if (p != RoomCheck::Phase::CLOSED && state != AppState::ROOM_CHECK &&
+        !(state == AppState::HUNT && p == RoomCheck::Phase::DONE)) RoomCheck::close();
+    else if (p == RoomCheck::Phase::RUNNING) {
+        for (uint8_t i = 0; i < engine.logCount(); i++) if (const Detection* d = engine.logAt(i)) RoomCheck::look(*d);
+        RoomCheck::tick(now, wifiFramesSeen(), advertsSeen());
+        if (RoomCheck::phase() == RoomCheck::Phase::DONE) Sound::play(Sound::Id::MESSAGE);
+    }
+    const bool on = RoomCheck::phase() == RoomCheck::Phase::RUNNING;
+    if (on != was) {
+        was = on;
+        Settings::listenAlso(on ? RoomCheck::MASK : 0);
+        Serial.printf("[room] %s, %u on the list\n", on ? "checking" : "check over", (unsigned)RoomCheck::count());
+    }
+}
+
 static const uint32_t AWAY_MS = 60000;
 static uint32_t s_listenAt = 0;      // the main screen was tapped to ask: when
 static uint32_t s_awaySince = 0;     // 0 = on a screen that announces
@@ -4863,8 +4894,10 @@ static void enterModes(GridMode from) {
     enterSettings();
     uiSettingsGridModes(from);
 }
+static void enterRoom();
 static void goMode(GridMode m) {
     s_backToDesk = false;
+    if (m == GridMode::ROOM) { enterRoom(); return; }
     if (m == GridMode::DESK) { enterDesk(); return; }
     Settings::setSeriousLog(m == GridMode::LOG);
     enterClear();
@@ -4969,6 +5002,7 @@ static struct {
 } s_auto;
 
 static void enterNudge() {
+    if (!UW_UPDATES) return;
     state = AppState::NUDGE;
     transitionStart = millis();
     lastTouch = transitionStart;     // undims a sleeping screen, like an alert
@@ -4977,6 +5011,7 @@ static void enterNudge() {
 }
 
 static void enterSquadUpdate() {
+    if (!UW_UPDATES) return;
     state = AppState::SQUAD_UPDATE;
     transitionStart = millis();
     // The scan behind SHARE WIFI: which saved network is in this room. Mesh
@@ -5035,6 +5070,7 @@ static const char* updateRefusedWhy() {
 }
 
 static void startNudgedUpdate() {
+    if (!UW_UPDATES) return;
     s_auto = {};
     if (!OtaWifi::hasSaved())
         s_auto.haveCreds = MeshTalk::takeNudgeWifi(s_nudge, s_auto.ssid, s_auto.pass);
@@ -5058,7 +5094,7 @@ static void startNudgedUpdate() {
 
 // The taps the manual flow would make, made by the tick instead.
 static void autoUpdateTick(uint32_t now) {
-    if (!s_auto.active) return;
+    if (!UW_UPDATES || !s_auto.active) return;
     const OtaWifi::State ws = OtaWifi::state();
     if (ws == OtaWifi::State::PICK && !s_auto.connected) {
         s_auto.connected = true;
@@ -5416,9 +5452,21 @@ static void enterWifiAdd() {
 
 // HUNT and the message screen can be opened from SQUAD; BACK goes back there.
 static bool s_huntFromSquad = false;
+static bool s_huntFromRoom = false;
 static bool s_composeFromSquad = false;
+static void enterRoom() {
+    if (!RoomCheck::open()) {
+        enterClear();
+        Theme::showToast("NOT ENOUGH MEMORY", "Restart the board and try again", Theme::AMBER);
+        return;
+    }
+    state = AppState::ROOM_CHECK;
+    transitionStart = millis();
+    uiRoomInit();
+}
 static void enterHunt() {
     s_huntFromSquad = state == AppState::SQUAD;
+    s_huntFromRoom  = state == AppState::ROOM_CHECK;
     state = AppState::HUNT;
     transitionStart = millis();
     uiHuntInit(*canvas);
@@ -6742,7 +6790,8 @@ static void twatchRadioTick(uint32_t now) {
     // did, and a room with a Ring camera and a Flipper in it alerts every
     // few seconds, so WiFi never got a rest at home.
     // And a HUNT somebody is walking with.
-    const bool alerting = (state == AppState::WATCH_ALERT) || (state == AppState::HUNT && uiHuntHolds(now, engine));
+    const bool alerting = (state == AppState::WATCH_ALERT) || (state == AppState::HUNT && uiHuntHolds(now, engine)) ||
+                          RoomCheck::phase() == RoomCheck::Phase::RUNNING;
     const bool wantOn = duty == 0 || (!g_consoleRadioTest && (usb || !s_panelAsleep)) || alerting ||
                         state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF;
     uint32_t onMs = 5000, offMs = 25000;
@@ -10301,6 +10350,7 @@ void loop() {
     // A list of networks to add from: the sweep ends, the radio goes back to
     // work, the list stays.
     if (state == AppState::WIFI_ADD || state == AppState::SQUAD_UPDATE) engine.finishRawScan();
+    roomTick(now);
     awayTick(now);
     // The breather's end: the toast for whatever it held, on the main screen
     // only (a card or a menu opened meanwhile leaves it for later).
@@ -10816,7 +10866,7 @@ void loop() {
             enterNudge();
         }
         MeshTalk::UpdatedIn u;
-        if (MeshTalk::takeUpdated(u) && state == AppState::SQUAD_UPDATE) uiSquadUpdateReported(u.from);
+        if (MeshTalk::takeUpdated(u) && UW_UPDATES && state == AppState::SQUAD_UPDATE) uiSquadUpdateReported(u.from);
         // Somebody offered us their squad. Asked from the main screen only,
         // and never while locked; the offer stays on the air a minute.
         if (MeshTalk::inviteState() == MeshTalk::InviteState::ASKED && state == AppState::CLEAR &&
@@ -11161,7 +11211,7 @@ void loop() {
         (state == AppState::CLEAR || state == AppState::LOG ||
                       state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-                      state == AppState::IGNORE_LIST || state == AppState::DESK) &&
+                      state == AppState::IGNORE_LIST || state == AppState::DESK || state == AppState::ROOM_CHECK) &&
         Theme::rotateButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS)) {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
@@ -11231,7 +11281,7 @@ void loop() {
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
                       state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
                       state == AppState::SECURITY || state == AppState::STATUS_LIGHT ||
-                      state == AppState::DESK || state == AppState::SENSING) &&
+                      state == AppState::DESK || state == AppState::SENSING || state == AppState::ROOM_CHECK) &&
         Theme::settingsButtonHit(tp.x, tp.y) && !cornerClaimed(tp.x, tp.y) &&
         // ...but not where the watch/hunt pill is sitting. The gear's tap box
         // is 55x50, much larger than its 28px glyph, so it reaches into the
@@ -11917,6 +11967,35 @@ void loop() {
             break;
         }
 #endif
+        case AppState::ROOM_CHECK: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiRoomTick(t, now); });
+            // What it hears is on this screen: no card for it afterwards. The
+            // serious catches are owed theirs, as they are in any menu.
+            (void)freshCatch(now);
+            if (!touchJustDown || (now - lastTouch) <= TOUCH_DEBOUNCE_MS) {
+                if (RoomCheck::phase() == RoomCheck::Phase::RUNNING && now - lastTouch > 5000) lastTouch = now - 1000;   // stays lit
+                break;
+            }
+            int row = 0;
+            const RoomHit hit = uiRoomHit(*canvas, tp.x, tp.y, &row);
+            lastTouch = now;
+            switch (hit) {
+                case RoomHit::BACK:   s_awaySince = now; enterClear(); break;
+                case RoomHit::START:  uiRoomInit(); RoomCheck::start(now, wifiFramesSeen(), advertsSeen()); break;
+                case RoomHit::FINISH: RoomCheck::finish(); break;
+                case RoomHit::MORE:   uiRoomMore(); break;
+                case RoomHit::ROW: {
+                    const RoomCheck::Item& d = RoomCheck::at((uint8_t)row);
+                    const char* nm = d.name[0] ? d.name : Plain::shortName(d.type, d.vendor);
+                    if (d.channel == 0) engine.huntBle(d.mac, nm);
+                    else                engine.huntWifi(d.mac, nm);
+                    enterHunt();
+                    break;
+                }
+                default: break;
+            }
+            break;
+        }
         case AppState::BUSY_LIST: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiBusyTick(t, now); });
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && now - transitionStart > 400) {
@@ -13180,6 +13259,7 @@ void loop() {
             break;
         }
         case AppState::NUDGE: {
+            if (!UW_UPDATES) { enterClear(); break; }
             drawTwoBand([&](TFT_eSPI& t, bool) { uiNudgeTick(t, now, engine); });
             lastTouch = now;     // no dimming, no auto-lock, mid-count
             NudgeHit hit = NudgeHit::NONE;
@@ -13189,6 +13269,7 @@ void loop() {
             break;
         }
         case AppState::SQUAD_UPDATE: {
+            if (!UW_UPDATES) { enterClear(); break; }
             drawTwoBand([&](TFT_eSPI& t, bool) { uiSquadUpdateTick(t, now, engine); });
             if (touchJustDown) {
                 switch (uiSquadUpdateHit(*canvas, tp.x, tp.y)) {
@@ -14151,13 +14232,15 @@ void loop() {
                         break;
                     case HuntAct::BACK:
                         if (engine.huntMeter().turning()) { engine.huntTurn(now); break; }
-                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        if (s_huntFromRoom && RoomCheck::phase() == RoomCheck::Phase::DONE) { state = AppState::ROOM_CHECK; transitionStart = now; }
+                        else if (s_huntFromSquad) enterSquad(); else enterClear();
                         break;
                     case HuntAct::STOP:
                     case HuntAct::DONE:
                         engine.clearHunt();
                         Theme::showToast(act == HuntAct::DONE ? "HUNT DONE" : "HUNT STOPPED", nullptr, Theme::CYAN);
-                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        if (s_huntFromRoom && RoomCheck::phase() == RoomCheck::Phase::DONE) { state = AppState::ROOM_CHECK; transitionStart = now; }
+                        else if (s_huntFromSquad) enterSquad(); else enterClear();
                         break;
                     default: break;
                 }
@@ -14374,7 +14457,8 @@ void loop() {
         // Desk mode is a clock; a clock that goes dark is not there.
         bool wantDim = timeoutSec && idleMs > (uint32_t)timeoutSec * 1000UL &&
                        !(Settings::wakeOnAlert() && alerting) && state != AppState::DESK &&
-                       !(state == AppState::HUNT && uiHuntHolds(now, engine));   // nobody touches it while walking with it
+                       !(state == AppState::HUNT && uiHuntHolds(now, engine)) &&
+                       RoomCheck::phase() != RoomCheck::Phase::RUNNING;   // nobody touches it while walking with it
 #if defined(TWATCH_S3)
         // On the cable the watch stays lit; on battery the timeout always runs
         // (see Settings::screenTimeoutSec), unless it is set to NEVER.

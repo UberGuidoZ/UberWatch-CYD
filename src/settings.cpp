@@ -1134,13 +1134,16 @@ void toggleMeshHeadsUp() {
 }
 #endif
 
+static uint32_t s_listenAlso = 0;      // read from the Bluetooth callback; one word, so whole
+void listenAlso(uint32_t types) { s_listenAlso = types; }
+
 bool typeEnabled(DetectionType t) {
     uint8_t idx = (uint8_t)t;
     if (idx == 0 || idx >= (uint8_t)DetectionType::COUNT) return true;  // UNKNOWN, or out of range -- never gated
     // MY ALERTS has no row in TYPE FILTER: the list is its switch, and an
     // empty list matches nothing.
     if (t == DetectionType::MINE) return true;
-    return (s_typeMask & (1u << idx)) != 0;
+    return ((s_typeMask | s_listenAlso) & (1u << idx)) != 0;
 }
 
 void toggleType(DetectionType t) {
@@ -1153,7 +1156,7 @@ void toggleType(DetectionType t) {
     s_prefs.putUInt("typecount", (uint32_t)DetectionType::COUNT);
 }
 
-bool recordersEnabled() { return s_recorders; }
+bool recordersEnabled() { return s_recorders || (s_listenAlso & (1u << (uint8_t)DetectionType::LISTENER)); }
 
 void toggleRecorders() {
     s_recorders = !s_recorders;

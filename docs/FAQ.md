@@ -25,6 +25,12 @@ stops over at least fifteen minutes.
 **Too many alerts?** Settings > ALERTS has CARDS FOR (ONLY NEW: one card for each device), AUTO SNOOZE, ALERT FILTER (minimum
 confidence) and WHAT TO DETECT (whole types on or off).
 
+## How do I check a hotel room?
+
+MODE > **ROOM CHECK**. Walk around for two minutes, near the shelves, clocks and outlets,
+then tap anything on the list to HUNT it. A camera that is off, wired, or only records to a
+card sends nothing to hear, so look around as well: a lens shines back at a flashlight.
+
 ## Is it ever wrong?
 
 Yes. Many signatures are a manufacturer's address prefix, and that manufacturer

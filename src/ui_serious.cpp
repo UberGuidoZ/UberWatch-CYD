@@ -7,6 +7,7 @@
 #include "detection_info.h"
 #include "privacy.h"
 #include "regulars.h"
+#include "room_check.h"
 #include "brand.h"
 #include "todo.h"
 #include "meshtalk.h"
@@ -308,6 +309,67 @@ void hunt(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const Hunt& h, 
         for (int i = 0; i < n; i++) { const int r = hm.histAt(i), bh = r ? (r + 100) * (hB - (hB > 40 ? 20 : 6)) / 70 : 0, s = N - n + i, x0 = m + 8 + s * bw / N, x1 = m + 8 + (s + 1) * bw / N; if (bh > 0) t.fillRect(x0, y + hB - 4 - bh, x1 - x0 > 2 ? x1 - x0 - 1 : 1, bh, heat(r)); }
     }
     button(t, h.back.x, h.back.y, h.back.w, h.back.h, h.swap ? "NO" : "BACK", false); button(t, h.stop.x, h.stop.y, h.stop.w, h.stop.h, h.swap ? "YES" : "STOP", false);
+}
+
+// ROOM CHECK: what it does and what it cannot, then the two minutes, then the list.
+Room room(TFT_eSPI& t, uint32_t now, int top, int bottom, uint8_t page) {
+    using namespace RoomCheck;
+    const int W = t.width(), z = zOf(t), m = 4, in = W - 2 * m - 16; const bool low = t.height() < 200; char b[64]; Room out = { 0, 0, 0, 1 };
+    pan(t, 0, 0, W, t.height(), INK);
+    { const int k = z > 2 ? 2 : z; bold(t, "ROOM CHECK", (W - tw("ROOM CHECK", k)) / 2, (top - 7 * k) / 2 - 1, k, MID); }
+    // Words as big as they fit in h rows, from size `most` down.
+    auto words = [&](const char* s, int y, int h, int most, uint16_t c) { const int x = m + 4 + 4 * z + 2, in = W - 2 * m - 10 - 4 * z; int k = most; while (k > 1 && wrap(t, s, 0, 0, k, c, in, 0, -1) * 9 * k > h) k--; const int lh = k > 1 ? 9 * k : 10; wrap(t, s, x, y, k, c, in, lh, h / lh); };
+    const int y = top;
+    if (phase() == Phase::READY) {
+        const int hB = (bottom - y) * (low ? 52 : 44) / 100, hA = bottom - y - hB - 3;
+        pan(t, m, y, W - 2 * m, hA); pan(t, m, y, 4 * z, hA, RED);
+        words("Walk around slowly for two minutes. It lists the cameras, mics and trackers it hears.", y + 6 * z, hA - 8 * z, 2 * z, TXT);
+        pan(t, m, y + hA + 3, W - 2 * m, hB, KEY); bold(t, "CAMERAS IT CANNOT HEAR", m + 6 + 4 * z, y + hA + 3 + 5 * z, z, AMB);
+        words("Ones that are off, wired, or only record to a card. Look as well.", y + hA + 3 + 16 * z, hB - 18 * z, 2 * z, TXT);
+        return out;
+    }
+    static const char* const NAMES[] = { "CAMERAS", "MICROPHONES", "TRACKERS" };
+    if (phase() == Phase::RUNNING) {
+        const uint32_t left = (leftMs(now) + 999) / 1000; const int rh = low ? 15 : (bottom - y) * 15 / 100, hT = low ? 0 : 16 * z, hA = bottom - y - 3 * (rh + 3) - hT, sh = hA - 14 * z - 6;
+        pan(t, m, y, W - 2 * m, hA); clockSegs(t, left / 60, left % 60, W / 2, y + 6, sh > 90 * z ? 90 * z : sh, TXT, false);
+        const int f = (int)((uint64_t)(RUN_MS - leftMs(now)) * (W - 2 * m - 16) / RUN_MS); pan(t, m + 8, y + hA - 8 * z, in, 4 * z, KEY); pan(t, m + 8, y + hA - 8 * z, f, 4 * z, RED);
+        for (int k = 0; k < KINDS; k++) {
+            const int ry = y + hA + 3 + k * (rh + 3), n = count((Kind)k), bst = best((Kind)k); int tz = low ? 1 : 2 * z; while (tz > 1 && 11 * z + 15 * tz + tw("TRACKERS", tz) + tw("-63", tz) + 14 > W - 2 * m - 8) tz--; const int ty = ry + (rh - 7 * tz) / 2;
+            pan(t, m, ry, W - 2 * m, rh); pan(t, m, ry, 4 * z, rh, n ? k == TRACKERS ? AMB : RED : KEY);
+            snprintf(b, sizeof b, "%d", n); tx(t, b, m + 11 * z, ty, tz, n ? TXT : DIM); tx(t, k == MICS && 11 * z + 15 * tz + tw(NAMES[k], tz) + tw("-63", tz) + 14 > W - 2 * m - 8 ? "MICS" : NAMES[k], m + 11 * z + 15 * tz, ty, tz, n ? TXT : DIM);
+            if (n) { snprintf(b, sizeof b, "%d", bst); txr(t, b, W - m - 8, ty, tz, heat(bst)); }
+        }
+        if (!low) { const char* tip = "PASS CLOSE TO SHELVES, CLOCKS AND OUTLETS"; if (tw(tip, z) > W - 12) tip = "GO NEAR SHELVES, CLOCKS, OUTLETS"; const int k = fitZ(tip, W - 12, z); txc(t, tip, W / 2, bottom - 10 * k, k, MID); }
+        return out;
+    }
+    // Done. A radio that heard nothing at all has checked nothing.
+    const int n = count(), hA = low ? 26 : 32 * z; const bool deaf = wifiDeaf() || bleDeaf();
+    if (n) snprintf(b, sizeof b, n == CAP ? "%d OR MORE FOUND" : "%d FOUND", n); else strcpy(b, deaf ? "NOT COMPLETE" : "NOTHING HEARD");
+    pan(t, m, y, W - 2 * m, hA, n || deaf ? KEY : PAN); pan(t, m, y, 4 * z, hA, deaf ? AMB : n ? RED : COOL);
+    tx(t, b, m + 11 * z, y + (low ? 4 : 5 * z), low ? 1 : fitZ(b, in, 2 * z), TXT);
+    const char* sub = bleDeaf() && wifiDeaf() ? "THE RADIOS WERE OFF. TRY AGAIN" : bleDeaf() ? "BLUETOOTH WAS OFF: NO TRACKERS" : wifiDeaf() ? "WIFI WAS OFF: FEW CAMERAS" : n ? "STRONGEST FIRST. TAP ONE TO HUNT IT" : "NO CAMERA, MICROPHONE OR TRACKER";
+    txw(t, sub, m + 11 * z, y + hA - 10 * z, fitZ(sub, in - 3 * z, z), deaf ? AMB : MID, in);
+    const int y0 = y + hA + 3;
+    if (!n) {
+        pan(t, m, y0, W - 2 * m, bottom - y0);
+        words("It cannot hear a camera that is off, wired, or only records to a card. Check clocks and smoke alarms: a lens shines back at a flashlight.", y0 + 6 * z, bottom - y0 - 8 * z, 2 * z, TXT);
+        return out;
+    }
+    const int rh = low ? 20 : 31 * z + 3; out.top = y0; out.rowH = rh; out.rows = (bottom + 3 - y0) / rh; if (out.rows < 1) out.rows = 1;
+    out.pages = (uint8_t)((n + out.rows - 1) / out.rows); if (page >= out.pages) page = 0;
+    for (int i = 0; i < out.rows && page * out.rows + i < n; i++) {
+        const Item& d = at(page * out.rows + i); const int ry = y0 + i * rh, hz = low ? 1 : 2 * z; char pv[40];
+        pan(t, m, ry, W - 2 * m, rh - 3); pan(t, m, ry, 4 * z, rh - 3, kindOf(d.type) == TRACKERS ? AMB : RED);
+        snprintf(b, sizeof b, "%d", d.peak); const int dw = tw(b, hz); tx(t, b, W - m - 8 - dw, ry + 5 * z, hz, heat(d.peak));
+        txw(t, Plain::shortName(d.type, d.vendor), m + 11 * z, ry + 5 * z, hz, TXT, in - dw - 8); if (low) continue;
+        const char* r = Plain::rangeWord(d.peak); txr(t, r, W - m - 8, ry + rh - 3 - 10 * z, z, MID);
+        const char* o = d.owner == OWNER_AWAY ? "AWAY FROM ITS OWNER" : d.owner == OWNER_WITH ? "WITH ITS OWNER" : nullptr;
+        if (o) snprintf(b, sizeof b, "%s", o); else if (d.name[0]) snprintf(b, sizeof b, "%s, %s", Plain::sureWord(d.conf), Privacy::name(d.name, pv, sizeof pv)); else snprintf(b, sizeof b, d.vendor && d.vendor[0] ? "%s, %s" : "%s", Plain::sureWord(d.conf), d.vendor);
+        txw(t, b, m + 11 * z, ry + rh - 3 - 10 * z, z, MID, in - tw(r, z) - 12);
+    }
+    const int used = n - page * out.rows < out.rows ? n - page * out.rows : out.rows, free0 = y0 + used * rh;
+    if (!low && bottom - free0 >= 12 * z) { const char* f = "FAR ONES ARE OFTEN NEXT DOOR"; const int k = fitZ(f, W - 12, z); txc(t, f, W / 2, bottom - 9 * k, k, DIM); }
+    return out;
 }
 
 void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w) {

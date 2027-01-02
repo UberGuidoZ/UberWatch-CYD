@@ -733,9 +733,10 @@ routers named `veh` plus the unit number, and whose county does the same.
 
 ## Smart speakers — `LISTENER` (counted under CAMERAS, MICS) — **Medium; HomePod High**, off by default
 
-Microphones in the room: the hotel or rental check, beside the hidden
-cameras. Off by default in WHAT TO DETECT, because a speaker at home is not
-news; the main screen counts it under CAMERAS, MICS.
+Microphones in the room, beside the hidden cameras: for ROOM CHECK, which
+listens for them while it runs. Off the rest of the time in WHAT TO DETECT,
+because a speaker at home is not news; the main screen counts it under
+CAMERAS, MICS.
 
 - **Sonos**, Medium. Fifteen MA-L blocks registered to Sonos, Inc. (IEEE
   registry, 2026-11-21): `00:0E:58`, `34:7E:5C`, `38:42:0B`, `48:A6:B8`,

@@ -41,6 +41,8 @@
 #include "spectrum_model.h"
 #include "spectrum_sigs.h"
 #include "ui_hunt.h"
+#include "ui_room.h"
+#include "room_check.h"
 extern bool g_simHuntFeed;   // detection_sim.cpp
 extern float g_simHuntAt, g_simHuntRate;
 #include "ui_rawscan.h"
@@ -785,6 +787,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (screen == "busy")     uiBusyTick(frame, t);
+        else if (screen.rfind("room", 0) == 0 && screen != "roomsense") uiRoomTick(frame, 48000);
 #if SQW_BATTERY
         else if (screen == "battery")  uiBatteryTick(frame, t + 42 * 600000u);
 #endif
@@ -1145,6 +1148,22 @@ int main(int argc, char** argv) {
             d->restored = false; d->firstSeen = now > 40000u * (i + 1) ? now - 40000u * (i + 1) : now;
         }
         uiBusyCollect(engine, 0, now);
+    }
+    else if (screen.rfind("room", 0) == 0) {
+        // room: the words first. roomrun: 47 s in. roomdone: the list. roomnone: a clean room. roomdeaf: no Bluetooth.
+        RoomCheck::open(); uiRoomInit();
+        if (screen != "room") RoomCheck::start(1000, 0, 0);
+        static const struct { DetectionType ty; int db; const char* mk; const char* nm; uint8_t own; uint8_t ch; Confidence c; } R[] = {
+            { DetectionType::CAMERA, -48, "Wyze", "", 0, 6, Confidence::HIGH_CONF }, { DetectionType::LISTENER, -57, "Sonos", "Bedroom", 0, 11, Confidence::HIGH_CONF },
+            { DetectionType::AIRTAG, -63, "Apple", "", OWNER_AWAY, 0, Confidence::MED_CONF }, { DetectionType::CAMERA, -71, "Tuya", "", 0, 1, Confidence::LOW_CONF },
+            { DetectionType::RING, -84, "Ring", "", 0, 6, Confidence::HIGH_CONF }, { DetectionType::TILE, -88, "Tile", "", OWNER_WITH, 0, Confidence::HIGH_CONF },
+            { DetectionType::GOOGLE_TAG, -91, "Chipolo", "", OWNER_AWAY, 0, Confidence::MED_CONF } };
+        if (screen == "roomrun" || screen == "roomdone") for (uint8_t i = 0; i < 7; i++) {
+            Detection d{}; d.type = R[i].ty; d.rssi = (int8_t)R[i].db; d.vendor = R[i].mk; d.owner = R[i].own; d.channel = R[i].ch; d.conf = R[i].c;
+            d.mac[5] = i + 1; d.firstSeen = d.lastSeen = 2000 + i; snprintf(d.name, sizeof d.name, "%s", R[i].nm); RoomCheck::look(d);
+        }
+        RoomCheck::tick(2500, 9, screen == "roomdeaf" ? 0 : 9);
+        if (screen != "room" && screen != "roomrun") RoomCheck::finish();
     }
     else if (screen == "watchlist") {
         // SQUACHSIM_WATCH: how many are on it (default 3). tab 1: the picked one's alerts.

@@ -23,6 +23,8 @@ void logTop(TFT_eSPI& t, const DetectionEngine& eng, int top);   // the live log
 void logColors(uint16_t out[9]);             // TERMINAL MODE's nine (TmTheme's order), in these
 void alert(TFT_eSPI& t, const AlertCard::Card& c, const Detection& d, const Box* btn, const Box* chips, Box queue);
 void hunt(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const Hunt& h, int top, int bottom);
+struct Room { int top, rowH, rows; uint8_t pages; };
+Room room(TFT_eSPI& t, uint32_t now, int top, int bottom, uint8_t page);   // ROOM CHECK, whichever part of it is on; where its rows are
 void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w);
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]);   // MORE INFO; returns its pages
 void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom);   // leftMs < 0: no timer running

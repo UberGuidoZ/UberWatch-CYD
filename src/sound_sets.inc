@@ -28,14 +28,6 @@ static const Part TALK_LOW[] = {
 static const Part TALK_MSG[] = {
     { VOICE, 0, COS, 0, 150, 50, 12, 60, 100, { 190, 180 }, { MM, MM }, { 0, 0.1f } },
     { VOICE, 0, COS, 0, 220, 0, 12, 60, 100, { 230, 290 }, { MM, MM }, { 0, 0.1f } } };
-static const Part TALK_VISIT[] = {
-    { VOICE, 0, COS, 0, 260, 40, 12, 60, 100, { 240, 340, 260 }, { AH, EE }, { 0, 0.1f, 60 } },
-    { VOICE, 0, COS, 0, 190, 0, 12, 60, 100, { 250, 200 }, { EH, EH }, { 0, 0.1f } } };
-static const Part TALK_THROW[] = {
-    { VOICE, 0, COS, 0, 720, 0, 12, 60, 100, { 260, 520, 600, 420 }, { OO, EE, EE, EE }, { 0, 0.1f, 0, 0.03f } } };
-static const Part TALK_LAND[] = {
-    { TONE, SIN, 0, 0, 80, 0, 1, 20, 90, { 120, 45 }, {}, {} },
-    { VOICE, 0, WITH | COS, 0, 230, 0, 6, 45, 100, { 175, 150, 105 }, { UH, OO, OO }, { 0, 0.1f } } };
 static const Part TALK_PLUG[] = {
     { VOICE, 0, COS, 0, 560, 0, 12, 60, 100, { 160, 230, 200 }, { AH, AH, OH }, { 0, 0.25f } } };
 static const Part TALK_UNPLUG[] = {
@@ -84,19 +76,6 @@ static const Part WOODS_LOW[] = {
 static const Part WOODS_MSG[] = {
     { TONE, SIN, COS, 0, 210, 30, 14, 60, 100, { 2350, 2300 }, {}, {} },
     { TONE, SIN, COS, 0, 300, 0, 14, 60, 100, { 1950, 1900 }, {}, {} } };
-static const Part WOODS_VISIT[] = {
-    { AIR, 0, 0, 0, 110, 110, 12, 30, 100, { 1500, 2600 }, {}, { 0.8f, 38 } },
-    { AIR, 0, 0, 0, 110, 110, 12, 30, 100, { 1750, 2600 }, {}, { 0.8f, 38 } },
-    { AIR, 0, 0, 0, 110, 110, 12, 30, 100, { 2000, 2600 }, {}, { 0.8f, 38 } } };
-static const Part WOODS_THROW[] = {
-    { TONE, SIN, 0, 0, 48, 18, 6, 60, 100, { 1300, 1900 }, {}, {} },
-    { TONE, SIN, 0, 0, 48, 18, 6, 60, 100, { 1510, 2130 }, {}, {} },
-    { TONE, SIN, 0, 0, 48, 18, 6, 60, 100, { 1720, 2360 }, {}, {} },
-    { TONE, SIN, 0, 0, 48, 18, 6, 60, 100, { 1930, 2590 }, {}, {} },
-    { TONE, SIN, 0, 0, 48, 18, 6, 60, 100, { 2140, 2820 }, {}, {} } };
-static const Part WOODS_LAND[] = {
-    { TONE, SIN, 0, 0, 90, 0, 1, 20, 100, { 150, 50 }, {}, {} },
-    { AIR, 0, WITH, 0, 260, 0, 2, 20, 100, { 2600, 900 }, {}, { 0.6f, 30 } } };
 static const Part WOODS_PLUG[] = {
     { AIR, 0, 0, 0, 420, 0, 160, 70, 100, { 400, 1500 }, {}, { 0.7f } },
     { AIR, 0, WITH, 0, 14, 0, 1, 20, 120, { 2600 }, {}, { 2 } },
@@ -157,18 +136,6 @@ static const Part NIGHT_LOW[] = {
 static const Part NIGHT_MSG[] = {
     { BELL, 0, 0, 0, 450, 0, 2, 0, 100, { 1568 }, {}, { 3.5f, 1, 260 } },
     { BELL, 0, WITH, 110, 520, 0, 2, 0, 100, { 2093 }, {}, { 3.5f, 1, 320 } } };
-static const Part NIGHT_VISIT[] = {
-    { BELL, 0, 0, 0, 420, 0, 2, 0, 100, { 1047 }, {}, { 2, 0.6f, 300 } },
-    { BELL, 0, 0, -120, 620, 0, 2, 0, 100, { 784 }, {}, { 2, 0.6f, 420 } } };
-static const Part NIGHT_THROW[] = {
-    { KALIMBA, 0, 0, 0, 420, 0, 1, 80, 100, { 523 }, {}, { 0.992f, 0.35f } },
-    { KALIMBA, 0, WITH, 45, 420, 0, 1, 80, 100, { 659 }, {}, { 0.992f, 0.35f } },
-    { KALIMBA, 0, WITH, 45, 420, 0, 1, 80, 100, { 784 }, {}, { 0.992f, 0.35f } },
-    { KALIMBA, 0, WITH, 45, 420, 0, 1, 80, 100, { 1047 }, {}, { 0.992f, 0.35f } },
-    { KALIMBA, 0, WITH, 45, 420, 0, 1, 80, 100, { 1319 }, {}, { 0.992f, 0.35f } } };
-static const Part NIGHT_LAND[] = {
-    { BELL, 0, 0, 0, 300, 0, 2, 0, 100, { 262 }, {}, { 4, 1.2f, 120 } },
-    { BELL, 0, WITH, 0, 260, 0, 2, 0, 100, { 523 }, {}, { 4, 0.6f, 80 } } };
 static const Part NIGHT_PLUG[] = {
     { KALIMBA, 0, 0, 0, 420, 0, 1, 80, 100, { 440 }, {}, { 0.992f, 0.35f } },
     { KALIMBA, 0, WITH, 120, 420, 0, 1, 80, 100, { 587 }, {}, { 0.992f, 0.35f } },
@@ -221,16 +188,6 @@ static const Part TOON_LOW[] = {
 static const Part TOON_MSG[] = {
     { VOICE, 0, COS, 0, 190, 20, 12, 60, 100, { 440, 520 }, { OO, OO }, { 0, 0.1f } },
     { VOICE, 0, COS, 0, 310, 0, 12, 60, 100, { 400, 350 }, { OO, OO }, { 0, 0.1f } } };
-static const Part TOON_VISIT[] = {
-    { AIR, 0, 0, 0, 38, 110, 1, 10, 80, { 850 }, {}, { 3 } },
-    { AIR, 0, 0, 0, 38, 90, 1, 10, 110, { 1020 }, {}, { 3 } },
-    { AIR, 0, 0, 0, 38, 90, 1, 10, 140, { 1190 }, {}, { 3 } } };
-static const Part TOON_THROW[] = {
-    { TONE, SIN, 0, 0, 420, 0, 10, 80, 100, { 380, 1900 }, {}, {} } };
-static const Part TOON_LAND[] = {
-    { AIR, 0, 0, 0, 70, 0, 1, 30, 100, { 1400, 400 }, {}, { 0.6f } },
-    { TONE, SIN, WITH, 0, 80, 0, 1, 60, 100, { 190, 60 }, {}, {} },
-    { TONE, TRI, 0, -20, 340, 0, 4, 10, 60, { 360 }, {}, { 0.3f, 19, 120 } } };
 static const Part TOON_PLUG[] = {
     { TONE, SIN, 0, 0, 110, 35, 8, 60, 100, { 520, 190 }, {}, {} },
     { TONE, SIN, 0, 0, 110, 0, 6, 60, 100, { 210, 760 }, {}, {} } };
@@ -290,14 +247,6 @@ static const Part CONTROL_MSG[] = {
     { TONE, SIN, 0, 0, 119, 42, 4, 90, 100, { 1050 }, {}, {} },
     { TONE, SIN, 0, 0, 42, 42, 4, 90, 100, { 1050 }, {}, {} },
     { TONE, SIN, 0, 0, 119, 42, 4, 90, 100, { 1050 }, {}, {} } };
-static const Part CONTROL_VISIT[] = {
-    { TONE, SQ, 0, 0, 150, 70, 4, 60, 100, { 460, 450 }, {}, { 0, 0, 0, 60 } },
-    { TONE, SQ, 0, 0, 210, 0, 4, 60, 100, { 460, 450 }, {}, { 0, 0, 0, 60 } } };
-static const Part CONTROL_THROW[] = {
-    { AIR, 0, 0, 0, 620, 0, 60, 70, 100, { 500, 3000 }, {}, { 0.8f } } };
-static const Part CONTROL_LAND[] = {
-    { BELL, 0, 0, 0, 320, 0, 2, 0, 100, { 410 }, {}, { 2.76f, 2.5f, 120 } },
-    { AIR, 0, WITH, 0, 30, 0, 1, 60, 100, { 1300 }, {}, { 1 } } };
 static const Part CONTROL_PLUG[] = {
     { AIR, 0, 0, 0, 14, 40, 1, 60, 100, { 2000 }, {}, { 2 } },
     { TONE, TRI, COS, 0, 420, 0, 80, 60, 100, { 240, 480 }, {}, {} } };
@@ -323,9 +272,9 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(TALK_SQUAD), 0, 0, 0, 1.819f, "YO!" },
         { SND(TALK_LOW), 0, 0, 0, 1.808f, "BIG YAWN" },
         { SND(TALK_MSG), 0, 0, 0, 1.179f, "MM-HMM!" },
-        { SND(TALK_VISIT), 0, 0, 0, 1.354f, "HI THERE" },
-        { SND(TALK_THROW), 0, 0, 0, 1.313f, "WHEEE!" },
-        { SND(TALK_LAND), 0, 0, 0, 1.607f, "OOF" },
+        { SND(TALK_MSG), 0, 0, 0, 1.179f, "MM-HMM!" },
+        { SND(TALK_MSG), 0, 0, 0, 1.179f, "MM-HMM!" },
+        { SND(TALK_MSG), 0, 0, 0, 1.179f, "MM-HMM!" },
         { SND(TALK_PLUG), 0, 0, 0, 1.822f, "AHHH" },
         { SND(TALK_UNPLUG), 0, 0, 0, 1.97f, "AWW" },
         { SND(TALK_FIX), 0, 0, 0, 1.313f, "WOO!" },
@@ -342,9 +291,9 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(WOODS_SQUAD), 230, 0.45f, 0.6f, 1.058f, "ONE FAR WHOOP" },
         { SND(WOODS_LOW), 0, 0, 0, 3.404f, "OLD BULLFROG" },
         { SND(WOODS_MSG), 0, 0, 0, 0.613f, "TWO-NOTE BIRD" },
-        { SND(WOODS_VISIT), 0, 0, 0, 1.332f, "LEAF STEPS" },
-        { SND(WOODS_THROW), 0, 0, 0, 0.776f, "STARTLED BIRD" },
-        { SND(WOODS_LAND), 0, 0, 0, 0.824f, "INTO THE BUSHES" },
+        { SND(WOODS_MSG), 0, 0, 0, 0.613f, "TWO-NOTE BIRD" },
+        { SND(WOODS_MSG), 0, 0, 0, 0.613f, "TWO-NOTE BIRD" },
+        { SND(WOODS_MSG), 0, 0, 0, 0.613f, "TWO-NOTE BIRD" },
         { SND(WOODS_PLUG), 0, 0, 0, 0.845f, "CAMPFIRE" },
         { SND(WOODS_UNPLUG), 0, 0, 0, 0.775f, "BLOWN OUT" },
         { SND(WOODS_FIX), 0, 0, 0, 0.688f, "CHIRP UP" },
@@ -361,9 +310,9 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(NIGHT_SQUAD), 0, 0, 0, 1.309f, "OPEN FIFTH" },
         { SND(NIGHT_LOW), 0, 0, 0, 1.264f, "SLOWING DOWN" },
         { SND(NIGHT_MSG), 0, 0, 0, 0.511f, "GLASS PAIR" },
-        { SND(NIGHT_VISIT), 180, 0.3f, 0.3f, 0.564f, "FAR DOORBELL" },
-        { SND(NIGHT_THROW), 0, 0, 0, 0.904f, "QUICK RUN UP" },
-        { SND(NIGHT_LAND), 0, 0, 0, 0.838f, "MARIMBA THUD" },
+        { SND(NIGHT_MSG), 0, 0, 0, 0.511f, "GLASS PAIR" },
+        { SND(NIGHT_MSG), 0, 0, 0, 0.511f, "GLASS PAIR" },
+        { SND(NIGHT_MSG), 0, 0, 0, 0.511f, "GLASS PAIR" },
         { SND(NIGHT_PLUG), 200, 0.3f, 0.3f, 1.068f, "SUNRISE" },
         { SND(NIGHT_UNPLUG), 200, 0.3f, 0.3f, 1.133f, "SUNSET" },
         { SND(NIGHT_FIX), 0, 0, 0, 1.534f, "SETTLED" },
@@ -380,9 +329,9 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(TOON_SQUAD), 0, 0, 0, 0.906f, "BUGLE" },
         { SND(TOON_LOW), 0, 0, 0, 1.779f, "SAD TROMBONE" },
         { SND(TOON_MSG), 0, 0, 0, 1.75f, "YOO-HOO!" },
-        { SND(TOON_VISIT), 0, 0, 0, 1.944f, "THREE KNOCKS" },
-        { SND(TOON_THROW), 0, 0, 0, 0.632f, "WHOOSH UP" },
-        { SND(TOON_LAND), 0, 0, 0, 1.076f, "SPLAT, WOBBLE" },
+        { SND(TOON_MSG), 0, 0, 0, 1.75f, "YOO-HOO!" },
+        { SND(TOON_MSG), 0, 0, 0, 1.75f, "YOO-HOO!" },
+        { SND(TOON_MSG), 0, 0, 0, 1.75f, "YOO-HOO!" },
         { SND(TOON_PLUG), 0, 0, 0, 1.019f, "GULP" },
         { SND(TOON_UNPLUG), 0, 0, 0, 1.322f, "BALLOON LEAK" },
         { SND(TOON_FIX), 0, 0, 0, 0.628f, "TA-DA!" },
@@ -399,9 +348,9 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
         { SND(CONTROL_SQUAD), 0, 0, 0, 0.731f, "RADIO CHECK" },
         { SND(CONTROL_LOW), 0, 0, 0, 2.897f, "GENERATOR DYING" },
         { SND(CONTROL_MSG), 0, 0, 0, 0.532f, "MORSE S Q" },
-        { SND(CONTROL_VISIT), 0, 0, 0, 1.386f, "DOOR BUZZER" },
-        { SND(CONTROL_THROW), 0, 0, 0, 0.696f, "LIFT-OFF" },
-        { SND(CONTROL_LAND), 0, 0, 0, 1.043f, "HATCH CLUNK" },
+        { SND(CONTROL_MSG), 0, 0, 0, 0.532f, "MORSE S Q" },
+        { SND(CONTROL_MSG), 0, 0, 0, 0.532f, "MORSE S Q" },
+        { SND(CONTROL_MSG), 0, 0, 0, 0.532f, "MORSE S Q" },
         { SND(CONTROL_PLUG), 0, 0, 0, 1.126f, "RELAY AND HUM" },
         { SND(CONTROL_UNPLUG), 0, 0, 0, 0.677f, "TV OFF" },
         { SND(CONTROL_FIX), 0, 0, 0, 0.643f, "LOCKED ON" },

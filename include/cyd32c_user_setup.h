@@ -44,7 +44,7 @@
 #define LOAD_GLCD
 #define LOAD_FONT2
 #define LOAD_FONT4
-#define SMOOTH_FONT
+// No SMOOTH_FONT: nothing loads a .vlw face, and its renderer is dead weight.
 
 // Freenove run this panel at 80 MHz; so does the 2.8" ST7789 (cyd-fast).
 #define SPI_FREQUENCY         80000000

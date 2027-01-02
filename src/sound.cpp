@@ -166,10 +166,6 @@ static bool eventOf(uint8_t id, uint8_t& ev) {
         case Id::LOW_BATTERY: ev = SoundKit::EV_LOW;     return true;
         case Id::HEADS_UP:    ev = SoundKit::EV_SQUAD;   return true;
         case Id::MESSAGE:     ev = SoundKit::EV_MSG;     return true;
-        case Id::VISITOR:     ev = SoundKit::EV_VISIT;   return true;
-        case Id::THROW:       ev = SoundKit::EV_THROW;   return true;
-        // A pet that lands with its own noise still goes quiet with the row.
-        case Id::LAND: case Id::LAND_TOASTER: case Id::LAND_YETI: ev = SoundKit::EV_LAND; return true;
         case Id::PLUG_IN:     ev = SoundKit::EV_PLUG;    return true;
         case Id::UNPLUG:      ev = SoundKit::EV_UNPLUG;  return true;
         case Id::WD_FIX:      ev = SoundKit::EV_FIX;     return true;
@@ -185,8 +181,6 @@ static const Recipe* resolve(uint8_t id, float& mul) {
     if (eventOf(id, ev)) {
         const uint8_t set = Settings::soundPick(ev);
         if (set == SoundKit::PICK_OFF) return nullptr;
-        if (id == (uint8_t)Id::LAND_TOASTER) return &SoundKit::extra(SoundKit::X_LAND_TOASTER);
-        if (id == (uint8_t)Id::LAND_YETI)    return &SoundKit::extra(SoundKit::X_LAND_YETI);
         if (set != SoundKit::SET_CLASSIC) {
             static uint8_t last[SoundKit::EV_COUNT] = {};
             static const float M[3] = { 1.0f, 1.122f, 0.891f };
@@ -196,13 +190,7 @@ static const Recipe* resolve(uint8_t id, float& mul) {
         return &SoundKit::recipe(set, ev);
     }
     switch ((Id)id) {
-        case Id::CLIPPY:      return &SoundKit::extra(SoundKit::X_CLIPPY);
-        case Id::TOAST_POP:   return &SoundKit::extra(SoundKit::X_TOAST_POP);
         case Id::WD_TICK:     return &SoundKit::extra(SoundKit::X_WD_TICK);
-        case Id::SHOW_STING:  return &SoundKit::extra(SoundKit::X_SHOW_STING);
-        case Id::SHOW_JINGLE: return &SoundKit::extra(SoundKit::X_SHOW_JINGLE);
-        case Id::SHOW_SIREN:  return &SoundKit::extra(SoundKit::X_SHOW_SIREN);
-        case Id::SHOW_OUTRO:  return &SoundKit::extra(SoundKit::X_SHOW_OUTRO);
         default: return nullptr;
     }
 }

@@ -80,7 +80,7 @@ volume. One shop can put more beacons in range than this device would
 otherwise see all week. It is one tap away in `WHAT TO DETECT`.
 
 `LISTENER` ships switched off too: a speaker on your own kitchen counter is
-not news. Turn it on for a hotel or rental check. Voice recorders are the
+not news. ROOM CHECK, under MODE, listens for them while it runs. Voice recorders are the
 exception: RECORDER is its own row in `WHAT TO DETECT` and starts on, since
 nobody leaves one running in a room by accident. The main screen counts it
 under CAMERAS, MICS, because that is the question in a strange room: what in
@@ -150,7 +150,7 @@ There are also cases from the original project for the
 
 ## Modes
 
-**MODE**, bottom right, picks the screen. Detection is the same in the first three.
+**MODE**, bottom right, picks the screen. Detection carries on in the first four.
 The two radio tools need the whole radio, so **nothing is detected while one is
 open**; each says so and asks first.
 
@@ -160,6 +160,14 @@ open**; each says so and asks first.
   gear opens CLOCK SETTINGS (also in Settings > TOOLS): 12 or 24 hour, time zone and
   CLOCK SYNC. **DESK ALERT**, in Settings > TOOLS, picks how much of the clock an alert
   covers: CARD, BIG CARD or FULL SCREEN. Police gear always gets the full screen.
+- **ROOM CHECK**: for a hotel or a rental. Press START and walk around slowly for two
+  minutes. It counts the cameras, microphones and trackers it hears, including smart
+  speakers, which are off the rest of the time, and then lists them with the strongest
+  first. Tap one to HUNT it; BACK brings the list again. No alert cards come up while it
+  is open. Strong means near, but signals pass through walls, so a far one is often next
+  door. **It cannot hear a camera that is off, wired, or only records to a card**, so
+  NOTHING HEARD does not mean nothing is there. If a radio was off during the check, it says
+  NOT COMPLETE.
 - **RADIO TOOLS**:
   - **SPECTRUM** shows the 2.4 GHz band. It opens on SCANNER, with a heatmap and a
     guess at what each signal is; MODE switches to BUG SWEEP, for walking a signal

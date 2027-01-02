@@ -539,6 +539,9 @@ namespace Settings {
     // included -- it's the "matched a signature but not a specific
     // brand" fallback, not a type someone would want to blanket-mute.
     bool     typeEnabled(DetectionType t);
+    // ROOM CHECK: kinds to listen for just now whatever the filter says, a bit a
+    // type. Never saved; 0 when it is over.
+    void     listenAlso(uint32_t types);
     // Voice recorders: LISTENER devices with a switch of their own that
     // arrives ON. Somebody recording a room is worth knowing about even for
     // an owner who keeps speakers muted (see isRecorderVendor()).

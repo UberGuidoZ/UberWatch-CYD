@@ -779,7 +779,7 @@ bool begin() {
 }
 
 bool end() {
-    if (s_state == State::OFF) return false;
+    if (!UW_UPDATES || s_state == State::OFF) return false;
     s_cancel = true;
     WiFi.scanDelete();
     s_state = State::OFF;
@@ -791,7 +791,7 @@ bool end() {
 }
 
 void tick(uint32_t) {
-    if (s_state != State::SCANNING) return;
+    if (!UW_UPDATES || s_state != State::SCANNING) return;
     const int n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) return;
     if (n > 0) collectScan(n);
@@ -810,10 +810,11 @@ void tick(uint32_t) {
 }
 
 void rescan() {
+    if (!UW_UPDATES) return;
     if (s_state == State::PICK || s_state == State::FAILED) startScan();
 }
 
-State      state()    { return s_state; }
+State       state()         { return UW_UPDATES ? s_state : State::OFF; }
 uint8_t    netCount() { return s_netN; }
 const Net* net(uint8_t i) { return i < s_netN ? &s_nets[i] : nullptr; }
 
@@ -920,6 +921,7 @@ int8_t bestSavedInScan() {
 }
 
 void connect(const char* ssid, const char* pass, bool save) {
+    if (!UW_UPDATES) return;       // nothing to fetch: none of the download is built in
     if (s_task || (s_state != State::PICK && s_state != State::FAILED)) return;
     strncpy(s_ssid, ssid ? ssid : "", sizeof s_ssid - 1);
     s_ssid[sizeof s_ssid - 1] = '\0';
@@ -1055,7 +1057,7 @@ bool bootCheck(uint32_t budgetMs) {
         // its block -- measured, twice. Nothing rides on this answer but a
         // notice; an install checks the signature. One try only: the boot
         // is waiting, and the update screen knocks again with words.
-        if (s_bootUpdates) {
+        if (UW_UPDATES && s_bootUpdates) {
         WiFiClient plain;
         char file[48];
         snprintf(file, sizeof file, "manifest-%s.json", OtaCore::buildName());
@@ -1150,7 +1152,7 @@ void        install()       { if (s_state == State::READY) s_install = true; }
 
 bool canTryAgain() { return s_state == State::FAILED && !s_downloadStarted && !s_task; }
 void tryAgain() {
-    if (!canTryAgain()) return;
+    if (!UW_UPDATES || !canTryAgain()) return;
     Clock::syncStop();
     WiFi.disconnect(false, false);
     startScan();
@@ -1162,6 +1164,7 @@ uint32_t    bytesExpected() { return s_size; }
 // The failure's sentence, and what the fetch ran into after it in brackets
 // when there is something: "(HTTP 403)", "(name lookup failed)".
 const char* failureText() {
+    if (!UW_UPDATES) return "";
     static char buf[144];
     const char* w = OtaCore::failWords(s_fail);
     if (!s_why[0]) return w;
