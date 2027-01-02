@@ -20,6 +20,7 @@ const bool WIFI_ON = UW_UPDATES;
 
 bool s_askSwitch = false;
 bool s_showQr    = false;
+bool s_qrUpdater = false;   // the code up is the web updater's, not the repo's
 
 int slop() { return Theme::compact() ? 2 : 6; }   // the small grid's buttons are 6 px apart
 const int ROW_GAP = 3;
@@ -192,7 +193,7 @@ void drawMenu(TFT_eSPI& t) {
             centred(t, y1 - (3 + two) * lineH(t), Theme::WHITE, BRAND_NAME ", " BRAND_OWNER " EDITION");
             if (two) centred(t, y1 - 3 * lineH(t), Theme::WHITE, BRAND_CREDIT_A);
             centred(t, y1 - 2 * lineH(t), Theme::WHITE, two ? BRAND_CREDIT_B : BRAND_CREDIT);
-            centred(t, y1 - lineH(t), Theme::VAPOR_PINK, "New versions go on over USB.");
+            centred(t, y1 - lineH(t), Theme::VAPOR_PINK, UW_WEB_UPDATER ? "Update over USB: press UPDATER." : "New versions go on over USB.");
         }
     }
 
@@ -210,9 +211,14 @@ void drawMenu(TFT_eSPI& t) {
         Theme::drawPageButton(t, g.goX, g.goY, g.mw, g.mh, b, false, '<');
     }
     if (boardQr().n) {
-        const Row r = bottomRow(t, 2);
+        const Row r = bottomRow(t, UW_WEB_UPDATER ? 3 : 2);
         Theme::drawPageButton(t, r.x[0], r.y, r.w, btnH(), "BACK", false);
+#if UW_WEB_UPDATER
+        Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), "UPDATER", false);
+        Theme::drawPageButton(t, r.x[2], r.y, r.w, btnH(), "SOURCE", false);
+#else
         Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), UW_UPDATES ? "USB LINK" : "WEB LINK", false);
+#endif
     } else {
         backButton(t, "BACK");
     }
@@ -222,7 +228,7 @@ void drawMenu(TFT_eSPI& t) {
 // quiet zone a phone needs, and the link spelled out under it for anyone
 // typing it instead. A tap anywhere closes it.
 void drawQrPanel(TFT_eSPI& t) {
-    const BoardQr q = boardQr();
+    const BoardQr q = s_qrUpdater ? updaterQr() : boardQr();
     if (!q.n) return;
     const int w = t.width(), h = t.height();
     t.fillRect(0, 0, w, h, Theme::BG);
@@ -235,7 +241,7 @@ void drawQrPanel(TFT_eSPI& t) {
     if (sc < 1) sc = 1;
     const int side = (q.n + 2 * quiet) * sc;
     const int x0 = (w - side) / 2, y0 = top + (bottom - top - side) / 2;
-    centred(t, 4, Theme::VAPOR_PINK, "SOURCE AND BUILDS");
+    centred(t, 4, Theme::VAPOR_PINK, s_qrUpdater ? "OPEN THIS ON A COMPUTER" : "SOURCE AND BUILDS");
     t.fillRect(x0, y0, side, side, 0xFFFF);
     const int rowBytes = (q.n + 7) / 8;
     for (int yy = 0; yy < q.n; yy++) {
@@ -502,7 +508,7 @@ void uiUpdateInit(TFT_eSPI& t) {
 }
 
 void uiUpdateAskSwitch(bool ask) { s_askSwitch = ask; }
-void uiUpdateShowQr(bool show)   { s_showQr = show && boardQr().n; }
+void uiUpdateShowQr(bool show, bool updater) { s_showQr = show && boardQr().n; s_qrUpdater = updater; }
 uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0)); }
 
 static void tickBody(TFT_eSPI& t, uint32_t now, bool full);
@@ -616,9 +622,12 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
 #endif
             if (OtaCore::otherVersion() && in(x, y, g.goX, g.goY, g.mw, g.mh)) return UpdateHit::SWITCH;
             if (boardQr().n) {
-                const Row r = bottomRow(t, 2);
+                const Row r = bottomRow(t, UW_WEB_UPDATER ? 3 : 2);
                 if (in(x, y, r.x[0], r.y, r.w, btnH())) return UpdateHit::BACK;
-                if (in(x, y, r.x[1], r.y, r.w, btnH())) return UpdateHit::QR_SHOW;
+#if UW_WEB_UPDATER
+                if (in(x, y, r.x[1], r.y, r.w, btnH())) return UpdateHit::QR_UPDATER;
+#endif
+                if (in(x, y, r.x[r.n - 1], r.y, r.w, btnH())) return UpdateHit::QR_SHOW;
                 return UpdateHit::NONE;
             }
             return onBack ? UpdateHit::BACK : UpdateHit::NONE;

@@ -33,6 +33,59 @@ void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
 #else
 #define CARD SD
 #endif
+// From SquachWatch. Only the boards whose screen is on the card's engine: with
+// USE_HSPI_PORT (the ESP32-2432S032C and others) the screen has the other one,
+// and the card's wires carry the card's traffic alone.
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(USE_HSPI_PORT) && !defined(SQUACHSIM)
+#define CARD_GATE 1
+#include <diskio_impl.h>
+#include <soc/gpio_sig_map.h>
+// The original board's card has wires of its own but no SPI engine of its own:
+// the screen sends on the same one, and the pin matrix put every byte drawn on
+// the card's clock and data wires as well, two to four times as fast as a card
+// is made for. It is not chosen then and should not care, and many do not. Some
+// hang: a good 32 GB card was gone at the first read after six seconds of
+// drawing, held its answer wire down and heard nothing more until the power was
+// cut (2.8" ILI9341, 2027-01-01). So the two wires are joined to the engine only
+// while the card is spoken to, and rest the whole of the time between. Done
+// under the file system, where everything that wants the card comes through.
+DSTATUS ff_sd_initialize(uint8_t pdrv);                                             // the SD library's own (sd_diskio.cpp)
+DSTATUS ff_sd_status(uint8_t pdrv);
+DRESULT ff_sd_read(uint8_t pdrv, uint8_t* buffer, DWORD sector, UINT count);
+DRESULT ff_sd_write(uint8_t pdrv, const uint8_t* buffer, DWORD sector, UINT count);
+DRESULT ff_sd_ioctl(uint8_t pdrv, uint8_t cmd, void* buff);
+static void cardWires(bool on) {
+    if (!s_ownBus) return;
+    if (on) {
+        // The answer wire too, in case a fast push gave it to the screen's pin
+        // (sdBusRestore() in sd_log.h).
+        pinMatrixInAttach(19, VSPIQ_IN_IDX, false);
+        pinMatrixOutAttach(18, VSPICLK_OUT_IDX, false, false); pinMatrixOutAttach(23, VSPID_OUT_IDX, false, false);
+        return;
+    }
+    // Eight clocks with the card no longer chosen: only then does it let go of
+    // its answer wire. The library leaves them out, and it was the screen's own
+    // traffic that happened to give them.
+    SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0)); SPI.transfer(0xFF); SPI.endTransaction();
+    digitalWrite(18, LOW); digitalWrite(23, HIGH);
+    pinMatrixOutDetach(18, false, false); pinMatrixOutDetach(23, false, false);
+}
+struct CardWires { CardWires() { cardWires(true); } ~CardWires() { cardWires(false); } };
+[[maybe_unused]] static void cardGate(uint8_t drive) {
+    static const ff_diskio_impl_t GATED = {
+        [](BYTE d) -> DSTATUS { CardWires w; return ff_sd_initialize(d); },
+        [](BYTE d) -> DSTATUS { CardWires w; return ff_sd_status(d); },
+        [](BYTE d, BYTE* b, uint32_t at, UINT n) -> DRESULT { CardWires w; return ff_sd_read(d, b, at, n); },
+        [](BYTE d, const BYTE* b, uint32_t at, UINT n) -> DRESULT { CardWires w; return ff_sd_write(d, b, at, n); },
+        [](BYTE d, BYTE c, void* b) -> DRESULT { CardWires w; return ff_sd_ioctl(d, c, b); } };
+    if (drive != 0xFF) ff_diskio_register(drive, &GATED);
+    cardWires(false);
+}
+static void cardEnd() { cardWires(true); CARD.end(); cardWires(false); }            // it says goodbye to the card
+#else
+#define CARD_GATE 0
+static void cardEnd() { CARD.end(); }
+#endif
 #include <stdio.h>
 // The Phantoms define CYD (they ARE a CYD) but still need this reference,
 // because their touch shares the display's bus and SdLog::begin() has to hand
@@ -257,7 +310,15 @@ bool SdLog::begin(bool early) {
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
     s_ownBus = true;
-    if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
+#if CARD_GATE
+    cardWires(true);                   // after HUMAN SENSING too: SPI.begin() does nothing the second time
+    uint8_t drive = 0xFF; ff_diskio_get_drive(&drive);   // the one SD.begin() is about to take
+#endif
+    const bool mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
+#if CARD_GATE
+    cardGate(mounted ? drive : 0xFF);
+#endif
+    if (!mounted) {
 #endif
         // Said out loud either way: a board with no card, or a card on the
         // wrong pins, ran exactly like one that was logging, and the only
@@ -362,7 +423,7 @@ bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t 
 void SdLog::end() {
     if (!_ready) return;
     FramePush::busLock();
-    CARD.end();
+    cardEnd();
     FramePush::busUnlock();
     _ready = false;
 }
@@ -371,7 +432,7 @@ void SdLog::release() {
     if (!_ready) return;
     
     FramePush::busLock();
-    CARD.end();
+    cardEnd();
     FramePush::busUnlock();
     _ready = false;
     _released = true;

@@ -12,6 +12,7 @@ class TFT_eSPI;
 #define BRAND_CREDIT  BRAND_CREDIT_A " " BRAND_CREDIT_B
 #define BRAND_SITE    "https://uberguidoz.com/"
 #define BRAND_REPO    "https://github.com/UberGuidoZ/UberWatch-CYD"
+#define BRAND_UPDATER "https://uberguidoz.com/UberWatch-CYD/"   // web/, which writes the ESP32-2432S032C's build only
 
 namespace Brand {
 // The hooded figure, black on a red disc, `size` dots across, centred on cx, cy.

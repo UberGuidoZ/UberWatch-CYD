@@ -129,8 +129,8 @@ the CYDs; `HELP` lists the commands.
 Remote updates are off on purpose: the original's update site would put stock
 SquachWatch back on the board. New versions go on over USB, easiest from the
 [update page](https://uberguidoz.github.io/UberWatch-CYD/). Settings > SYSTEM > FIRMWARE
-shows what the board runs, and its WEB LINK button a QR code for this page. To run your
-own update site, build with `-DUW_UPDATE_URL='"http://your.site/"'` and sign the
+shows what the board runs. Its UPDATER button shows the address of the update page to open
+on a computer, and SOURCE a QR code for this page. To run your own update site, build with `-DUW_UPDATE_URL='"http://your.site/"'` and sign the
 files with your own key ([tools/sign_firmware.py](tools/sign_firmware.py),
 `include/ota_pubkey.h`).
 

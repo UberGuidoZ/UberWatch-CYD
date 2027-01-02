@@ -129,9 +129,14 @@ static const int ROTATE_ICON_W = Theme::TITLE_ICON_W;
 static const int ROTATE_HIT_W  = 55;
 static const int ROTATE_HIT_H  = 50;
 
+// How tall the black box behind a corner icon is: a row under the lowest
+// pixel of any of them, and clear of the home screen's panel, which starts at
+// 18. As tall as the whole band (20) it cut a notch out of the panel's corners.
+static const int ICON_FILL_H = 18;
+
 static void drawRotateIcon(TFT_eSPI& t, int w, int barH) {
     int x0 = w - ROTATE_ICON_W;
-    t.fillRect(x0, 0, ROTATE_ICON_W, barH, BG);
+    t.fillRect(x0, 0, ROTATE_ICON_W, ICON_FILL_H, BG);
     int cx = x0 + ROTATE_ICON_W / 2;
     int cy = barH / 2;
     int r  = 6;
@@ -165,7 +170,7 @@ static const int SETTINGS_HIT_H  = 50;
 static const int ICON_BOX_H      = Theme::TITLE_ICON_BAND_H;
 
 static void drawSettingsIcon(TFT_eSPI& t, int barH) {
-    t.fillRect(0, 0, SETTINGS_ICON_W, barH, BG);
+    t.fillRect(0, 0, SETTINGS_ICON_W, ICON_FILL_H, BG);
     int cx = SETTINGS_ICON_W / 2;
     int y0 = barH / 2 - 5;
     t.drawFastHLine(cx - 9, y0,      18, CYAN);
@@ -233,7 +238,7 @@ int titleBarRightIconsX(int w) {
 
 static void drawLockIcon(TFT_eSPI& t, int w, int barH) {
     const int x0 = lockIconX(w);
-    t.fillRect(x0, 0, LOCK_ICON_W, barH, BG);
+    t.fillRect(x0, 0, LOCK_ICON_W, ICON_FILL_H, BG);
     const int cx = x0 + LOCK_ICON_W / 2;
     const int cy = barH / 2;
     // A little shackle over a body.
@@ -415,7 +420,7 @@ void drawTitleBar(TFT_eSPI& t, const char* title) {
         // where the icon has never been drawn and the background currently
         // shows through -- a regression on the one board that already had
         // this right.
-        t.fillRect(w - ROTATE_ICON_W, 0, ROTATE_ICON_W, ICON_BOX_H, BG);
+        t.fillRect(w - ROTATE_ICON_W, 0, ROTATE_ICON_W, ICON_FILL_H, BG);
         s_rotateIconDrawn = false;
     }
     // The padlock, only while a PIN is set. Every screen that draws this bar

@@ -26,7 +26,16 @@ enum class UpdateHit : uint8_t {
     BACK,            // out to Settings
     QR_SHOW,         // USB LINK: this board's own flasher link as a QR code
     QR_CLOSE,
+    QR_UPDATER,      // UPDATER: the web page that updates the board from a computer
 };
+
+// The web page has the ESP32-2432S032C's build and no other, so only that board
+// has the button. The picture renderer draws it too.
+#if defined(CYD32C) || !defined(ESP32)
+#define UW_WEB_UPDATER 1
+#else
+#define UW_WEB_UPDATER 0
+#endif
 
 void      uiUpdateInit(TFT_eSPI& t);
 // `full` false repaints only what moves -- the progress bar and its numbers --
@@ -35,7 +44,7 @@ void      uiUpdateInit(TFT_eSPI& t);
 void      uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full = true);
 UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex);
 void      uiUpdateAskSwitch(bool ask);
-void      uiUpdateShowQr(bool show);
+void      uiUpdateShowQr(bool show, bool updater = false);
 // Which panel is up (bit 0 SWITCH, bit 1 USB LINK): part of the unbuffered
 // screen's repaint key, or opening one drew nothing until something else moved.
 uint8_t   uiUpdatePanels();
