@@ -33,6 +33,30 @@ int main() {
     ck("the name sticks", Regulars::nameFor(ring) == n);
     ck("count is one", Regulars::count() == 1);
 
+    suite("Days at home are their own count");
+    {
+        uint8_t cam[6], work[6]; mac(cam, 5); mac(work, 6);
+        for (uint32_t d = 100; d < 105; d++) Regulars::noteOnDay(work, DetectionType::CAMERA, d, false);
+        Regulars::setHome(true);
+        ck("five days elsewhere: named, and a stranger at home", Regulars::nameFor(work) && !Regulars::knownHere(work));
+        for (int k = 0; k < 4; k++) Regulars::noteOnDay(cam, DetectionType::CAMERA, 100, true);
+        ck("one day is one day", Regulars::homeDaysFor(cam) == 1);
+        Regulars::noteOnDay(cam, DetectionType::CAMERA, 101, false);
+        ck("met out first", Regulars::homeDaysFor(cam) == 1);
+        Regulars::noteOnDay(cam, DetectionType::CAMERA, 101, true);
+        ck("and at home later the same day: that counts", Regulars::homeDaysFor(cam) == 2 && !Regulars::knownHere(cam));
+        Regulars::noteOnDay(cam, DetectionType::CAMERA, 102, true);
+        ck("three days: known here", Regulars::knownHere(cam) && Regulars::knownAtHome() == 1);
+        ck("the name's own news is untouched", Regulars::takeNewRegular(cam) && !Regulars::takeNewRegular(cam) && Regulars::homeDaysFor(cam) == 3);
+        Regulars::setHome(false);
+        ck("out of the house, nothing is", !Regulars::knownHere(cam));
+        for (uint32_t d = 103; d < 200; d++) Regulars::noteOnDay(cam, DetectionType::CAMERA, d, true);
+        ck("a long stay does not wrap", Regulars::homeDaysFor(cam) == 63);
+        Regulars::reset();
+        for (uint32_t d = 100; d < 104; d++) Regulars::noteOnDay(ring, DetectionType::RING, d);
+        ck("only the ring again", Regulars::nameFor(ring) == n && Regulars::knownAtHome() == 0);
+    }
+
     suite("Different devices, different names");
     for (uint32_t d = 100; d < 103; d++) Regulars::noteOnDay(tag, DetectionType::AIRTAG, d);
     ck("both named, differently", Regulars::nameFor(tag) && strcmp(Regulars::nameFor(tag), n) != 0);

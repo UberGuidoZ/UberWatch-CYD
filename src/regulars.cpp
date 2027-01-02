@@ -30,8 +30,11 @@ struct __attribute__((packed)) Entry {
     uint16_t lastDay;   // the local day it was last counted on; 0 = empty
     uint16_t bits;      // that day in bit 0, and the thirteen before it
     uint8_t  nameIdx;
-    uint8_t  fresh;     // just crossed the line; cleared by takeNewRegular()
+    uint8_t  fresh;     // FRESH: just crossed the line; cleared by takeNewRegular().
+                        // HOME_TODAY, and above it the days it was met at home.
+                        // Tables from before that hold 0 or 1 here: no days yet.
 };
+enum : uint8_t { FRESH = 1, HOME_TODAY = 2, HOME_SHIFT = 2, HOME_MAX = 63 };
 struct __attribute__((packed)) OldEntry {   // up to v1.56: sixteen of these, under KEY_OLD
     uint8_t  mac[6];
     uint8_t  type;
@@ -46,6 +49,7 @@ COLD_CLEAR(s_t);
 bool     s_dirty   = false;
 uint32_t s_changed = 0;
 bool     s_began   = false;
+volatile bool s_home = false;          // set by loop(), read by the radio tasks
 Preferences s_prefs;
 const char* NS  = "regulars";
 const char* KEY = "tab2";
@@ -63,6 +67,15 @@ int find(const uint8_t* mac) {
         if (same) return i;
     }
     return -1;
+}
+
+// Once a day, a day at home.
+void noteHome(Entry& e) {
+    if (e.fresh & HOME_TODAY) return;
+    e.fresh |= HOME_TODAY;
+    if (e.fresh >> HOME_SHIFT < HOME_MAX) e.fresh += 1u << HOME_SHIFT;
+    s_dirty   = true;
+    s_changed = millis();
 }
 
 // A name nobody in the table has, starting from a hash of the address so
@@ -104,7 +117,7 @@ void begin() {
     s_began = true;
 }
 
-void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day) {
+void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day, bool home) {
     if (!day) return;
     int i = find(mac);
     if (i < 0) {
@@ -116,7 +129,9 @@ void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day) {
             if (!s_t[k].lastDay) { oldest = k; break; }
             if (oldest < 0) { oldest = k; continue; }
             const bool kn = s_t[k].days >= DAYS_TO_BE, on = s_t[oldest].days >= DAYS_TO_BE;
-            if (kn != on ? on : s_t[k].lastDay < s_t[oldest].lastDay) oldest = k;
+            // On the same day, the one with fewer days: a crowd of new trackers
+            // used to push out a camera on its way to its third.
+            if (kn != on ? on : s_t[k].lastDay != s_t[oldest].lastDay ? s_t[k].lastDay < s_t[oldest].lastDay : s_t[k].days < s_t[oldest].days) oldest = k;
         }
         i = oldest;
         memset(&s_t[i], 0, sizeof(Entry));
@@ -129,18 +144,32 @@ void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day) {
         s_dirty = true;
         s_changed = millis();
     }
-    if (s_t[i].lastDay == day) return;
+    if (s_t[i].lastDay == day) {
+        if (home) noteHome(s_t[i]);
+        return;
+    }
     s_t[i].bits = (uint16_t)(WatchList::daysAt(s_t[i].bits, s_t[i].lastDay, (uint16_t)day) | 1u);
     s_t[i].lastDay = (uint16_t)day;
     if (s_t[i].days < 255) s_t[i].days++;
-    if (s_t[i].days == DAYS_TO_BE) s_t[i].fresh = 1;
+    if (s_t[i].days == DAYS_TO_BE) s_t[i].fresh |= FRESH;
+    s_t[i].fresh &= (uint8_t)~HOME_TODAY;
+    if (home) noteHome(s_t[i]);
     s_dirty = true;
     s_changed = millis();
 }
 
 void note(const uint8_t* mac, DetectionType type) {
     if (!Clock::trusted()) return;
-    noteOnDay(mac, type, Clock::localDay());
+    noteOnDay(mac, type, Clock::localDay(), s_home);
+}
+
+void    setHome(bool home) { s_home = home; }
+uint8_t homeDaysFor(const uint8_t* mac) { const int i = find(mac); return i < 0 ? 0 : s_t[i].fresh >> HOME_SHIFT; }
+bool    knownHere(const uint8_t* mac)   { return s_home && homeDaysFor(mac) >= HOME_DAYS; }
+uint8_t knownAtHome() {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < CAP; i++) if (s_t[i].lastDay && s_t[i].fresh >> HOME_SHIFT >= HOME_DAYS) n++;
+    return n;
 }
 
 void tick(uint32_t now) {
@@ -196,8 +225,8 @@ uint8_t daysFor(const uint8_t* mac) {
 
 bool takeNewRegular(const uint8_t* mac) {
     const int i = find(mac);
-    if (i < 0 || !s_t[i].fresh) return false;
-    s_t[i].fresh = 0;
+    if (i < 0 || !(s_t[i].fresh & FRESH)) return false;
+    s_t[i].fresh &= (uint8_t)~FRESH;
     s_dirty = true;
     return true;
 }

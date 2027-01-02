@@ -31,6 +31,7 @@ uint8_t  s_nextId  = 1;
 uint32_t s_lastCheck = 0;
 uint8_t  s_awayChecks = 0;  // checks in a row that found the fingerprint gone
 bool     s_homeHeard = false;
+uint32_t s_homeAt    = 0;       // when a saved network was last heard
 bool   (*s_homeFn)(const char*) = nullptr;
 
 Place* cur() { return s_placesN ? &s_places[s_newest] : nullptr; }
@@ -101,7 +102,7 @@ void setHomeCheck(bool (*isHome)(const char* ssid)) { s_homeFn = isHome; }
 
 void noteBssid(const uint8_t* bssid, int8_t rssi, const char* ssid, uint32_t nowMs) {
     if (!bssid) return;
-    if (ssid && ssid[0] && s_homeFn && s_homeFn(ssid)) { s_homeHeard = true; if (Place* p = cur()) p->home = true; }
+    if (ssid && ssid[0] && s_homeFn && s_homeFn(ssid)) { s_homeHeard = true; s_homeAt = nowMs; if (Place* p = cur()) p->home = true; }
     int idx = -1, oldest = 0;
     for (uint8_t i = 0; i < s_heardN; i++) {
         if (memcmp(s_heard[i].bssid, bssid, 6) == 0) { idx = i; break; }
@@ -176,6 +177,7 @@ void tick(uint32_t nowMs) {
 uint8_t current() { const Place* p = cur(); return p ? p->id : 0; }
 uint32_t startMs(uint8_t id) { const Place* p = find(id); return p ? p->startMs : 0; }
 bool isHome(uint8_t id) { const Place* p = find(id); return p && p->home; }
+bool homeNow(uint32_t nowMs) { const Place* p = cur(); return p && p->home && (uint32_t)(nowMs - s_homeAt) < HOME_STALE_MS; }
 bool hasPos(uint8_t id) { const Place* p = find(id); return p && p->hasPos; }
 int32_t lat7(uint8_t id) { const Place* p = find(id); return p ? p->lat7 : 0; }
 int32_t lon7(uint8_t id) { const Place* p = find(id); return p ? p->lon7 : 0; }
@@ -197,7 +199,7 @@ uint8_t countBetweenMin(uint16_t fromMin, uint16_t toMin) {
     return (uint8_t)(inside + (before ? 1 : 0));
 }
 
-void forceNew(uint32_t nowMs, bool home) { s_homeHeard = home; startPlace(nowMs); }
+void forceNew(uint32_t nowMs, bool home) { s_homeHeard = home; s_homeAt = nowMs; startPlace(nowMs); }
 void forceNewAt(uint32_t nowMs, int32_t la, int32_t lo, bool home) {
     forceNew(nowMs, home);
     Place* p = cur(); p->hasPos = true; p->lat7 = la; p->lon7 = lo;

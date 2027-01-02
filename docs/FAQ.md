@@ -22,7 +22,8 @@ Police gear has a card of its own, in red and blue, with **GOT IT**, **HUNT** an
 **FOLLOWING YOU** is the one to take seriously: heard at three or more of your
 stops over at least fifteen minutes.
 
-**Too many alerts?** Settings > ALERTS has CARDS FOR (ONLY NEW: one card for each device), AUTO SNOOZE, ALERT FILTER (minimum
+**Too many alerts?** Settings > ALERTS has CARDS FOR (ONLY NEW: one card for each device), QUIET AT HOME (no cards
+at home for what the board has heard there on three days), AUTO SNOOZE, ALERT FILTER (minimum
 confidence) and WHAT TO DETECT (whole types on or off).
 
 ## How do I check a hotel room?

@@ -53,6 +53,13 @@ inline bool    is(const Detection& d)   { return rank(d) != 0; }
 // having been at your last stop, and police gear is worth the false alarm.
 inline bool skipsFlood(const Detection& d) { return rank(d) == 2; }
 
+// What QUIET AT HOME may keep off the screen once the board knows the device
+// there. Never the most serious, and never an attack going on right now, which
+// wears the address of something that belongs: your own router, usually.
+inline bool homeMayHush(const Detection& d) {
+    return rank(d) != 2 && d.type != DetectionType::DEAUTH && d.type != DetectionType::EVILTWIN;
+}
+
 // Detection::owed: nothing, a device that came back, a device never seen.
 enum : uint8_t { PAID = 0, BACK = 1, FRESH = 2 };
 inline void owe(Detection& row, bool fresh) {

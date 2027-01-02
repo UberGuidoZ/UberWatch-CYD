@@ -169,6 +169,19 @@ int main() {
         ck("NOW SURE being said does not make it new", !eng.firstCard(tag.mac, tag.type, false));
     }
 
+    suite("What QUIET AT HOME may hush, once the board knows it there");
+    {
+        Detection d = make(DetectionType::RING, 9);
+        ck("a doorbell", MustHear::homeMayHush(d));
+        d.type = DetectionType::META; ck("the glasses on your own table", MustHear::homeMayHush(d));
+        d.type = DetectionType::AXON; ck("never police gear", !MustHear::homeMayHush(d));
+        d.type = DetectionType::MINE; ck("never your own patterns", !MustHear::homeMayHush(d));
+        d.type = DetectionType::DEAUTH; ck("never an attack", !MustHear::homeMayHush(d));
+        d.type = DetectionType::EVILTWIN; ck("nor a fake of your network", !MustHear::homeMayHush(d));
+        d = make(DetectionType::AIRTAG, 9); d.stops = 2; d.owner = OWNER_AWAY;
+        ck("never a tag that has come along", !MustHear::homeMayHush(d));
+    }
+
     suite("The Wi-Fi queue keeps places for what a signature knows");
     ck("empty: anything", MustHear::queueTakes(0, 8, false));
     ck("five in: no more ordinary traffic", !MustHear::queueTakes(5, 8, false));

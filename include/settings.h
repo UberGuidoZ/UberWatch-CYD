@@ -524,6 +524,8 @@ namespace Settings {
     // On the watch, POWER SAVER makes it five at most.
     bool        cardsOnlyNew();                   // CARDS FOR: one alert card a device, not one each time it comes back (off)
     void        toggleCardsOnlyNew();
+    bool        quietHome();                      // QUIET AT HOME: what the board knows there gets no card there (off)
+    void        toggleQuietHome();
     uint8_t     autoQuietAfter();
     void        cycleAutoQuiet();
     const char* autoQuietLabel();

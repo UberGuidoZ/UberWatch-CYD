@@ -40,6 +40,11 @@ void tick(uint32_t nowMs);
 uint8_t  current();
 uint32_t startMs(uint8_t id);        // when the board arrived there (0 if forgotten)
 bool     isHome(uint8_t id);
+// At home right now: this place is HOME and its network was heard in the last
+// few minutes. isHome() alone outlives a drive off from a house with fewer than
+// MIN_ANCHORS networks round it, since such a place cannot be left by WiFi.
+static const uint32_t HOME_STALE_MS = 300000;
+bool     homeNow(uint32_t nowMs);
 bool     hasPos(uint8_t id);
 int32_t  lat7(uint8_t id);
 int32_t  lon7(uint8_t id);

@@ -20,7 +20,15 @@ void begin();
 // per local day per device.
 void note(const uint8_t* mac, DetectionType type);
 // The same, for a given day number -- what the tests and the emulator use.
-void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day);
+void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day, bool home = false);
+// QUIET AT HOME. Whether the board is home just now (Places::homeNow(), from
+// loop()): sightings count toward a device's days AT HOME while it is. Days met
+// elsewhere do not: something heard at work all week is a stranger here.
+void    setHome(bool home);
+static const uint8_t HOME_DAYS = 3;
+uint8_t homeDaysFor(const uint8_t* mac);
+bool    knownHere(const uint8_t* mac);      // home now, and it has been here HOME_DAYS days
+uint8_t knownAtHome();                      // how many are
 // Writes the table back a while after it changed. From loop().
 void tick(uint32_t now);
 

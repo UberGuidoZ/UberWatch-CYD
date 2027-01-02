@@ -11,6 +11,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::CONFIDENCE, "How sure it must be to alert. All get logged",
       "ALL alerts on every catch. MED+ skips the ones that are only a maybe. HIGH ONLY waits until it is sure. Whatever you pick, everything still goes in the LOG." },
     { SettingsRow::CARDS_FOR, "ONLY NEW: one card each, until it leaves the log", nullptr },
+    { SettingsRow::QUIET_HOME, "Known after 3 days at home: LOG only there", nullptr },
     { SettingsRow::AUTO_QUIET, "Hushes a device that keeps alerting",
       "After 5 or 10 alerts, a device goes to the LOG without a card unless it comes closer than ever. It gets its turn back after half an hour. Police gear counts too, so leave this off to see every one." },
     { SettingsRow::DETECTION_FILTER, "Turn off kinds you never want to see",

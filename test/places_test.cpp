@@ -30,6 +30,7 @@ int main() {
     ck("not home yet", !Places::isHome(1));
     { uint8_t m[6]; bssid(m, 0x10); Places::noteBssid(m, -40, "HomeNet", now); }
     ck("the saved network makes it home", Places::isHome(1));
+    ck("home now, and not once it has been silent five minutes", Places::homeNow(now + 1000) && !Places::homeNow(now + Places::HOME_STALE_MS));
 
     suite("The same room, checked for an hour, stays one place");
     for (int k = 0; k < 240; k++) { now += 15000; room(0x10, now); Places::tick(now); }

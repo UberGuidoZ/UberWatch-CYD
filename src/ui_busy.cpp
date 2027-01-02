@@ -4,8 +4,10 @@
 #include "ignore_list.h"
 #include "must_hear.h"
 #include "plain_words.h"
+#include "regulars.h"
 #include "settings.h"
 #include "theme.h"
+#include "trail.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,6 +38,7 @@ uint8_t uiBusyCollect(const DetectionEngine& eng, uint32_t since, uint32_t now) 
         const Detection* d = eng.logAt(i);
         if (!d || d->restored || (int32_t)(d->firstSeen - since) < 0 || (int32_t)(now - d->firstSeen) < 0) continue;
         if (d->conf < Settings::minConfidence() || IgnoreList::silenced(d->mac)) continue;
+        if (Settings::quietHome() && !Trail::following(*d) && MustHear::homeMayHush(*d) && Regulars::knownHere(d->mac)) continue;
         s_total++;
         uint8_t at = s_n;
         while (at > 0 && MustHear::rank(s_row[at - 1]) < MustHear::rank(*d)) at--;

@@ -3777,6 +3777,13 @@ static bool alertMayInterrupt(const Detection& d) {
     // LOG alone. Never police gear, the watch list, or a tag that has come along.
     const bool first = !engine.hadCard(d.mac, d.type);
     if (!first && Settings::cardsOnlyNew() && !exempt && !PoliceCard::is(d) && !MustHear::alongWithYou(d)) return false;
+    // QUIET AT HOME: what has been here on three days belongs here, and goes in
+    // the LOG alone. Strangers still get their card, and so does anything that
+    // is never anybody's furniture (MustHear::homeMayHush).
+    if (Settings::quietHome() && !exempt && !PoliceCard::is(d) && !Trail::following(d) && MustHear::homeMayHush(d) && Regulars::knownHere(d.mac)) {
+        Serial.printf("[quiet] %s %02x:%02x is known at home: LOG only\n", detectionTypeName(d.type), d.mac[4], d.mac[5]);
+        return false;
+    }
 #if defined(TWATCH_S3)
     // TAGS + RINGS: logged, never announced. A day's wear was 50 screen
     // wakes an hour on the drive home, 52 of 83 sightings AirTags from 42
@@ -10429,6 +10436,7 @@ void loop() {
 #if defined(ARDUINO_ARCH_ESP32) && defined(PRIM_BENCH)
     if (g_benchPrimNow) { g_benchPrimNow = false; runPrimBench(); }
 #endif
+    Regulars::setHome(Places::homeNow(now));
     Regulars::tick(now);
 
     TouchPoint tp = pollTouch();
@@ -12596,6 +12604,17 @@ void loop() {
                         }
                         case SettingsRow::CONFIDENCE: Settings::cycleMinConfidence(); break;
                         case SettingsRow::CARDS_FOR:   Settings::toggleCardsOnlyNew(); break;
+                        case SettingsRow::QUIET_HOME: {
+                            Settings::toggleQuietHome();
+                            if (!Settings::quietHome()) break;
+                            // It works from the saved WiFi and the date: say what is missing, or how far along it is.
+                            char b[32]; const uint8_t n = Regulars::knownAtHome();
+                            if (!OtaWifi::savedCount())  settingsSay("SAVE YOUR WIFI TOO", "That is how it knows home", 5000);
+                            else if (!Clock::trusted())  settingsSay("SET THE CLOCK TOO", "It counts days: use CLOCK SYNC", 5000);
+                            else if (!n)                 settingsSay("LEARNING", "Takes three days at home", 5000);
+                            else { snprintf(b, sizeof b, "%u known at home", (unsigned)n); settingsSay("QUIET AT HOME", b, 4000); }
+                            break;
+                        }
                         case SettingsRow::AUTO_QUIET:  Settings::cycleAutoQuiet(); break;
 #if defined(CROWPANEL7)
                         case SettingsRow::BUZZER:
