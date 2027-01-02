@@ -14,7 +14,7 @@ with the hooded figure and the UberWatch name set into it in black. Closed, it i
 |---|---|
 | ![Front](preview_front.png) | ![Back](preview_back.png) |
 
-![Closed, from behind](preview_closed.png)
+![Closed](preview_closed.png)
 
 ## Files
 
@@ -30,7 +30,7 @@ with the hooded figure and the UberWatch name set into it in black. Closed, it i
 | `UberWatch_RC5_Rear-R+B.scad` | OpenSCAD source of the back |
 | `UberGuidoZ_silhouette.svg`, `UberWatch_Orbitron_engraving.svg` | The logo and the name, which the sources load. Keep them in the same folder |
 | `UberWatch_RC4_...` | The earlier front, all black with no window, and the earlier back, which held the battery over its own plug. Either fits the other's new half |
-| `UberWatch_LED_Drill_Guide.stl`, `.scad` | For a front of that kind: shows where to drill for the status light (see [below](#a-front-without-the-window)) |
+| `UberWatch_LED_Drill_Guide.stl`, `.scad` | For the earlier front: shows where to drill for the status light (see [below](#a-front-without-the-window)) |
 
 ## Parts to buy
 
@@ -220,8 +220,10 @@ What the buttons do is in the [README](../../README.md#modes).
 
    ![Where the battery, its wires and the speaker go](preview_inside.png)
 
-5. Close the back and put in the four screws. Stop when they are snug: the threads are
-   plastic.
+5. Close the back with the B and R posts over BOOT and RST, and put in the four screws. The
+   screws fit the other way round too, but then those two buttons do nothing. With the name
+   on the back upright, the status light is at the top right of the front. Stop when the
+   screws are snug: the threads are plastic.
 
 ## A front without the window
 

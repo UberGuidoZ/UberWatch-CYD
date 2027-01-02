@@ -97,6 +97,9 @@ Settings > SYSTEM > SECURITY sets a PIN, a duress PIN that wipes the board quiet
 wipe after ten wrong tries. It keeps out somebody who picks the board up, not
 somebody with a USB cable and time: the flash can be read directly.
 
+**Selling it, or giving it away?** Use **Erase everything first** on the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/), and take the microSD card out.
+
 ## It crashed
 
 Type `CRASH` in a serial window (2,000,000 baud on the CYDs) for the lines to put

@@ -261,7 +261,9 @@ switched on only while one plays.
 The battery row reads the cell's voltage and a percent from it. There is no
 fuel gauge, and the charger's CHRG line drives an LED rather than a GPIO, so
 it cannot say "charging" -- on USB it reads the cell under charge, a little
-high.
+high. With nothing plugged in, the charger holds that pin near 4.2 V, the same
+as a full cell, so the row says NONE SEEN until a battery proves itself by
+reading under 3.9 V for half a minute. The board then remembers it.
 
 Not usable on an S3: GPIO 26-32 (flash/PSRAM) and 33-37 (octal PSRAM).
 
