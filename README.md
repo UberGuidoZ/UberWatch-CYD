@@ -11,6 +11,9 @@ runs standalone on a bare board: no PC, no extras, just USB power.
   <img src="docs/screens.png" width="880" alt="Nine UberWatch screens in red and black: the boot screen with the hooded figure, the home screen, an alert, HUNT, the log, the mode menu, the spectrum, human sensing and the desk clock">
 </p>
 
+**New to it, or giving one away?** Print the [one-page quick guide](docs/UberWatch-Quick-Guide.pdf): the
+buttons, the first start and what to do about an alert.
+
 ## What is different from SquachWatch
 
 | Removed | Kept |
@@ -316,6 +319,20 @@ once over the USB serial console:
 ```
 WIGLEKEY <encoded for use>
 ```
+
+## SquachWatch's SD card extras
+
+SquachWatch has two downloads for its SD card that UberWatch leaves out. They need SquachWatch on a board it
+supports for them, so they do not open here, but they are worth a look:
+
+- **[Its FIELD GUIDE](https://github.com/skizzophrenic/SquachWatch-CYD/blob/master/docs/FAQ.md#whats-the-field-guide)**:
+  an offline book for when you are in a jam, 13 MB in one file. Trouble outdoors, at home or with the car, bad
+  weather, knots, finding north, and phrases in twelve languages, with the source named on each page. It comes with
+  SquachWatch v2.0, which was not out yet on January 1, 2027. UberWatch's own FIELD GUIDE is a different thing: it explains the devices it can catch.
+- **[The movie packs](https://github.com/skizzophrenic/SquachWatch-CYD/blob/master/docs/FAQ.md#movies-and-games-from-an-sd-card)**:
+  short films and pick-a-path games for its NEWSROOM, about 800 MB, or 670 MB for the HD one.
+
+They are TalkingSasquach's work, so questions about them go to that project.
 
 ## Development
 

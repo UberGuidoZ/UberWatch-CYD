@@ -16,7 +16,7 @@ is, whether it has been moving with you, and what to do about it.
 - **IGNORE**: never alert on it again. Still logged. Undo under Settings > ALERTS > IGNORED.
 - **INFO**: what it is and why it matched.
 
-New to all this? MODE > **FIELD GUIDE** explains every kind of device it can catch, before
+New to all this? Start with the [one-page quick guide](UberWatch-Quick-Guide.pdf). MODE > **FIELD GUIDE** explains every kind of device it can catch, before
 one turns up.
 
 Police gear has a card of its own, in red and blue, with **GOT IT**, **HUNT** and
