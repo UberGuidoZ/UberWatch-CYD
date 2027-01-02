@@ -17,6 +17,15 @@
 #define SQW_SOUND_ROWS 0
 #endif
 
+// SLEEP as a row: the ESP32-2432S032C, whose PWR button only works the
+// battery's power chip and takes about ten seconds. The picture renderer
+// draws it too.
+#if defined(CYD32C) || !defined(ESP32)
+#define UW_SLEEP_ROW 1
+#else
+#define UW_SLEEP_ROW 0
+#endif
+
 enum class SettingsRow : uint8_t {
     BRIGHTNESS,
     INVERT,
@@ -81,6 +90,7 @@ enum class SettingsRow : uint8_t {
 #endif
     BOARD_BATTERY,   // Freenove S3s, Marauder V8 and T-Deck Plus only: known battery sensing, on SYSTEM
     CHARGE_MODE,     // the CYD boards: radios and screen off so a battery charges faster
+    SLEEP_NOW,       // the 3.2" capacitive CYD: asleep until BOOT (UW_SLEEP_ROW)
     LAST_RUN,        // the CYD boards: how long the previous boot ran, on the SYSTEM page
     PRIVACY,         // PRIVACY MODE: addresses and names masked on screen, on the SYSTEM page
     EXT_SCREEN,      // the Cardputer ADV only: a second panel on the EXT header

@@ -18,7 +18,7 @@ The main board of this edition.
 | USB serial | GPIO 1 and 3 |
 
 The battery is not wired to the ESP32, so there is no battery reading. PWR (marked
-SWT) works the battery's power chip, not a GPIO.
+SWT) works the battery's power chip, an IP5306, not a GPIO.
 
 # ESP32-2432S028R ("CYD")
 

@@ -156,6 +156,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include <esp_sleep.h>       // deep sleep: the watch's heal cycle, the Freenove boards' POWER OFF
 #include <driver/rtc_io.h>   // the pull-up that keeps BOOT high through that sleep
 #include <esp_wifi.h>        // and WiFi stopped before it
+#if defined(CYD32C)
+#include <driver/dac.h>      // cydSleep(): the speaker pin taken back from the DAC
+#endif
 #endif
 // The core dump's own summary -- which task, and where. The emulator has
 // neither header, and nothing to summarise.
@@ -7363,6 +7366,11 @@ void setup() {
         esp_restart();
     }
 #endif
+#if defined(CYD32C)
+    // cydSleep() latched these for its sleep, and a wake keeps the latch.
+    for (gpio_num_t p : { GPIO_NUM_4, GPIO_NUM_25, GPIO_NUM_26, GPIO_NUM_27 }) { rtc_gpio_hold_dis(p); rtc_gpio_deinit(p); }
+    rtc_gpio_deinit(GPIO_NUM_0);
+#endif
     // Before anything else can allocate: the breadcrumb has to be read out
     // while it is still the previous life's, not this one's.
     crashReportInit();
@@ -9913,6 +9921,54 @@ static void chargeModeTick(uint32_t now) {
     delay(40);
 }
 
+#if defined(CYD32C)
+// ---- SLEEP, on the ESP32-2432S032C --------------------------------------------
+// Its PWR button goes to the battery's power chip and not to the ESP32, and the
+// chip wants it held for about ten seconds. This is the quick way: everything
+// the firmware can switch off, then deep sleep until BOOT or RST. It is not off.
+// The chip, an IP5306, is meant to drop its output after 32 seconds of next to
+// no load, and the one on this board does not: BOOT still woke it two minutes
+// later, on battery (2027-01-01). Nothing joins its KEY pin to the ESP32, so
+// the firmware cannot press it either. Hence SLEEP, and PWR for storing it.
+static bool s_sleepWanted = false;
+static void cydSleep() {
+    chargeBacklight(0);
+    Sound::quiet();
+    StatusLight::off();
+    Serial.println("[power] SLEEP: BOOT or RST wakes it");
+    FramePush::asyncWait();
+    FramePush::busLock();
+    tft.writecommand(0x28);   // DISPOFF
+    tft.writecommand(0x10);   // SLPIN
+    if (!engine.restRadios(true)) { esp_wifi_set_promiscuous(false); esp_wifi_stop(); }
+    delay(400);               // a sound under way climbs back down to 0 V
+    // Pins let go in deep sleep, so the ones that matter are held. The backlight
+    // (27) and the amp's input (26) low: floating, one glows and the other hums.
+    // The touch chip (25) low, in reset, to draw less. The red light (4) high,
+    // which is off: that pin has a pull-down of its own, and it glowed faintly
+    // all through the first build's sleep (2027-01-01).
+    dac_output_disable(DAC_CHANNEL_2);
+    ledcDetachPin(TFT_BL);
+    for (gpio_num_t p : { GPIO_NUM_4, GPIO_NUM_25, GPIO_NUM_26, GPIO_NUM_27 }) {
+        rtc_gpio_init(p);
+        rtc_gpio_set_direction(p, RTC_GPIO_MODE_OUTPUT_ONLY);
+        rtc_gpio_pulldown_dis(p);
+        rtc_gpio_pullup_dis(p);
+        rtc_gpio_set_level(p, p == GPIO_NUM_4 ? 1 : 0);
+        rtc_gpio_hold_en(p);
+    }
+    // BOOT still down would wake it at once; ten seconds at the most.
+    for (uint32_t t0 = millis(); digitalRead(0) == LOW && millis() - t0 < 10000; ) delay(10);
+    delay(50);
+    rtc_gpio_pullup_en(GPIO_NUM_0);
+    rtc_gpio_pulldown_dis(GPIO_NUM_0);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+    Serial.flush();
+    esp_deep_sleep_start();
+}
+#endif
+
 #if SQW_BOOT_POWEROFF
 // ---- POWER OFF, on the boards with a battery ---------------------------------
 // The two Freenove S3 boards have a cell on a connector and no power switch,
@@ -10211,6 +10267,9 @@ void loop() {
         if (s_screenDimmed) { s_screenDimmed = false; applyBrightness(); }
         lastTouch = millis();
     }
+#endif
+#if defined(CYD32C)
+    if (s_sleepWanted) cydSleep();
 #endif
     if (s_chargeWanted && !s_chargeMode) { s_chargeWanted = false; enterChargeMode(); }
     if (s_chargeMode) { chargeModeTick(millis()); return; }
@@ -12232,6 +12291,9 @@ void loop() {
 #if defined(ESP32) && !defined(TWATCH_S3)
                         else if (pending == SettingsRow::CHARGE_MODE) s_chargeWanted = true;
 #endif
+#if defined(CYD32C)
+                        else if (pending == SettingsRow::SLEEP_NOW) s_sleepWanted = true;
+#endif
 #if defined(SENSE_CYD_APP)
                         else if (pending == SettingsRow::SENSING) enterSensing();
 #endif
@@ -12537,6 +12599,9 @@ void loop() {
                             break;
 #if defined(ESP32) && !defined(TWATCH_S3)
                         case SettingsRow::CHARGE_MODE: uiSettingsSetConfirm(row); break;   // asks first
+#if defined(CYD32C)
+                        case SettingsRow::SLEEP_NOW: uiSettingsSetConfirm(row); break;     // so does this
+#endif
                         case SettingsRow::LAST_RUN: break;   // a reading, not a switch
 #if SQW_BATTERY
                         case SettingsRow::BOARD_BATTERY: enterBattery(); break;

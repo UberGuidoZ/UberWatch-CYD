@@ -63,7 +63,11 @@ static const SettingsRow ROWS[] = {
 #endif
     SettingsRow::BACK,
     // SYSTEM
-    SettingsRow::SECURITY, SettingsRow::PRIVACY, SettingsRow::CALIBRATE, SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE,
+    SettingsRow::SECURITY, SettingsRow::PRIVACY,
+#if UW_SLEEP_ROW
+    SettingsRow::SLEEP_NOW,
+#endif
+    SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE,
 #if UW_UPDATES
     SettingsRow::UPDATE_CHECK,
 #endif
@@ -76,7 +80,7 @@ static const SettingsRow ROWS[] = {
 #if SQW_SD_SAVE
     SettingsRow::SD_SAVE, SettingsRow::SD_LOAD,
 #endif
-    SettingsRow::RESET_STATS, SettingsRow::RESTORE_DEFAULTS, SettingsRow::BACK,
+    SettingsRow::RESET_STATS, SettingsRow::RESTORE_DEFAULTS, SettingsRow::CALIBRATE, SettingsRow::BACK,   // CALIBRATE last: on page 2 either way up
 };
 static uint16_t color(uint8_t) { return Theme::RED; }
 static const uint8_t ROWS_MAX = LIST_MAX_N + 8;

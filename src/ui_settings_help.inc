@@ -52,6 +52,9 @@ static const RowHelp HELP[] = {
 #if defined(ESP32) && !defined(TWATCH_S3)
     { SettingsRow::CHARGE_MODE, "Everything off, so it charges faster", nullptr },
 #endif
+#if UW_SLEEP_ROW
+    { SettingsRow::SLEEP_NOW, "Off until you press BOOT", nullptr },
+#endif
     { SettingsRow::SECURITY, "A PIN lock, and what it does if attacked", nullptr },
     { SettingsRow::SYSTEM, "Updates, WiFi, checks and starting over", nullptr },
     // APPEARANCE

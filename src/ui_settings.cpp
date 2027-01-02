@@ -287,6 +287,9 @@ static const SettingsRow SYSTEM_ROWS[] = {
     // its own LORA TX (it has a keyboard to type with).
     SettingsRow::WATCH_LORA_CHATS, SettingsRow::WATCH_LORA, SettingsRow::LORA_TX,
 #endif
+#if UW_SLEEP_ROW
+    SettingsRow::SLEEP_NOW,
+#endif
 #if defined(ESP32) && !defined(TWATCH_S3)
     SettingsRow::LAST_RUN,
 #endif
@@ -980,6 +983,9 @@ static const ConfirmText CONFIRMS[] = {
       "RESTORE", "KEEP MINE", true } },
     // One tap took the screen and every radio away.
     { SettingsRow::CHARGE_MODE, { "CHARGE MODE", "Screen and radios off so the battery fills faster. No alerts until you tap to wake it.", "CHARGE", "NOT NOW", false } },
+#if UW_SLEEP_ROW
+    { SettingsRow::SLEEP_NOW, { "SLEEP", "Screen, radios and light off. No alerts. BOOT wakes it. To store it, hold PWR for 10 seconds instead.", "SLEEP", "NOT NOW", false } },
+#endif
     // One tap joined the WiFi and started sending the whole log.
     { SettingsRow::WD_UPLOAD, { "UPLOAD TO WIGLE", "Joins your saved WiFi and sends the wardrive log to wigle.net.", "UPLOAD", "NOT NOW", false } },
 #if defined(SENSE_CYD_APP)   // not the Cardputer Zero, which senses on another board's radio
@@ -1558,6 +1564,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::CHARGE_MODE:
             label = "CHARGE MODE"; value = "START";
             break;
+#if UW_SLEEP_ROW
+        case SettingsRow::SLEEP_NOW:
+            label = "SLEEP"; value = "START";
+            break;
+#endif
         case SettingsRow::LAST_RUN: {
             // The boot before this one: how long it ran before it stopped.
             label = "LAST RUN";

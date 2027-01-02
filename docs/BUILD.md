@@ -174,7 +174,7 @@ The CYD will reboot and:
    MODE along the bottom.
 
 That's it. You're running. Both checks can be redone later:
-Settings > SYSTEM > **CALIBRATE TOUCH** and Settings > SCREEN >
+Settings > SYSTEM > **CALIBRATE TOUCH** (on the second page) and Settings > SCREEN >
 **CHECK COLORS**.
 
 ## Test it

@@ -181,12 +181,16 @@ On the ESP32-2432S032C:
 | BOOT, short press | Pocket mode: the screen goes off and detection carries on. Press again to light it; touch does not |
 | BOOT, held | CHARGE MODE: the screen and radios rest so the battery fills faster. **Nothing is detected.** Any press of BOOT ends it, or tap the screen twice, a second apart |
 | RST | Restarts the board |
-| PWR, held about 5 seconds | Turns the board off, on battery |
+| PWR, held about 10 seconds | Turns the board off, on battery. The power chip sets that time, not the firmware |
 | PWR, short press | Turns it back on |
 
 PWR is the small button beside the battery socket, marked SWT on the board. It works the battery's power chip
 directly, not the firmware, so BOOT cannot wake a board that PWR turned off, and on
 USB the board stays on. BOOT does nothing while SPECTRUM is open.
+
+For a quicker way, **Settings > SYSTEM > SLEEP** turns the screen, radios and light off at
+once. BOOT or RST wakes it. Nothing is detected, and it still uses a little battery, so
+hold PWR instead when you put the board away.
 
 ## Police gear
 

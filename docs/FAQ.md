@@ -81,7 +81,7 @@ the board, the page lists what to try.
 
 ## Taps land in the wrong place
 
-Settings > SYSTEM > CALIBRATE TOUCH. If the screen is too far off to get there,
+Settings > SYSTEM > CALIBRATE TOUCH, on the second page. If the screen is too far off to get there,
 restart and hold a finger anywhere on the glass while it offers to reset the
 touch calibration. Most boards ask for the five taps
 once, the first time they start.
