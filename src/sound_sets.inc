@@ -52,9 +52,12 @@ static const Part WOODS_TRACKER[] = {
     { TONE, SIN, WITH, 0, 70, 130, 1, 10, 100, { 480, 300 }, {}, {} },
     { AIR, 0, 0, 0, 35, 0, 1, 10, 100, { 900 }, {}, { 2.5f } },
     { TONE, SIN, WITH, 0, 80, 0, 1, 10, 100, { 460, 280 }, {}, {} } };
+// Held at 370 to 410 Hz and hard into the limiter, this was scratchy on the
+// ESP32-2432S032C's speaker, where TALK_CAMERA was fine: so it keeps to that one's
+// pitches (300 Hz at most, as written) and its level.
 static const Part WOODS_CAMERA[] = {
-    { VOICE, 0, COS, 0, 170, 110, 12, 60, 100, { 370, 390 }, { OO, OO }, { 0, 0.1f } },
-    { VOICE, 0, COS, 0, 460, 0, 12, 60, 100, { 390, 410, 360 }, { OO, OO, OO }, { 0, 0.1f, 0, 0.02f } } };
+    { VOICE, 0, COS, 0, 170, 110, 20, 60, 100, { 275, 295 }, { OO, OO }, { 0, 0.1f } },
+    { VOICE, 0, COS, 0, 460, 0, 25, 50, 100, { 290, 300, 255 }, { OO, OO, OO }, { 0, 0.1f } } };
 static const Part WOODS_POLICE[] = {
     { VOICE, 0, COS, 0, 150, 75, 6, 60, 100, { 540, 430 }, { AH, AH }, { 0, 0.55f } },
     { VOICE, 0, COS, 0, 150, 75, 6, 60, 100, { 520, 430 }, { AH, AH }, { 0, 0.55f } },
@@ -330,7 +333,7 @@ static const Recipe SETS[SET_CLASSIC][EV_COUNT] = {
     },
     {   // DEEP WOODS
         { SND(WOODS_TRACKER), 150, 0.25f, 0.3f, 1.281f, "TWO TREE KNOCKS" },
-        { SND(WOODS_CAMERA), 210, 0.3f, 0.3f, 1.629f, "OWL" },
+        { SND(WOODS_CAMERA), 210, 0.3f, 0.3f, 1.085f, "OWL" },
         { SND(WOODS_POLICE), 0, 0, 0, 2.311f, "THREE CROW CAWS" },
         { SND(WOODS_DRONE), 0, 0, 0, 1.46f, "FAT MOSQUITO" },
         { SND(WOODS_HACKER), 0, 0, 0, 3.187f, "RACCOON CHATTER" },
