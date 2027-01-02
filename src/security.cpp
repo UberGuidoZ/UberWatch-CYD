@@ -284,10 +284,21 @@ const char* lockAlertsLabel() {
     return "TYPE ONLY";
 }
 
+void dropWifiCopy() {
+    Preferences p;
+    p.begin("uwboard", false);
+    if (!p.getBool("wifiGone", false)) {
+        clearNamespace("nvs.net80211");
+        p.putBool("wifiGone", true);
+    }
+    p.end();
+}
+
 void wipeSecrets() {
     clearNamespace("meshtalk");
     clearNamespace("otawifi");       // the saved WiFi password for updates
     clearNamespace("sqwupd");        // an update handed to the updater carries one too
+    clearNamespace("nvs.net80211");  // and the WiFi library's own copy of the last one it joined
     IgnoreList::clear();            // empties RAM and its NVS blob
 }
 

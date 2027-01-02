@@ -21,6 +21,18 @@ static bool contains(const uint8_t* hay, size_t n, const char* needle) {
     return false;
 }
 
+static bool wifiCopyStored() {
+    Preferences w;
+    w.begin("nvs.net80211", true);
+    return w.isKey("sta.pswd");
+}
+
+static void storeWifiCopy() {
+    Preferences w;
+    w.begin("nvs.net80211", false);
+    w.putString("sta.pswd", "hunter22");
+}
+
 static bool phraseStored() {
     Preferences m;
     m.begin("meshtalk", true);
@@ -120,9 +132,11 @@ int main() {
         const uint8_t mac[6] = { 1, 2, 3, 4, 5, 6 };
         IgnoreList::add(mac);
         Security::lock();
+        storeWifiCopy();
         ck("entering it unlocks, as the real one would",
            Security::check("999999", 80000) == Check::DURESS && !Security::locked());
         ck("the message phrase is gone", !phraseStored());
+        ck("the WiFi library's copy of a password is gone", !wifiCopyStored());
         ck("the ignore list is empty", !IgnoreList::contains(mac));
         ck("the duress PIN is spent", !Security::hasDuress());
         ck("the real PIN is untouched", Security::verify("123456"));
@@ -130,8 +144,19 @@ int main() {
         ck("and a reboot finds no duress PIN either", !Security::hasDuress());
     }
 
+    suite("The WiFi library's own copy of a password");
+    {
+        storeWifiCopy();
+        Security::dropWifiCopy();
+        ck("what an older build left is cleared", !wifiCopyStored());
+        storeWifiCopy();
+        Security::dropWifiCopy();
+        ck("once: no write to flash at every start", wifiCopyStored());
+    }
+
     suite("Ten wrong guesses wipe, when asked to");
     {
+        storeWifiCopy();
         Security::setWipeOnFail(true);
         storePhrase();
         Security::lock();
@@ -142,6 +167,7 @@ int main() {
             r = Security::check("222222", t);
         }
         ck("the tenth wipes", r == Check::WIPED);
+        ck("so is the WiFi library's copy of the password", !wifiCopyStored());
         ck("the phrase is gone", !phraseStored());
         ck("and it is still locked", Security::locked());
         ck("with the count cleared, so the owner is not made to wait",

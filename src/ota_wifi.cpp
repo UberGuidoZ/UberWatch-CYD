@@ -949,6 +949,10 @@ bool bootCheck(uint32_t budgetMs) {
     readSaved();
     if (!s_n) return false;
     const uint32_t t0 = millis();
+    // The first thing to start WiFi on a board with a saved network, on the core's
+    // own driver: without this it writes the network and its password to flash at
+    // every start (see detection.cpp).
+    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
 #if defined(CROWPANEL7)
     WiFi.setTxPower(WIFI_POWER_8_5dBm);   // see begin(); the backlight is already down here

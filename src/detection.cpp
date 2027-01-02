@@ -1206,6 +1206,10 @@ bool DetectionEngine::init() {
     Serial.println("[boot] starting WiFi");
     serialFlush();
     Serial.printf("[boot] heap before WiFi: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
+    // Left to itself the library keeps the last network it joined, password and
+    // all, in flash, where neither REMOVE nor a PIN's wipe would find it. The
+    // slim driver below has no flash to write to; this is for the core's own.
+    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
     BOOT_STAGE(11);
     WiFi.disconnect();

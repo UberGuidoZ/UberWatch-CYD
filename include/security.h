@@ -105,4 +105,8 @@ uint8_t  failCount();
 // PIN and by the tenth-wrong-guess wipe; exposed for the test.
 void wipeSecrets();
 
+// The WiFi library's own copy of the last network it joined, which builds before
+// v1.56.41-Uber could leave in flash. Cleared once; call it before WiFi starts.
+void dropWifiCopy();
+
 }

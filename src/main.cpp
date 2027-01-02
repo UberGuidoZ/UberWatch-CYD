@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include "cable_guess.h"
+#include "cell_guess.h"
 #if defined(TDECK_PLUS)
 #include "soc/usb_serial_jtag_struct.h"
 #endif
@@ -5582,7 +5583,11 @@ static bool secretNamespace(const char* ns) {
     // duress wipe is for.
     // "myalerts" is the WiFi names the owner asked to be warned about, which
     // says what they are watching for.
+    // "nvs.net80211" is the WiFi library's own copy of the last network it
+    // joined, password and all (see detection.cpp); "sqwupd" is an update's, on its
+    // way to the updater.
     return !strcmp(ns, "meshtalk") || !strcmp(ns, "ignore") || !strcmp(ns, "otawifi") ||
+           !strcmp(ns, "nvs.net80211") || !strcmp(ns, "sqwupd") ||
            !strcmp(ns, "loradm") || !strcmp(ns, "loranames") || !strcmp(ns, "regulars") ||
            !strcmp(ns, "myalerts") ||
            // What they keep an eye on, and where NEWSROOM and SPECTRUM were left.
@@ -5960,6 +5965,55 @@ static uint16_t boardBatteryMv() {
 #endif
 }
 static uint8_t boardBatteryPct(uint16_t mv) { return BattLog::cellPct(mv); }
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+// An empty socket reads 4.16 V here (cell_guess.h). The look at it takes an
+// eighth of a second, so it has a task of its own, gone when it is done.
+#define CELL_LOOK 1
+static CellGuess         s_cell;
+static uint16_t          s_cellV[CellGuess::N];
+static volatile uint8_t  s_cellLook = 0;      // 1 looking, 2 done
+static void cellLookTask(void*) {
+    TickType_t t = xTaskGetTickCount();
+    for (uint8_t i = 0; i < CellGuess::N; i++) {
+        uint32_t sum = 0;
+        for (int k = 0; k < 4; k++) sum += analogReadMilliVolts(BOARD_BAT_ADC);
+        s_cellV[i] = (uint16_t)(sum / 2);
+        vTaskDelayUntil(&t, pdMS_TO_TICKS(2));
+    }
+    s_cellLook = 2;
+    vTaskDelete(nullptr);
+}
+// What was proven before the last restart.
+static void cellRecall() {
+    static bool did = false;
+    if (did) return;
+    did = true;
+    Preferences p;
+    if (p.begin("sqwboard", true)) { if (p.getBool("cell", false)) s_cell.is = CellGuess::CELL; p.end(); }
+}
+static bool boardHasCell(uint32_t now, uint16_t mv) {
+    cellRecall();
+    const CellGuess::Is was = s_cell.is;
+    if (s_cellLook == 2) {
+        const uint8_t beat = CellGuess::beat(s_cellV, CellGuess::N);
+        s_cell.heard(now, beat);
+        s_cellLook = 0;
+    }
+    if (!s_cellLook && s_cell.sample(now, mv)) {
+        s_cellLook = 1;
+        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, CellGuess::MOVES); }
+    }
+    if (s_cell.is != was) {
+        const bool cell = s_cell.is == CellGuess::CELL;
+        Serial.printf("[batt] %s\n", cell ? "a battery: no charger holds the pin that low" : "no battery: only the charger is on that pin");
+        if (cell || was == CellGuess::CELL) { Preferences p; if (p.begin("sqwboard", false)) { if (cell) p.putBool("cell", true); else p.remove("cell"); p.end(); } }
+    }
+    return s_cell.is == CellGuess::CELL;
+}
+#else
+#define CELL_LOOK 0
+static bool boardHasCell(uint32_t, uint16_t mv) { return mv >= 2500; }
+#endif
 // The SYSTEM page's BATTERY row: "81% 4.12V". Under 2.5 V there is no cell on
 // the connector at all (the divider just floats), and it says so.
 void boardBatteryLine(char* out, size_t n) {
@@ -5969,7 +6023,17 @@ void boardBatteryLine(char* out, size_t n) {
     if (!line[0] || now - at >= 2000) {   // eight ADC reads, not eight per frame
         at = now;
         const uint16_t mv = boardBatteryMv();
-        if (mv < 2500) snprintf(line, sizeof line, "NONE");
+#if CELL_LOOK
+        cellRecall();
+        const bool none = mv < 2500 || s_cell.is != CellGuess::CELL;
+#else
+        const bool none = mv < 2500;
+#endif
+#if CELL_LOOK
+        if (none && mv >= 2500 && s_cell.is == CellGuess::ASKING) snprintf(line, sizeof line, "NONE SEEN");
+        else
+#endif
+        if (none) snprintf(line, sizeof line, "NONE");
         else snprintf(line, sizeof line, "%u%% %u.%02uV", (unsigned)boardBatteryPct(mv),
                       (unsigned)(mv / 1000), (unsigned)(mv % 1000 / 10));
     }
@@ -6003,7 +6067,7 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
     if (!at || now - at >= 2000) {
         at = now ? now : 1;
         const uint16_t mv = boardBatteryMv();
-        has = mv >= 2500;
+        has = boardHasCell(now, mv);
         if (has) {
             p = boardBatteryPct(mv);
             const bool wasChg = chg;
@@ -7500,6 +7564,7 @@ void setup() {
     twatchApplySteady();   // after Settings::load()
     twatchApplyCharge();
 #endif
+    Security::dropWifiCopy();      // before WiFi starts
     Security::begin();
     // Which version lives in this slot, and whether this boot is a fresh
     // update on probation or the aftermath of one that was rolled back.
