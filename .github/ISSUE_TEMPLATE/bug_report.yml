@@ -38,7 +38,7 @@ body:
       description: >
         It is on the boot screen, under Settings > SYSTEM > FIRMWARE, and
         in the serial banner at 2,000,000 baud.
-      placeholder: v1.56.47-Uber
+      placeholder: v1.56.48-Uber
     validations:
       required: true
 
