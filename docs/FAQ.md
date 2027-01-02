@@ -84,7 +84,12 @@ Up to v1.56.31-Uber there was no STAY QUIET: the board was always silent from 11
 
 ## How do I update it?
 
-On the 3.2" ESP32-2432S032C, plug it in and open the
+**Over WiFi**, from v1.56.47-Uber on: save your network under Settings > WIFI, then Settings > SYSTEM >
+FIRMWARE > UPDATE OVER WIFI. It restarts twice and takes a minute or two. If it says NOT UPDATED, nothing
+was changed, and the line under it says why. Hotel WiFi that wants you to sign in will not work; a phone's
+hotspot will.
+
+**Over USB:** on the 3.2" ESP32-2432S032C, plug it in and open the
 [update page](https://uberguidoz.github.io/UberWatch-CYD/) in Chrome, Edge or Firefox on a
 computer. Your settings stay, unless you choose to erase them. If it cannot find or reach
 the board, the page lists what to try.

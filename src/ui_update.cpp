@@ -4,6 +4,7 @@
 #include "ota_ble.h"
 #include "ota_wifi.h"
 #include "updates.h"
+#include "uw_ota.h"
 #include "brand.h"
 #include "theme.h"
 #include "privacy.h"
@@ -19,6 +20,8 @@ const bool WIFI_ON = UW_UPDATES;
 #define BT_ON (UW_UPDATES && OtaBle::available())
 
 bool s_askSwitch = false;
+bool s_askWifi   = false;   // UPDATE OVER WIFI (uw_ota.h)
+bool s_going     = false;
 bool s_showQr    = false;
 bool s_qrUpdater = false;   // the code up is the web updater's, not the repo's
 
@@ -59,7 +62,7 @@ Geom geom(TFT_eSPI& t) {
 #endif
     g.btY     = above;
     if (BT_ON) above -= btnH() + 8;
-    g.wifiY   = above;
+    g.wifiY   = UW_UPDATES ? above : g.squadY;
     g.mw = g.w; g.mh = btnH();
     g.wifiX = g.btX = g.squadX = g.goX = g.x;
     g.goY = g.switchY;
@@ -184,16 +187,19 @@ void drawMenu(TFT_eSPI& t) {
         pair(t, y, "RUNNING", OtaCore::runningVersion());
         y += lineH(t);
         pair(t, y, "KEPT TOO", other ? other : "nothing to go back to");
+        const bool out = UW_OTA_UI && OtaCore::availableVersion()[0];
         if (!UW_UPDATES) {
             // What the buttons would have said, and whose it is.
             const int two = t.textWidth(BRAND_CREDIT) > t.width() - 8;   // upright, the credit takes two lines
-            const int y0 = Theme::titleBarH() + 2 * lineH(t) + 20, y1 = (other ? g.goY : g.backY) - 8, room = y1 - y0 - lineH(t) * (3 + two) - 6;
+            const int y0 = Theme::titleBarH() + 2 * lineH(t) + 20, y1 = (UW_OTA_UI ? g.wifiY : other ? g.goY : g.backY) - 8, room = y1 - y0 - lineH(t) * (3 + two) - 6;
             const int f = room > 140 ? 140 : room;
             if (f >= 32) Brand::figure(t, t.width() / 2, y0 + f / 2, f);
             centred(t, y1 - (3 + two) * lineH(t), Theme::WHITE, BRAND_NAME ", " BRAND_OWNER " EDITION");
             if (two) centred(t, y1 - 3 * lineH(t), Theme::WHITE, BRAND_CREDIT_A);
             centred(t, y1 - 2 * lineH(t), Theme::WHITE, two ? BRAND_CREDIT_B : BRAND_CREDIT);
-            centred(t, y1 - lineH(t), Theme::VAPOR_PINK, UW_WEB_UPDATER ? "Update over USB: press UPDATER." : "New versions go on over USB.");
+            char av[40];
+            snprintf(av, sizeof av, "v%.16s is out.", OtaCore::availableVersion());
+            centred(t, y1 - lineH(t), out ? Theme::AMBER : Theme::VAPOR_PINK, out ? av : UW_WEB_UPDATER ? "For USB, press UPDATER." : "New versions go on over USB.");
         }
     }
 
@@ -202,6 +208,9 @@ void drawMenu(TFT_eSPI& t) {
 #endif
     if (BT_ON)
         Theme::drawPageButton(t, g.btX, g.btY, g.mw, g.mh, small ? "BLUETOOTH" : "UPDATE OVER BLUETOOTH", false, 'b');
+#if UW_OTA_UI && !UW_UPDATES
+    Theme::drawPageButton(t, g.wifiX, g.wifiY, g.mw, g.mh, small ? "OVER WIFI" : "UPDATE OVER WIFI", false, 'w');
+#endif
 #if SQUACH_MESH
     if (WIFI_ON) Theme::drawPageButton(t, g.squadX, g.squadY, g.mw, g.mh, small ? "UMESH" : "UPDATE UBERMESH", false, 's');
 #endif
@@ -255,6 +264,22 @@ void drawQrPanel(TFT_eSPI& t) {
     if (t.textWidth(link) > w - 8 && strchr(link, '/')) link = strchr(link, '/') + 1;
     centred(t, h - 2 * lh - 4, Theme::WHITE, link);
     centred(t, h - lh - 2, Theme::CYAN, "TAP TO CLOSE");
+}
+
+void drawAskWifi(TFT_eSPI& t) {
+    const Panel p = panel(t);
+    Theme::dimRegion(t, 0, 0, t.width(), t.height(), 140);
+    t.fillRect(p.x, p.y, p.w, p.h, Theme::BG);
+    t.drawRect(p.x, p.y, p.w, p.h, Theme::CYAN);
+    int y = p.y + 8;
+    auto say = [&](const char* s, uint16_t c) { t.setTextColor(c, Theme::BG); t.setCursor(p.x + (p.w - t.textWidth(s)) / 2, y); t.print(s); y += lineH(t); };
+    say("UPDATE OVER WIFI?", Theme::AMBER);
+    y += 3;
+    say("It restarts and gets the newest", Theme::WHITE);
+    say("version. A minute or two.", Theme::WHITE);
+    say("Plug it in. Settings stay.", Theme::WHITE);
+    Theme::drawPageButton(t, p.yesX, p.btnY, p.btnW, btnH(), "UPDATE", false);
+    Theme::drawPageButton(t, p.noX,  p.btnY, p.btnW, btnH(), "CANCEL", false);
 }
 
 void drawSwitchPanel(TFT_eSPI& t) {
@@ -503,13 +528,16 @@ void drawWifi(TFT_eSPI& t) {
 void uiUpdateInit(TFT_eSPI& t) {
     OtaCore::refreshOther();
     s_askSwitch = false;
+    s_askWifi = s_going = false;
     s_showQr = false;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
 void uiUpdateAskSwitch(bool ask) { s_askSwitch = ask; }
+void uiUpdateAskWifi(bool ask)   { s_askWifi = ask; }
+void uiUpdateGoing()             { s_askWifi = false; s_going = true; }
 void uiUpdateShowQr(bool show, bool updater) { s_showQr = show && boardQr().n; s_qrUpdater = updater; }
-uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0)); }
+uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0) | (s_askWifi ? 4 : 0)); }
 
 static void tickBody(TFT_eSPI& t, uint32_t now, bool full);
 
@@ -549,7 +577,7 @@ static void tickBody(TFT_eSPI& t, uint32_t now, bool full) {
     if (OtaCore::restartPending() && !busyInstalling) {
         label(t, 24, Theme::CYAN, "RESTARTING");
         para(t, 24 + lineH(t) + 8, Theme::WHITE,
-             OtaCore::otherVersion() && !wifiOn && !btOn
+             s_going ? "The update starts when it comes back. Keep it plugged in." : OtaCore::otherVersion() && !wifiOn && !btOn
                  ? "Switching to the other version. Leave it on for 30 seconds after it comes back."
                  : "Detection and Bluetooth come back after the restart.");
         return;
@@ -559,6 +587,7 @@ static void tickBody(TFT_eSPI& t, uint32_t now, bool full) {
     if (s_showQr) { drawQrPanel(t); return; }
     drawMenu(t);
     if (s_askSwitch) drawSwitchPanel(t);
+    if (s_askWifi)   drawAskWifi(t);
 }
 
 UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
@@ -613,6 +642,13 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
                 if (in(x, y, p.noX,  p.btnY, p.btnW, btnH())) return UpdateHit::SWITCH_CANCEL;
                 return UpdateHit::NONE;
             }
+            if (s_askWifi) {
+                const Panel p = panel(t);
+                if (in(x, y, p.yesX, p.btnY, p.btnW, btnH())) return UpdateHit::OTA_CONFIRM;
+                if (in(x, y, p.noX,  p.btnY, p.btnW, btnH())) return UpdateHit::OTA_CANCEL;
+                return UpdateHit::NONE;
+            }
+            if (UW_OTA_UI && !UW_UPDATES && in(x, y, g.wifiX, g.wifiY, g.mw, g.mh)) return UpdateHit::OTA_ASK;
 #if !defined(STICKS3)
             if (WIFI_ON && in(x, y, g.wifiX, g.wifiY, g.mw, g.mh)) return UpdateHit::WIFI_START;
 #endif
@@ -640,4 +676,49 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
         default:
             return UpdateHit::NONE;
     }
+}
+
+// ---- the update itself --------------------------------------------------------
+// In setup(), straight on the glass: big words, one bar, and nothing that has to be
+// cleared before it is drawn again.
+void uiUwOta(TFT_eSPI& t, const UwOta::View& v, bool full) {
+#if UW_OTA_UI
+    using UwOta::Step;
+    const int w = t.width(), h = t.height(), z = Theme::large() ? 2 : 1, x0 = 10 * z, bw = w - 2 * x0, by = h * 52 / 100, bh = 18 * z;
+    t.setTextFont(1); t.setTextWrap(false);
+    auto mid = [&](const char* s, int y, int most, uint16_t c) {
+        int k = most; while (k > 1 && (int)strlen(s) * 6 * k > w - 12) k--;
+        t.setTextSize(k); t.setTextColor(c, Theme::BG); t.setCursor((w - (int)strlen(s) * 6 * k) / 2, y); t.print(s);
+    };
+    if (full) {
+        t.fillRect(0, 0, w, h, Theme::BG);
+        mid("UBERWATCH UPDATE", 14 * z, 2 * z, Theme::RED);
+        static const char* const HEAD[] = { "JOINING YOUR WIFI", "LOOKING FOR IT", "DOWNLOADING", "CHECKING IT", "INSTALLED", "ALREADY UP TO DATE", "NOT UPDATED" };
+        mid(HEAD[(uint8_t)v.step], h * 30 / 100, 2 * z, v.step == Step::STOPPED ? Theme::AMBER : Theme::WHITE);
+        char sub[48] = "";
+        switch (v.step) {
+            case Step::JOINING:   snprintf(sub, sizeof sub, "This can take a moment"); break;
+            case Step::LOOKING:   snprintf(sub, sizeof sub, "Asking the update page"); break;
+            case Step::NEWEST:    snprintf(sub, sizeof sub, "%.24s is the newest", v.version); break;
+            case Step::STOPPED:   snprintf(sub, sizeof sub, "%.46s", v.why); break;
+            case Step::INSTALLED: snprintf(sub, sizeof sub, "Restarting into %.24s", v.version); break;
+            default:              snprintf(sub, sizeof sub, "%.24s", v.version); break;
+        }
+        mid(sub, h * 30 / 100 + 24 * z, z, Theme::WHITE);
+        const bool going = v.step < Step::NEWEST;
+        mid(v.step == Step::STOPPED ? "Nothing was changed. Starting as usual" : v.step == Step::INSTALLED ? "Leave it on for 30 seconds after" : going ? "Keep it plugged in" : "Starting as usual",
+            h - 22 * z, z, Theme::AMBER);
+        if (v.step >= Step::DOWNLOADING && v.step <= Step::INSTALLED) t.drawRect(x0, by, bw, bh, Theme::RED);
+    }
+    if (v.step >= Step::DOWNLOADING && v.step <= Step::INSTALLED) {
+        const int f = (bw - 6) * v.percent / 100;
+        t.fillRect(x0 + 3, by + 3, f, bh - 6, Theme::RED);
+        t.fillRect(x0 + 3 + f, by + 3, bw - 6 - f, bh - 6, Theme::BG);
+        char p[8]; snprintf(p, sizeof p, "%3u%%", (unsigned)v.percent);
+        mid(p, by + bh + 8 * z, 2 * z, Theme::WHITE);
+    }
+    t.setTextSize(1);
+#else
+    (void)t; (void)v; (void)full;
+#endif
 }

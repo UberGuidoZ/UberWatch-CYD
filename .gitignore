@@ -12,3 +12,6 @@ enclosure/**/*.json
 
 # Ready-to-flash builds
 firmware/
+
+# Never the private half of the update key
+*.pem

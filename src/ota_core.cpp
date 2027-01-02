@@ -269,7 +269,7 @@ static bool verNewer(const char* a, const char* b) {   // a newer than b
 }
 
 void noteAvailable(const char* version, const char* who) {
-    if (!UW_UPDATES) return;      // a squad member on stock SquachWatch says what IT runs
+    if (!UW_UPDATES && (!UW_OTA || (who && *who))) return;      // a squad member on stock SquachWatch says what IT runs
     if (!verNewer(version, runningVersion())) return;
     if (s_avail[0] && !verNewer(version, s_avail)) return;   // already know one as new
     if (*version == 'v' || *version == 'V') version++;

@@ -95,6 +95,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::CHECK_COLORS, "If the colors look wrong", nullptr },
     { SettingsRow::DIAGNOSTICS, "Memory, radios and version, for bug reports", nullptr },
     { SettingsRow::UPDATE_FIRMWARE, "What it runs now, and how to update it", nullptr },
+    { SettingsRow::UPDATE_LOOK, "Once a day at start: a newer version? Tells only", nullptr },
     { SettingsRow::UPDATE_CHECK, "Joins your WiFi for a moment at start", nullptr },
     { SettingsRow::WIFI_NETWORKS, "Your own WiFi, for the clock and uploads", nullptr },
 #if SQW_SD_SAVE

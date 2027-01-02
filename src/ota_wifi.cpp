@@ -947,6 +947,9 @@ void connect(const char* ssid, const char* pass, bool save) {
 static bool s_bootUpdates = UW_UPDATES;
 void setBootWants(bool updates) { s_bootUpdates = updates && UW_UPDATES; }
 
+static void (*s_online)(bool) = nullptr;
+void setOnline(void (*fn)(bool clockOk)) { s_online = fn; }
+
 bool bootCheck(uint32_t budgetMs) {
     readSaved();
     if (!s_n) return false;
@@ -1113,6 +1116,8 @@ bool bootCheck(uint32_t budgetMs) {
         Clock::formatClock(clk, sizeof clk);
         Serial.printf("[clock] %s in %lu ms (%s)\n", ok ? "set" : "no answer",
                       (unsigned long)(millis() - t2), clk);
+        Clock::syncStop();
+        if (s_online) s_online(ok);
     }
     Clock::syncStop();
     // Everything back the way it was: the driver torn down, so Bluetooth

@@ -522,6 +522,8 @@ namespace Settings {
     // 0 is off. Nothing is actually silenced -- see Detection::quietBar --
     // which matters on a device whose job is telling you what is near you.
     // On the watch, POWER SAVER makes it five at most.
+    bool        updateLook();                     // UPDATE CHECK: once a day, is there a newer version? (on)
+    void        toggleUpdateLook();
     bool        cardsOnlyNew();                   // CARDS FOR: one alert card a device, not one each time it comes back (off)
     void        toggleCardsOnlyNew();
     bool        quietHome();                      // QUIET AT HOME: what the board knows there gets no card there (off)

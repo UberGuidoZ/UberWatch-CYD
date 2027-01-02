@@ -4,7 +4,9 @@
     python tools/make_web.py --dist dist --tag v1.56.38-Uber --out site
 
 `dist` holds the release's files. The result is the whole site, ready to
-publish. .github/workflows/pages.yml runs it; `python -m http.server -d site`
+publish. With a signature there too (tools/sign_release.py) it also leaves
+ota-<board>.json, which is what UPDATE OVER WIFI on the board reads.
+.github/workflows/pages.yml runs it; `python -m http.server -d site`
 shows it on a PC (browsers allow USB from localhost).
 """
 import argparse
@@ -13,6 +15,8 @@ import json
 import re
 import shutil
 from pathlib import Path
+
+from sign_release import signed_by_header
 
 ENV = "cyd32c"
 # As in the esptool command in the README. NVS (0x9000 to 0xdfff), where the
@@ -53,6 +57,22 @@ def main():
     manifest = {"version": a.tag, "board": ENV, "parts": parts, "notes": notes(a.tag)}
     (fw / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     print(f"{a.out}: {a.tag}, {len(parts)} files")
+
+    # For the board itself (include/uw_ota_fmt.h reads this, and wants every value a
+    # plain string). The firmware gets a name of its own for each version, so a
+    # cache that is ten minutes behind can never pair this signature with another.
+    sig = a.dist / f"uberwatch-{ENV}-firmware.sig"
+    if not sig.exists():
+        print("no signature in this release: USB only")
+        return
+    image = (a.dist / f"uberwatch-{ENV}-firmware.bin").read_bytes()
+    if not signed_by_header(ENV, image, sig.read_bytes()):
+        raise SystemExit(f"{sig} does not match include/ota_pubkey.h: every board would refuse it")
+    name = f"uberwatch-{ENV}-{a.tag}.bin"
+    (fw / name).write_bytes(image)
+    note = {"version": a.tag, "file": name, "size": str(len(image)), "sig": sig.read_bytes().hex()}
+    (fw / f"ota-{ENV}.json").write_text(json.dumps(note, indent=1), encoding="utf-8")
+    print(f"ota-{ENV}.json: {name}, signed")
 
 
 if __name__ == "__main__":

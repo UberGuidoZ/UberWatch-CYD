@@ -10,6 +10,7 @@
 #   uberwatch-<env>-partitions.bin  0x8000   | in parts, which keeps the
 #   uberwatch-<env>-boot_app0.bin   0xe000   | settings on the board
 #   uberwatch-<env>-firmware.bin    0x10000 /
+#   uberwatch-<env>-firmware.sig    the signature, for updates over WiFi
 #   SHA256SUMS.txt
 #
 # A tag that does not match version.txt stops the release, so the version the
@@ -129,6 +130,14 @@ jobs:
           pattern: uberwatch-*
           path: dist
           merge-multiple: true
+
+      # An update over WiFi is only installed when it is signed. Until there is a key
+      # (tools/New-OtaKey.ps1) this does nothing; once there is, a release without
+      # the OTA_SIGNING_KEY secret, or with the wrong one, stops here.
+      - name: Sign for updates over WiFi
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: python3 tools/sign_release.py --dist dist
 
       - name: Checksums
         working-directory: dist

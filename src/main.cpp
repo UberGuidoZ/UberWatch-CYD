@@ -508,6 +508,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_busy.h"
 #include "ui_room.h"
 #include "ui_guide.h"
+#include "uw_ota.h"
 #include "room_check.h"
 #include "ui_battery.h"
 #include "board_name.h"
@@ -7798,6 +7799,22 @@ void setup() {
         // No update check: this boot has no memory and no time for one.
     } else
 #endif
+#if UW_OTA
+    // UPDATE OVER WIFI was pressed, and this is the restart it asked for: done
+    // here, with the whole heap to itself (uw_ota.h).
+    if (UwOta::takeRequest() && OtaWifi::hasSaved()) {
+        (void)takeBootCheckSkip();
+        bootCheckRan = true;
+        ledcWrite(BL_CH_CAP, 90);      // to read by, and no more: the radio is about to pull its most
+        UwOta::run([](const UwOta::View& v) {
+            static int8_t was = -1;
+            uiUwOta(tft, v, was != (int8_t)v.step);
+            was = (int8_t)v.step;
+        });
+        tft.fillScreen(Theme::BG);
+        applyBrightness();
+    } else
+#endif
     if (takeBootCheckSkip()) {
         Serial.println("[ota] boot check skipped: the frame buffer failed after the last one");
 #if defined(SQW_BENCH_BOOTCHECK)
@@ -7861,10 +7878,19 @@ void setup() {
 #else
         OtaWifi::setBootWants(Settings::updateCheck());
 #endif
+#if UW_OTA
+        UwOta::arm();
+#endif
         OtaWifi::bootCheck(9000);
+#if UW_OTA
+        OtaWifi::setOnline(nullptr);
+#endif
         OtaWifi::setNoteHook(nullptr);
         if (panelTextOk()) { PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG); panelShow(); }
     }
+#if UW_OTA
+    { char v[24]; OtaCore::noteAvailable(UwOta::heardOf(v, sizeof v), ""); }
+#endif
 
 
 #if defined(CYD35)
@@ -11510,7 +11536,7 @@ void loop() {
                 // Something newer is out: the window says so before the
                 // board gets on with its day. Not over the first-boot
                 // walkthrough, which has a screen of its own to finish.
-                else if (OtaCore::availableVersion()[0] && !Security::locked()) enterUpdate();
+                else if (UW_UPDATES && OtaCore::availableVersion()[0] && !Security::locked()) enterUpdate();
 #if defined(SENSE_CYD_APP)
                 // Switched off with HUMAN SENSING up: straight back to it.
                 else if (Settings::sensing() && !Security::locked()) enterSensing();
@@ -11542,7 +11568,7 @@ void loop() {
         case AppState::CLEAR: {
             // A newer release heard of: said once per version.
             if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice())
-                Theme::showToast("UPDATE OUT", OtaCore::availableVersion(), Theme::GREEN, 5000);
+                Theme::showToast("UPDATE OUT", UW_OTA_UI ? "Settings > SYSTEM > FIRMWARE" : OtaCore::availableVersion(), Theme::GREEN, 5000);
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Two passes through the half-height `frame` sprite
@@ -12610,6 +12636,7 @@ void loop() {
                             Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
                             break;
                         case SettingsRow::BIG_BUTTONS: Settings::toggleBigButtons(); break;
+                        case SettingsRow::UPDATE_LOOK:     Settings::toggleUpdateLook();      break;
                         case SettingsRow::UPDATE_CHECK:    Settings::toggleUpdateCheck();     break;
 #if SQW_SD_SAVE
                         case SettingsRow::SD_SAVE:         Settings::toggleSdSave();          break;
@@ -13058,6 +13085,20 @@ void loop() {
                         break;
                     case UpdateHit::SWITCH:        uiUpdateAskSwitch(true);  break;
                     case UpdateHit::SWITCH_CANCEL: uiUpdateAskSwitch(false); break;
+#if UW_OTA_UI
+                    case UpdateHit::OTA_ASK:
+                        if (OtaWifi::hasSaved()) uiUpdateAskWifi(true);
+                        else Theme::showToast("SAVE YOUR WIFI FIRST", "Settings > WIFI", Theme::AMBER, 5000);
+                        break;
+                    case UpdateHit::OTA_CANCEL:    uiUpdateAskWifi(false); break;
+                    case UpdateHit::OTA_CONFIRM:
+                        uiUpdateGoing();
+#if UW_OTA
+                        UwOta::request();
+#endif
+                        OtaCore::restartSoon(1500);
+                        break;
+#endif
                     case UpdateHit::QR_SHOW:       uiUpdateShowQr(true);     break;
                     case UpdateHit::QR_UPDATER:    uiUpdateShowQr(true, true); break;
                     case UpdateHit::QR_CLOSE:      uiUpdateShowQr(false);    break;
@@ -14043,7 +14084,7 @@ void loop() {
             // The same late news as on the main screen (see CLEAR). An alert
             // already takes the desk over a focus block, so this may too, and
             // LATER comes back here: deskActive stays set through the window.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+            if (UW_UPDATES && now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
                 enterUpdate();
                 break;
             }

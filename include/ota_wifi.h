@@ -108,6 +108,8 @@ void connectSaved();
 // whole mode, so detection is paused properly rather than stalled.
 // False when there is no saved network, or nothing came back in time.
 bool bootCheck(uint32_t budgetMs);
+// Called by bootCheck() while the WiFi is up, after the clock: did a time server answer? (uw_ota.h)
+void setOnline(void (*fn)(bool clockOk));
 // What the boot check is for: the update check (UPDATE CHECK), NEWSROOM's
 // headlines (NEWS FEED, news_feed.h), or both. Both by default.
 void setBootWants(bool updates);

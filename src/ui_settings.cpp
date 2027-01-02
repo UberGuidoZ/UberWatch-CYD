@@ -297,7 +297,7 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::CALIBRATE,
 #endif
     SettingsRow::CHECK_COLORS,
-    SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK,
+    SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_LOOK, SettingsRow::UPDATE_CHECK,
 #if !defined(STICKS3)   // no WiFi password on two buttons: the StickS3 updates over Bluetooth
     SettingsRow::WIFI_NETWORKS,
 #endif
@@ -491,6 +491,7 @@ static bool rowHere(SettingsRow r) {
     // a Bluetooth server has nothing to update into.
     // (Under Launcher the check and the headlines still work, and the update
     // row says whose job it is.)
+    if (r == SettingsRow::UPDATE_LOOK && !UW_OTA_UI) return false;
     if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK) && !OtaCore::online()) return false;
 #if SQW_SD_SAVE
     if (r == SettingsRow::SD_LOAD && !SdSave::canLoad()) return false;
@@ -1609,6 +1610,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             if (OtaCore::availableVersion()[0]) { snprintf(valBuf, valBufN, "v%s >", OtaCore::availableVersion()); value = valBuf; }
             else value = OtaCore::underLauncher() ? "BY LAUNCHER" : ">";
             break;
+        case SettingsRow::UPDATE_LOOK: label = "UPDATE CHECK"; value = Settings::updateLook() ? "ON" : "OFF"; break;
         case SettingsRow::UPDATE_CHECK:
             label = UW_UPDATES ? "UPDATE CHECK" : "CLOCK SYNC"; value = Settings::updateCheck() ? "AT BOOT" : "OFF";   // both need the same few seconds on WiFi
             break;
@@ -1709,6 +1711,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::PRIVACY:        return !Settings::privacyMode();
         case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
         case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
+        case SettingsRow::UPDATE_LOOK:    return Settings::updateLook();
         case SettingsRow::SD_SAVE:        return Settings::sdSave();
         case SettingsRow::WATCH_QUIET_TAGS: return Settings::quietTrackers();
 #if SQW_SOUND_ROWS
@@ -1734,6 +1737,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::AUTO_QUIET:     while (!rowIsDefault(r) && guard++ < 8) Settings::cycleAutoQuiet(); break;
         case SettingsRow::PRIVACY:        if (!rowIsDefault(r)) Settings::togglePrivacyMode(); break;
         case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
+        case SettingsRow::UPDATE_LOOK:    if (!rowIsDefault(r)) Settings::toggleUpdateLook(); break;
         case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;
         case SettingsRow::SD_SAVE:        if (!rowIsDefault(r)) Settings::toggleSdSave(); break;
         case SettingsRow::WATCH_QUIET_TAGS: if (!rowIsDefault(r)) Settings::toggleQuietTrackers(); break;

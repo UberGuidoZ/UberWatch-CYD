@@ -129,13 +129,25 @@ the CYDs; `HELP` lists the commands.
 
 ### Updates
 
-Remote updates are off on purpose: the original's update site would put stock
-SquachWatch back on the board. New versions go on over USB, easiest from the
-[update page](https://uberguidoz.github.io/UberWatch-CYD/). Settings > SYSTEM > FIRMWARE
-shows what the board runs. Its UPDATER button shows the address of the update page to open
-on a computer, and SOURCE a QR code for this page. To run your own update site, build with `-DUW_UPDATE_URL='"http://your.site/"'` and sign the
-files with your own key ([tools/sign_firmware.py](tools/sign_firmware.py),
-`include/ota_pubkey.h`).
+**Over WiFi**, on the ESP32-2432S032C: Settings > SYSTEM > FIRMWARE > **UPDATE OVER WIFI**. It
+needs a network saved under Settings > WIFI. The board restarts, downloads the newest version from the
+[update page](https://uberguidoz.github.io/UberWatch-CYD/), and restarts again: a minute or two, with
+your settings kept. Keep it plugged in, and leave it on for 30 seconds afterwards.
+
+- Only firmware signed by UberGuidoZ for this board is installed, and never an older version.
+- The version you had stays on the board. If the new one does not start, the board goes back to it by
+  itself, and GO BACK TO on the same page does it by hand.
+- Once a day, at a start that sets the clock over WiFi, the board also asks that page whether there is a
+  newer version. It only tells you. Settings > SYSTEM > **UPDATE CHECK** turns that off.
+
+**Over USB**, for every version and the first install: the [update page](https://uberguidoz.github.io/UberWatch-CYD/) on a
+computer. The UPDATER button shows its address, and SOURCE a QR code for this page.
+
+Nothing comes from the original's update site: it would put stock SquachWatch back on the board.
+
+**For a fork of your own:** make a key with [tools/New-OtaKey.ps1](tools/New-OtaKey.ps1), put the private half in
+your repository's `OTA_SIGNING_KEY` secret, and change the addresses in `src/uw_ota.cpp`. Each release is then
+signed by itself ([tools/sign_release.py](tools/sign_release.py)).
 
 ## Case
 
@@ -299,6 +311,9 @@ Detection only listens on WiFi. What does go out:
 - **Bluetooth scan requests**, to ask a device for its name, while the room is quiet.
 - **CLOCK SYNC**, a few seconds on your saved WiFi at boot to set the clock. Only
   with a saved network; Settings > TOOLS > CLOCK SETTINGS turns it off.
+- **UPDATE CHECK**, once a day after that: asks the update page which version is newest. Like any
+  website, the page sees your internet address; the board sends nothing about itself or what it heard. Settings > SYSTEM turns it off, and nothing installs by itself.
+- **UPDATE OVER WIFI**, when you press it.
 - **UberMesh**, only with TRANSMIT on.
 - **HUMAN SENSING**, which pings your router while its screen is on.
 - **WiGLE uploads and LoRa**, only on boards that have them and only when you turn them on.

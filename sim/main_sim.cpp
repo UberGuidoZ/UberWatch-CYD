@@ -43,6 +43,7 @@
 #include "ui_hunt.h"
 #include "ui_room.h"
 #include "ui_guide.h"
+#include "uw_ota.h"
 #include "room_check.h"
 extern bool g_simHuntFeed;   // detection_sim.cpp
 extern float g_simHuntAt, g_simHuntRate;
@@ -933,7 +934,11 @@ int main(int argc, char** argv) {
             uiDiagnosticsTick(frame, t, engine, info);
         }
         else if (screen == "boot")     uiBootTick(frame, t);
-        else if (screen == "update")   uiUpdateTick(frame, t);
+        else if (screen == "update" || screen == "updateask") uiUpdateTick(frame, t);
+        else if (screen.rfind("uwota", 0) == 0) {      // uwota0 to uwota6: each step of an update over WiFi
+            UwOta::View v; v.step = (UwOta::Step)(atoi(screen.c_str() + 5) % 7); v.version = "v1.56.48-Uber"; v.percent = v.step == UwOta::Step::DOWNLOADING ? 43 : 100;
+            v.why = "No saved WiFi here could be joined"; uiUwOta(frame, v, true);
+        }
         else if (screen == "nudge")    uiNudgeTick(frame, t, engine);
         else if (screen == "squadupdate") uiSquadUpdateTick(frame, t, engine);
         else if (screen == "invite")   uiInviteTick(frame, t, engine);
@@ -1117,7 +1122,8 @@ int main(int argc, char** argv) {
     else if (screen == "colorcheck") { Serious::plain(true); uiColorCheckInit(frame); }   // as main.cpp does
     else if (screen == "icons")      {}
     else if (screen == "boot")       uiBootInit(frame);
-    else if (screen == "update")     { uiUpdateInit(frame); if (const char* q = getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true, atoi(q) == 2); }   // SOURCE open, or 2: UPDATER
+    else if (screen == "updateask")  { uiUpdateInit(frame); uiUpdateAskWifi(true); }
+    else if (screen == "update")     { if (getenv("SQUACHSIM_UPDATEOUT")) OtaCore::noteAvailable("v99.56.48-Uber", ""); uiUpdateInit(frame); if (const char* q = getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true, atoi(q) == 2); }   // SOURCE open, or 2: UPDATER
     else if (screen == "nudge")      { const uint8_t v[3] = { 1, 7, 6 }; uiNudgeInit(frame, "NIGHTOWLS", v, 30, 0); }
     else if (screen == "squadupdate") uiSquadUpdateInit(frame);
     else if (screen == "invite") {

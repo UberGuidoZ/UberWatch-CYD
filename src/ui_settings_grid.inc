@@ -67,7 +67,7 @@ static const SettingsRow ROWS[] = {
 #if UW_SLEEP_ROW
     SettingsRow::SLEEP_NOW,
 #endif
-    SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE,
+    SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_LOOK,
 #if UW_UPDATES
     SettingsRow::UPDATE_CHECK,
 #endif
