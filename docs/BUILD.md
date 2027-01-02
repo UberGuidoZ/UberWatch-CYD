@@ -193,7 +193,8 @@ To verify the detector works:
   tool to broadcast a Flock probe request on a second ESP32.
 
 If a microSD card is inserted (and FAT32-formatted), every detection
-is also written to `uberwatch-<day>.log` on the card.
+is also written to `uberwatch-<day>.log` on the card. The
+[log viewer](https://uberguidoz.github.io/UberWatch-CYD/logs.html) (`web/logs.html`) reads them.
 
 ## Elecrow CrowPanel Advance 7.0 (ESP32-S3, 800×480 RGB)
 

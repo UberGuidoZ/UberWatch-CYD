@@ -12,7 +12,7 @@ SIZES=${*:-320x240 240x320 480x320 320x480 240x240 640x360 1280x720 800x480}
 PAGES="alert battery boot busy clear colorcheck compose desk detfilter diagnostics alertkbd light
 hunt ignorelist info invite log meshmenu meshwarn myalerts nudge phone phrase power rawscan roster
 security sensing settings spectrum squad squadupdate update watchalert watchlist wifiadd wifinets
-wifipass room roomrun roomdone roomnone roomdeaf"
+wifipass guide guide0 guide4 guide5 guide9 guide10 guide17 room roomrun roomdone roomnone roomdeaf"
 # Moving text, which is meant to run off the side.
 SKIP='SQUACHWATCH.COM'
 one() {

@@ -27,6 +27,8 @@ struct Room { int top, rowH, rows; uint8_t pages; };
 Room room(TFT_eSPI& t, uint32_t now, int top, int bottom, uint8_t page);   // ROOM CHECK, whichever part of it is on; where its rows are
 void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w);
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]);   // MORE INFO; returns its pages
+// FIELD GUIDE: one page of it, n headed parts. Returns how many screens it takes; where BACK, < and > are.
+uint8_t guide(TFT_eSPI& t, const char* name, const char* sub, DetectionType pic, const char* const* head, const char* const* text, uint8_t n, uint8_t page, Box out[3]);
 void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom);   // leftMs < 0: no timer running
 void logEmpty(TFT_eSPI& t, int top, int bottom);
 uint16_t look(uint16_t c);                   // a colour as the picked look shows it

@@ -42,6 +42,7 @@
 #include "spectrum_sigs.h"
 #include "ui_hunt.h"
 #include "ui_room.h"
+#include "ui_guide.h"
 #include "room_check.h"
 extern bool g_simHuntFeed;   // detection_sim.cpp
 extern float g_simHuntAt, g_simHuntRate;
@@ -787,6 +788,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (screen == "busy")     uiBusyTick(frame, t);
+        else if (screen.rfind("guide", 0) == 0) uiGuideTick(frame, t, engine);
         else if (screen.rfind("room", 0) == 0 && screen != "roomsense") uiRoomTick(frame, 48000);
 #if SQW_BATTERY
         else if (screen == "battery")  uiBatteryTick(frame, t + 42 * 600000u);
@@ -1149,6 +1151,8 @@ int main(int argc, char** argv) {
         }
         uiBusyCollect(engine, 0, now);
     }
+    // guide: the list. guide3: its page 3.
+    else if (screen.rfind("guide", 0) == 0) { uiGuideInit(); if (screen != "guide") uiGuideOpen(atoi(screen.c_str() + 5)); }
     else if (screen.rfind("room", 0) == 0) {
         // room: the words first. roomrun: 47 s in. roomdone: the list. roomnone: a clean room. roomdeaf: no Bluetooth.
         RoomCheck::open(); uiRoomInit();

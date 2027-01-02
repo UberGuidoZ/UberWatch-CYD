@@ -16,6 +16,9 @@ is, whether it has been moving with you, and what to do about it.
 - **IGNORE**: never alert on it again. Still logged. Undo under Settings > ALERTS > IGNORED.
 - **INFO**: what it is and why it matched.
 
+New to all this? MODE > **FIELD GUIDE** explains every kind of device it can catch, before
+one turns up.
+
 Police gear has a card of its own, in red and blue, with **GOT IT**, **HUNT** and
 **SNOOZE**. For the other buttons, open the same device from the LOG.
 
@@ -31,6 +34,13 @@ confidence) and WHAT TO DETECT (whole types on or off).
 MODE > **ROOM CHECK**. Walk around for two minutes, near the shelves, clocks and outlets,
 then tap anything on the list to HUNT it. A camera that is off, wired, or only records to a
 card sends nothing to hear, so look around as well: a lens shines back at a flashlight.
+
+## Can I look back at what it heard?
+
+The LOG button has the recent ones. For more, leave a microSD card in the board, then put the card
+in a computer and open its `uberwatch-` files in the
+[log viewer](https://uberguidoz.github.io/UberWatch-CYD/logs.html). It shows what was heard, when and how
+often. The files stay on your computer. Set the clock on the board, or its entries have no date.
 
 ## Is it ever wrong?
 

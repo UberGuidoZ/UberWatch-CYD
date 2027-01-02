@@ -120,7 +120,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_spectrum.cpp \
             $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_room.cpp $(SRC)/room_check.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_room.cpp $(SRC)/room_check.cpp $(SRC)/ui_guide.cpp $(SRC)/guide.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \

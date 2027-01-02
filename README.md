@@ -150,9 +150,9 @@ There are also cases from the original project for the
 
 ## Modes
 
-**MODE**, bottom right, picks the screen. Detection carries on in the first four.
-The two radio tools need the whole radio, so **nothing is detected while one is
-open**; each says so and asks first.
+**MODE**, bottom right, picks the screen. The two radio tools need the
+whole radio, so **nothing is detected while one is open**; each says so and asks first.
+Detection carries on in the rest.
 
 - **SUMMARY**: counts by kind and the latest catches.
 - **LIVE LOG**: every device in a sortable list, with a graph of how busy the air is.
@@ -168,6 +168,9 @@ open**; each says so and asks first.
   door. **It cannot hear a camera that is off, wired, or only records to a card**, so
   NOTHING HEARD does not mean nothing is there. If a radio was off during the check, it says
   NOT COMPLETE.
+- **FIELD GUIDE**: every kind of device it can catch, with what it is, where to look, how sure
+  the match is and what to do, and how many this board has heard. Start with ALERTS, which
+  explains the words on a card. Handy for anyone new to the board; it works offline.
 - **RADIO TOOLS**:
   - **SPECTRUM** shows the 2.4 GHz band. It opens on SCANNER, with a heatmap and a
     guess at what each signal is; MODE switches to BUG SWEEP, for walking a signal
@@ -298,6 +301,10 @@ Detection only listens on WiFi. What does go out:
 - **WiGLE uploads and LoRa**, only on boards that have them and only when you turn them on.
 
 ## Wardriving
+
+With a microSD card in the board, every detection also goes in a daily `uberwatch-` log on it. Open
+those files in the [log viewer](https://uberguidoz.github.io/UberWatch-CYD/logs.html) to see what was heard, when
+and how often, and to search it. The page reads them on your computer and sends nothing.
 
 Boards with a GPS have a WARDRIVE page that writes WiGLE files to the SD card (or
 to flash on the watch). A 2.8" or 3.5" CYD finds a GPS module wired to it by itself, and

@@ -18,10 +18,10 @@
 #endif
 namespace Grid {
 enum Cat : uint8_t { ALERTS, SCREEN, TOOLS, SQUAD, WIFI, SYSTEM, CATS,
-                     M_HOME = CATS, M_LOG, M_DESK, M_ROOM, M_RADIO,                         // MODE's menu
+                     M_HOME = CATS, M_LOG, M_DESK, M_ROOM, M_GUIDE, M_RADIO,                         // MODE's menu
                      R_SENSE, R_SPEC, TILES };                                      // RADIO TOOLS, a page of it
 static const char* const NAME[TILES] = { "ALERTS", "SCREEN", "TOOLS", "UBERMESH", "WIFI", "SYSTEM",
-                                         "SUMMARY", "LIVE LOG", "DESK CLOCK", "ROOM CHECK", "RADIO TOOLS", "HUMAN SENSING", "SPECTRUM" };
+                                         "SUMMARY", "LIVE LOG", "DESK CLOCK", "ROOM CHECK", "FIELD GUIDE", "RADIO TOOLS", "HUMAN SENSING", "SPECTRUM" };
 // Every row, by button. BACK ends one. A row is in one place only; the pages
 // some of them open are the lists' own (DESK_ROWS, SOUND_ROWS...).
 static const SettingsRow ROWS[] = {
@@ -115,6 +115,7 @@ static uint8_t tiles(uint8_t* out) {
     }
     out[n++] = M_HOME; out[n++] = M_LOG; out[n++] = M_DESK; out[n++] = M_ROOM;
     if (RADIO_TOOLS_HERE) out[n++] = M_RADIO;
+    out[n++] = M_GUIDE;
     return n;
 }
 struct Geo { int16_t top, bottom, barY, barH, cols, rows, cw, ch; };
@@ -329,6 +330,7 @@ static void status(uint8_t c, char* b, size_t n) {
         case M_LOG:    snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "EVERY DEVICE"); return;
         case M_DESK:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "TIME AND ALERTS"); return;
         case M_ROOM:   snprintf(b, n, "CAMERAS, MICS, TAGS"); return;
+        case M_GUIDE:  snprintf(b, n, "WHAT IT ALL MEANS"); return;
         case M_RADIO:  snprintf(b, n, "%s", !GRID_SENSE || (GRID_SPEC && (s_nowMs / 2500) & 1) ? "SPECTRUM" : "HUMAN SENSING"); return;     // what is in there, in turn
         case R_SENSE:  snprintf(b, n, "FEEL PEOPLE MOVE"); return;
         case R_SPEC:   snprintf(b, n, "SEE THE AIRWAVES"); return;
@@ -392,7 +394,7 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     t.setCursor(nx, ty); t.print(name); t.setCursor(nx + 1, ty); t.print(name);
     t.setTextFont(Theme::large() ? 2 : 1); t.setTextSize(1);
     if (c >= CATS && t.textWidth(st) > tw) {   // the square watch: fewer words
-        static const char* const SHORT[] = { "THE COUNTS", "EACH DEVICE", "TIME, ALERTS", "CAMS AND MICS", "SENSING", "FINDS MOTION", "SEE AIRWAVES" };
+        static const char* const SHORT[] = { "THE COUNTS", "EACH DEVICE", "TIME, ALERTS", "CAMS AND MICS", "WHAT IS WHAT", "SENSING", "FINDS MOTION", "SEE AIRWAVES" };
         snprintf(st, sizeof st, "%s", SHORT[c - CATS]);
     }
     while (st[0] && t.textWidth(st) > tw) st[strlen(st) - 1] = 0;

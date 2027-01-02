@@ -507,6 +507,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_notice.h"
 #include "ui_busy.h"
 #include "ui_room.h"
+#include "ui_guide.h"
 #include "room_check.h"
 #include "ui_battery.h"
 #include "board_name.h"
@@ -1921,7 +1922,7 @@ static bool stickIsList() {
 // in reading order and the highlight grows from the same ids. Only hit tests
 // that answer without acting.
 static bool stickIsSweep() {
-    return stickIsCards() || state == AppState::ROOM_CHECK || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
+    return stickIsCards() || state == AppState::FIELD_GUIDE || state == AppState::ROOM_CHECK || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
            state == AppState::WATCH_LIST
 #if SQUACH_MESH
@@ -1974,6 +1975,13 @@ static int stickSweepId(int x, int y) {
             const RoomHit r = uiRoomHit(*canvas, x, y, &row);
             return r == RoomHit::NONE ? -1 : (int)r * 100 + (r == RoomHit::ROW ? row : 0);
         }
+#if SQW_GRID
+        case AppState::FIELD_GUIDE: {
+            if (!uiGuideReading()) return uiCardsId(x, y);
+            const GuideHit r = uiGuideHit(x, y);
+            return r == GuideHit::NONE ? -1 : 1000 + (int)r;
+        }
+#endif
         case AppState::WATCH_LIST: {
             int row = 0;
             const WatchListHit r = uiWatchListHit(*canvas, x, y, &row);
@@ -4187,6 +4195,9 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::ALERT:       return put(w / 3, h / 2);   // the plate: a tap anywhere dismisses
         case AppState::WATCH_ALERT: return put(w / 2, h / 3);
         case AppState::ROOM_CHECK:  return sweep([&](int x, int y) { return uiRoomHit(*canvas, x, y, nullptr) == RoomHit::BACK; });
+#if SQW_GRID
+        case AppState::FIELD_GUIDE: return sweep([&](int x, int y) { return uiGuideReading() ? uiGuideHit(x, y) == GuideHit::BACK : uiCardsHit(x, y) == UI_CARDS_BACK; });
+#endif
         case AppState::BUSY_LIST:   return sweep([&](int x, int y) { return uiBusyHit(x, y, w, h) == 1; });
 #if SQW_BATTERY
         case AppState::BATTERY_PAGE: return sweep([&](int x, int y) { return uiBatteryHit(x, y, w, h) == 1; });
@@ -4597,7 +4608,7 @@ static bool readingScreen() {
     switch (state) {
         case AppState::LOG:         case AppState::SETTINGS:
         case AppState::DIAGNOSTICS: case AppState::DETECTION_FILTER: case AppState::IGNORE_LIST:
-        case AppState::WATCH_LIST:  case AppState::BATTERY_PAGE:
+        case AppState::WATCH_LIST:  case AppState::BATTERY_PAGE:     case AppState::FIELD_GUIDE:
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
             return true;
@@ -4893,6 +4904,15 @@ static void enterDesk() {
     uiDeskInit(*canvas);
 }
 
+// FIELD GUIDE's list has the corner icons; its pages do not.
+static bool guideList() {
+#if SQW_GRID
+    return state == AppState::FIELD_GUIDE && !uiGuideReading();
+#else
+    return false;
+#endif
+}
+
 #if SQW_GRID
 // MODE: every mode on one page, with a picture each (ui_settings_grid.inc).
 // BACK is the screen it was opened from, as it is for Settings.
@@ -4905,6 +4925,7 @@ static void enterRoom();
 static void goMode(GridMode m) {
     s_backToDesk = false;
     if (m == GridMode::ROOM) { enterRoom(); return; }
+    if (m == GridMode::GUIDE) { state = AppState::FIELD_GUIDE; transitionStart = millis(); uiGuideInit(); return; }
     if (m == GridMode::DESK) { enterDesk(); return; }
     Settings::setSeriousLog(m == GridMode::LOG);
     enterClear();
@@ -10892,7 +10913,7 @@ void loop() {
          state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
          state == AppState::STATUS_LIGHT ||
          state == AppState::HUNT || state == AppState::DIAGNOSTICS ||
-         state == AppState::DESK) &&
+         state == AppState::DESK || guideList()) &&
         Theme::lockButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y)) {
         lastTouch = now;
         if (onRawScanScreen()) engine.stopRawScan();
@@ -11219,7 +11240,7 @@ void loop() {
         (state == AppState::CLEAR || state == AppState::LOG ||
                       state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-                      state == AppState::IGNORE_LIST || state == AppState::DESK || state == AppState::ROOM_CHECK) &&
+                      state == AppState::IGNORE_LIST || state == AppState::DESK || state == AppState::ROOM_CHECK || guideList()) &&
         Theme::rotateButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS)) {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
@@ -11289,7 +11310,7 @@ void loop() {
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
                       state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
                       state == AppState::SECURITY || state == AppState::STATUS_LIGHT ||
-                      state == AppState::DESK || state == AppState::SENSING || state == AppState::ROOM_CHECK) &&
+                      state == AppState::DESK || state == AppState::SENSING || state == AppState::ROOM_CHECK || guideList()) &&
         Theme::settingsButtonHit(tp.x, tp.y) && !cornerClaimed(tp.x, tp.y) &&
         // ...but not where the watch/hunt pill is sitting. The gear's tap box
         // is 55x50, much larger than its 28px glyph, so it reaches into the
@@ -12004,6 +12025,24 @@ void loop() {
             }
             break;
         }
+#if SQW_GRID
+        case AppState::FIELD_GUIDE: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiGuideTick(t, now, engine); });
+            static bool active = false, moved = false;
+            static int  ax = 0, ay = 0;
+            static uint32_t at = 0;
+            if (uiGuideReading()) {
+                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && uiGuideTap(tp.x, tp.y)) lastTouch = now;
+                break;
+            }
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, active, moved, ax, ay, at)) break;
+            active = false;
+            const int hit = uiCardsHit(ax, ay);
+            if (hit == UI_CARDS_BACK) enterClear();
+            else uiGuideOpen(hit);
+            break;
+        }
+#endif
         case AppState::BUSY_LIST: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiBusyTick(t, now); });
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && now - transitionStart > 400) {

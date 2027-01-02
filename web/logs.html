@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>UberWatch log viewer</title>
+<meta name="description" content="See what your UberWatch heard, from the log files on its microSD card.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="logs.css">
+</head>
+<body class="wide">
+<header>
+  <a href="./" class="home"><img class="mark" src="mark.svg" alt="" width="56" height="56">
+  <img class="word" src="wordmark.svg" alt="UberWatch" width="246" height="30"></a>
+  <a class="version" href="./">Update page</a>
+</header>
+
+<main>
+  <section id="open" class="panel" aria-labelledby="h-open">
+    <h1 id="h-open">Log viewer</h1>
+    <p class="lead">Put the board&rsquo;s microSD card in this computer, then pick the files that start with <b>uberwatch-</b>. Pick as many as you like, or drop them here.</p>
+    <div class="row">
+      <button id="pick" type="button">Choose log files</button>
+      <button id="sample" type="button" class="quiet">Show an example</button>
+    </div>
+    <input id="files" class="sr" type="file" multiple accept=".log,.csv,.txt" tabindex="-1" aria-label="Log files">
+    <p id="status" class="status" role="status"></p>
+    <p class="fit">Your files stay on this computer. The page reads them here and has no way to send them.</p>
+  </section>
+
+  <div id="results" hidden>
+    <div class="bar">
+      <p id="loaded"></p>
+      <button id="more" type="button" class="quiet">Add files</button>
+      <button id="clear" type="button" class="quiet">Close these</button>
+    </div>
+
+    <div class="filters" role="group" aria-label="Show only">
+      <div id="groups" class="groups"></div>
+      <input id="q" type="search" placeholder="Name, maker or address" aria-label="Search by name, maker or address">
+      <label class="days"><input id="days" type="checkbox"> Heard on 3 or more days</label>
+    </div>
+
+    <section id="whenbox" aria-labelledby="h-when">
+      <h2 id="h-when">When</h2>
+      <p id="whensub" class="sub"></p>
+      <div id="chart" class="chart"></div>
+      <div id="tip" class="tip" hidden></div>
+    </section>
+
+    <section aria-labelledby="h-list">
+      <h2 id="h-list">Devices</h2>
+      <p id="listsub" class="sub"></p>
+      <div class="scroll"><table id="table">
+        <thead><tr>
+          <th scope="col"><button type="button" data-sort="kind">Device</button></th>
+          <th scope="col" class="n"><button type="button" data-sort="n">Times</button></th>
+          <th scope="col" class="n"><button type="button" data-sort="days">Days</button></th>
+          <th scope="col"><button type="button" data-sort="first">First</button></th>
+          <th scope="col"><button type="button" data-sort="last">Last</button></th>
+          <th scope="col" class="n"><button type="button" data-sort="best">Closest</button></th>
+        </tr></thead>
+        <tbody id="list"></tbody>
+      </table></div>
+      <div class="row end">
+        <button id="next" type="button" class="quiet" hidden>Show more</button>
+        <button id="save" type="button" class="quiet">Save this list as a spreadsheet (CSV)</button>
+      </div>
+      <div class="notes">
+        <p><b>Times</b> counts each time it turned up, or came back after being gone.</p>
+        <p><b>Phones, AirTags and other trackers change their address</b> to avoid being followed, so one of them can look like many devices here.</p>
+        <p><b>Closest</b> is a guess from the strongest signal. Walls and pockets make things look farther.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p><a href="./">Update page</a>
+     <a href="https://github.com/UberGuidoZ/UberWatch-CYD">Source and manual</a>
+     <a href="https://uberguidoz.com/">UberGuidoZ</a></p>
+  <p>Based on <a href="https://github.com/skizzophrenic/SquachWatch-CYD">SquachWatch</a> from TalkingSasquach. GPL-3.0.</p>
+</footer>
+<script type="module" src="logs.js"></script>
+</body>
+</html>

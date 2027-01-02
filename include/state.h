@@ -270,6 +270,7 @@ enum class AppState : uint8_t {
     BUSY_LIST        = 48, // WHILE YOU WERE BUSY: what turned up during a hunt or in a menu
     BATTERY_PAGE = 49,  // how much, how long and what uses it (SQW_BATTERY boards)
     ROOM_CHECK       = 51, // ROOM CHECK, from MODE: two minutes of walking round. See room_check.h.
+    FIELD_GUIDE      = 52, // FIELD GUIDE, from MODE: every kind of thing it catches. See guide.h.
     SAVE_ASK         = 50 // after boot, on an empty board: a save was found on the SD card. See sd_save.h
 };
 

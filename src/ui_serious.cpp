@@ -417,4 +417,24 @@ uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {
     for (int i = 0; i < 3; i++) { if (i == 1 && pages < 2) { out[1] = { 0, 0, 0, 0 }; continue; } static const char* const N[] = { "BACK", "MORE", "GOT IT" }; button(t, x, by, bw, bh, N[i], false); out[i] = { x, by, bw, bh }; x += bw + 3; }
     return pages ? pages : 1;
 }
+uint8_t guide(TFT_eSPI& t, const char* name, const char* sub, DetectionType pic, const char* const* head, const char* const* text, uint8_t n, uint8_t page, Box out[3]) {
+    const int W = t.width(), H = t.height(), z = zOf(t), m = 4, bh = H >= 300 ? 44 : 36, by = H - bh - 4, hA = z == 1 ? 34 : 29 * z, in = W - 2 * m - 16, y1 = m + hA + 3, room = by - 4 - y1;
+    pan(t, 0, 0, W, H, INK); pan(t, m, m, W - 2 * m, hA);
+    const bool art = pic != DetectionType::UNKNOWN; const int ic = art ? hA : 0, tx0 = m + 8;
+    if (art) Theme::drawTypeIcon(t, pic, W - m - hA / 2 - 4, m + hA / 2, hA / 3);
+    tx(t, name, tx0, m + 6, fitZ(name, in - ic, 2 * z), TXT); txw(t, sub, tx0, m + hA - 10 * z, z, MID, in - ic);
+    // As big as it all fits on one screen; a part that does not fit starts the next one.
+    int k = 2 * z, sum; const int gap = 3;
+    auto tall = [&](int i) { return 14 * z + wrap(t, text[i], 0, 0, k, TXT, in, 0, -1) * (k > 1 ? 9 * k : 10) + 2 * z; };
+    for (;; k--) { sum = (n - 1) * gap; for (int i = 0; i < n; i++) sum += tall(i); if (sum <= room || k <= z) break; }
+    const int lh = k > 1 ? 9 * k : 10, give = sum < room ? (room - sum) / n : 0; int y = y1; uint8_t at = 0;
+    for (int i = 0; i < n; i++) {
+        int h = tall(i) + (sum < room && i == n - 1 ? room - sum - give * (n - 1) : give); if (y > y1 && y + h > by - 4) { at++; y = y1; }
+        if (at == page) { const bool last = i == n - 1; pan(t, m, y, W - 2 * m, h, last ? KEY : PAN); bold(t, head[i], m + 8, y + 3 * z, z, last ? AMB : RED); wrap(t, text[i], m + 8, y + 13 * z, k, TXT, in, lh, 99, 0); }
+        y += h + gap;
+    }
+    const int bw = (W - 2 * m - 6) / 4, wB = W - 2 * m - 6 - 2 * bw; char more[8]; if (at) snprintf(more, sizeof more, "%u/%u >", page + 1u, at + 1u); else strcpy(more, ">"); const char* const N[] = { "BACK", "<", more };
+    for (int i = 0; i < 3; i++) { out[i] = { i ? m + wB + 3 + (i - 1) * (bw + 3) : m, by, i ? bw : wB, bh }; button(t, out[i].x, by, out[i].w, bh, N[i], false); }
+    return (uint8_t)(at + 1);
+}
 }  // namespace Serious

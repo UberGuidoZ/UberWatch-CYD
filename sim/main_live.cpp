@@ -121,6 +121,7 @@ static const char* stateName(AppState s) {
         case AppState::WATCH_LIST: return "WATCH_LIST";
         case AppState::BUSY_LIST: return "BUSY_LIST";
         case AppState::ROOM_CHECK: return "ROOM_CHECK";
+        case AppState::FIELD_GUIDE: return "FIELD_GUIDE";
         default: return "?";
     }
 }
